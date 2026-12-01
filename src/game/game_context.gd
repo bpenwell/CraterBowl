@@ -25,6 +25,8 @@ var camera:
 	get: return _main.camera
 var replay_active: bool:
 	get: return _main.replay_active
+var replay:   # src/sim/replay.gd
+	get: return _main.replay
 
 func in_lobby() -> bool:
 	return _main.in_lobby()

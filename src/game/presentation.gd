@@ -372,7 +372,7 @@ func _update_ball(delta: float, w, rec := {}) -> void:
 	if live and not unheld_dead_ball:
 		_dead_ball_start_y = -1.0
 	var held_view = main.views[b.holder_id] if st in [0, 3] and b.holder_id >= 0 and b.holder_id < main.views.size() else null
-	if live and held_view != null and held_view.is_celebrating():
+	if held_view != null and held_view.is_celebrating():
 		held_view = null
 	if live and held_view != null and KickArt.ball_on_tee(w):   # #68: on the tee, not in his hand
 		held_view = null   # so the kicker's arm lets go of it below

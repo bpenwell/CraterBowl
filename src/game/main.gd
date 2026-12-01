@@ -135,7 +135,7 @@ var replay_dir := "user://replays"
 var saved_replay := ""
 ## B04 highlights: offline, big plays (TD, turnover, sack, 20+ yd) replay on their own
 ## shortly after the whistle. V/Enter skips. --auto-replay=0 turns it off.
-const AUTO_REPLAY_DELAY := 1.0
+const AUTO_REPLAY_DELAY := 1.85   # after the clip's tail (Replay.TAIL, #561) and before NEXT_PLAY_DELAY
 const REPLAY_CAMS := ["Broadcast", "End zone", "Sky", "Player"]
 var auto_replay := true
 var replay_auto := false        # the clip on screen is an automatic highlight
@@ -166,6 +166,7 @@ const RouteArt := preload("res://src/game/components/route_art.gd")
 const PlaybookCaller := preload("res://src/game/components/playbook_caller.gd")
 const Sfx := preload("res://src/game/components/sfx.gd")
 const PlayPractice := preload("res://src/game/components/play_practice.gd")
+const ReplayMotion := preload("res://src/game/components/replay_motion.gd")
 var ctx = GameContext.new(self)
 var components: Array = []
 var route_art: RouteArt
@@ -255,6 +256,7 @@ func _ready() -> void:
 	playbooks = add_component(PlaybookCaller.new())
 	sfx = add_component(Sfx.new())
 	play_practice = add_component(PlayPractice.new())
+	add_component(ReplayMotion.new())
 	for v in views:
 		v.sync()
 	camera = Camera3D.new()

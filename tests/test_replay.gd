@@ -4,6 +4,7 @@ const World := preload("res://src/sim/world.gd")
 const Match := preload("res://src/sim/match.gd")
 const Roster := preload("res://src/sim/roster.gd")
 const Replay := preload("res://src/sim/replay.gd")
+const FallTrack := preload("res://src/sim/fall_track.gd")
 const AI := preload("res://src/sim/ai.gd")
 const PlayerNode := preload("res://src/game/player.gd")
 const Ball := preload("res://src/sim/ball.gd")
@@ -359,7 +360,8 @@ func test_plays_bracketed() -> void:
 	assert_eq(r.plays.size(), 1)
 	var p: Dictionary = r.plays[0]
 	assert_eq(p["start"], 5)
-	assert_eq(p["end"], 25)
+	assert_eq(p["whistle"], 25)
+	assert_eq(p["end"], 29, "its clip runs on to the last frame recorded since (#561)")
 	assert_true(p["label"].ends_with("incomplete"))
 	assert_eq(r.last_play(), p)
 
@@ -398,6 +400,8 @@ func test_save_load_and_size() -> void:
 				m.next_play()
 				dead_t = 0.0
 	r.meta = {"size": 7}
+	for p in r.plays:   # as if every play ended in a long fall (75 samples) that doesn't compress at all
+		r.falls.append({"id": 1, "at": PackedInt32Array(range(75)), "data": Crypto.new().generate_random_bytes(75 * FallTrack.STRIDE)})
 	var path := "user://test_replay.replay"
 	assert_true(r.save(path))
 	var bytes := FileAccess.get_file_as_bytes(path).size()
@@ -483,10 +487,10 @@ func _synthetic() -> Replay:
 func test_highlight_clip_slowmo_and_reel() -> void:
 	var r := _synthetic()
 	assert_true(r.clip_play(0, 1.0, true))
-	assert_near(r.slowmo_from, 30.0, 0.001, "last 2 s are slow motion")
+	assert_near(r.slowmo_from, 60.0, 0.001, "slow motion from 1 s before the whistle (#561: test_replay_fall.gd)")
 	assert_near(r.effective_speed(), 1.0, 0.001)
-	r.time = 40.0
-	assert_near(r.effective_speed(), Replay.SLOWMO_SPEED, 0.001, "slow-mo tail")
+	r.time = 70.0
+	assert_near(r.effective_speed(), Replay.SLOWMO_SPEED, 0.001, "slow-mo finish")
 	assert_true(r.start_reel(r.highlights()))
 	assert_near(r.time, 0.0)
 	assert_eq(r.reel, [2])

@@ -1,0 +1,64 @@
+extends "res://src/game/component.gd"
+## View-only motion that replays show (#561). Live, it records each tackle fall as it's drawn
+## (art/replay_fall.gd) and the moment a touchdown celebration starts. In a replay, it plays the
+## falls. (The replayed views read celebrations from Replay.sample() themselves.)
+
+const ReplayFall := preload("res://src/game/art/replay_fall.gd")
+const Celebration := preload("res://src/game/celebration.gd")
+const World := preload("res://src/sim/world.gd")
+const Tick := preload("res://src/sim/tick.gd")
+const SEEK := 3.0   # frames in one tick: more than this is a seek, so don't draw what's in between
+
+var _falls := {}       # athlete index -> his ReplayFall, or null when his rig can't show one
+var _shown := false    # a fall is on screen
+var _from := 0.0       # replay times as of the last two ticks: draw between them, as the views do
+var _to := 0.0
+
+func on_configure() -> void:
+	_falls = {}   # they went with the old views
+
+func _fall(i: int):
+	if not _falls.has(i):
+		_falls[i] = ReplayFall.build(ctx.views[i], i)
+	return _falls[i]
+
+## Runs after presentation.gd has started the fall. A replaying view never falls.
+func on_world_event(_name: String, data: Dictionary) -> void:
+	var i := int(data.get("carrier", -1))
+	if i >= 0 and i < ctx.views.size() and ctx.views[i].is_falling():
+		var f = _fall(i)
+		if f != null:
+			f.record(ctx.replay)
+
+## Live only. A celebration starts on the first tick that runs its clock: a scorer who is down
+## gets up first (#426).
+func on_render() -> void:
+	if int(ctx.world.phase) != World.Phase.DEAD:
+		return
+	for i in ctx.views.size():
+		var v = ctx.views[i]
+		if v.is_celebrating() and is_equal_approx(v.celebrate_t, Celebration.TIME - Tick.DT):
+			ctx.replay.record_celebration(i, v.celebrate_kind, Tick.DT)
+
+func _physics_process(_delta: float) -> void:
+	if ctx.replay_active or _shown:
+		_from = _to
+		_to = ctx.replay.time
+		if absf(_to - _from) > SEEK:
+			_from = _to
+
+## After main placed the views, before they animate. A view stays a replay's until its next live
+## sync, so it keeps the fall until then and no frame shows him on his feet.
+func on_frame(_delta: float) -> void:
+	if not (ctx.replay_active or _shown):
+		return
+	_shown = false
+	var t := lerpf(_from, _to, Engine.get_physics_interpolation_fraction())
+	var tracks: Dictionary = ctx.replay.falls_at(t)
+	for i in ctx.views.size():
+		var f = _fall(i) if tracks.has(i) and ctx.views[i].replay_flags >= 0 else null
+		if f != null:
+			f.show_fall(tracks[i], t, ctx.replay)
+			_shown = true
+		elif _falls.get(i) != null:
+			_falls[i].hide_fall()

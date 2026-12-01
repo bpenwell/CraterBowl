@@ -63,7 +63,7 @@ const GETUP_CLIP := "Crouch_Idle"
 const GETUP_AT := 0.5
 const GETUP_MAX_SPEED := 2.0   # yd/s: no push-up while still sliding faster than this
 const GETUP_LATEST := 0.25     # s of recovery left: push up now, sliding or not
-const HOP_CLIP := "u2/Yes"   # Moon Hop: a fist pump as he bounces; the Jump loop held both arms straight out (#455)
+const Celebration := preload("res://src/game/celebration.gd")
 ## Head look smoothing (1/s): the look point trails a fast ball a little, like eyes do.
 const LOOK_K := 10.0
 ## Heads only turn when the athlete is big enough on screen to see it: the camera view's
@@ -146,6 +146,7 @@ var replay_jump := 0.0   # the replayed jump's time left (s, #380)
 var replay_landed := Vector2(INF, 0.0)   # and landing, as Replay.sample()["landed"]
 var replay_down := Vector2.ZERO          # his dive or time on the turf, as Replay.sample()["down"]
 var replay_vel := Vector3.ZERO           # his recorded velocity (view space): the replay speed can't change it (#562)
+var replay_cheer := {}                   # his touchdown celebration, as Replay.active_moves() ({}: none)
 var replay_rate := 1.0                   # clip speed (Replay.view_rate; 1 when live)
 var replay_held := false                 # the replay is paused or at its end: a new clip shows at once
 var _skel: Skeleton3D
@@ -350,7 +351,7 @@ func kick_swing() -> void:
 func celebrate(kind: String) -> void:
 	if kind != "none":
 		celebrate_kind = kind
-		celebrate_t = 1.5
+		celebrate_t = Celebration.TIME
 
 ## Taunt: plays the clip (when not running) and a speech bubble overhead.
 func emote(id: String) -> void:
@@ -393,12 +394,10 @@ func _show_fair_catch(on: bool) -> void:
 	if fair_catch_label:
 		fair_catch_label.visible = on
 
-## Moon Hop height (yd) t s into the 1.5 s celebration: three whole hops, so it ends on the
-## turf (sin(6t) left him 0.37 m up at the end, then dropped him in one frame, #468).
-static func hop_lift(t: float) -> float:
-	return absf(sin(t * TAU)) * 0.9
-
+## What's on screen, live or replayed.
 func is_celebrating() -> bool:
+	if replay_flags >= 0:
+		return not replay_cheer.is_empty()
 	return celebrate_t > 0.0 and not _down()   # down: the ball stays in his hands until he is up
 
 ## Diving, lying on the turf or in a tackle fall (live views), and not yet up to celebrate.
@@ -517,7 +516,7 @@ func _update_look(delta: float, down: bool, diving: bool) -> void:
 		var cam := get_viewport().get_camera_3d()
 		_look_wanted = cam != null and head_visible(global_position.distance_to(cam.global_position), cam.fov) and watches_now()
 		_catch_wanted = _look_wanted and _near_catch_point()
-	var watching := _look_wanted and look_node != null and ball_node == null and celebrate_t <= 0.0
+	var watching := _look_wanted and look_node != null and ball_node == null and not is_celebrating()
 	var looking := watching and not down
 	var k := 1.0 - exp(-LOOK_K * delta)
 	if look_node != null and (looking or pose.look_weight > 0.0):   # also while fading out, so a fading head never points at an old spot
@@ -734,14 +733,8 @@ func _process(delta: float) -> void:
 		body.rotation.y = TAU * (1.0 - athlete.move_t / T.SPIN_TIME)
 	elif live and athlete.move_t > 0.0 and not athlete.is_grounded() and not is_falling():   # dash (#456): lean into the burst and back up
 		body.rotation.x = -DASH_LEAN * sin(PI * (1.0 - athlete.move_t / T.DASH_TIME))
-	if live and celebrate_t > 0.0 and not _down():
-		var t := 1.5 - celebrate_t
-		match celebrate_kind:
-			"spin": body.rotation.y = t * TAU * 2.0
-			"hop": body.position.y = hop_lift(t)
-			"flip":
-				body.rotation.x = t * TAU / 1.5
-				body.position.y = sin(t / 1.5 * PI) * 1.4
+	if is_celebrating():
+		Celebration.move(body, celebrate_kind if live else replay_cheer["kind"], Celebration.TIME - celebrate_t if live else replay_cheer["t"])
 	elif spin_vis_t > 0.0:
 		# Spin move: one full turn toward the spin side (left = counter-clockwise from above).
 		var k := 1.0 - spin_vis_t / T.SPIN_TIME
@@ -761,7 +754,7 @@ func _choose_anim(spd: float, down: bool) -> void:
 			return
 		_celebrate_up = true
 	if celebrate_t > 0.0 and not _down():
-		_play({"hop": HOP_CLIP, "flip": "Roll"}.get(celebrate_kind, "Dance"))
+		_play(Celebration.clip(celebrate_kind))
 		return
 	if is_falling():
 		_dove = false   # a fumble fall from the dive gets up through tackle_fall.gd, then stands
@@ -828,15 +821,20 @@ func _lie_prone(recover_left: float, spd: float) -> void:
 	else:
 		_play(GETUP_CLIP, 0.3)
 
-## Hold a replayed one-shot at `at` s. The clip still advances this frame after the seek.
+## Hold a replayed clip `at` s in (only a looping one wraps). It still advances this frame after the seek.
 func _seek_clip(name: String, at: float) -> void:
 	if anim and anim.has_animation(name):
+		var clip := anim.get_animation(name)
+		at = minf(at, clip.length) if clip.loop_mode == Animation.LOOP_NONE else fmod(at, clip.length)
 		anim.seek(at - get_process_delta_time() * anim.speed_scale, true)
 
-## A replayed view: the recorded dive / lying / fair-catch flags, jump or throw, else running by its recorded
+## A replayed view: the recorded celebration, dive / lying / fair-catch flags, jump or throw, else running by its recorded
 ## motion, pushing while the recording has it engaged in a block (#374, #198).
 func _choose_replay_anim(spd: float) -> void:
-	if replay_flags & Replay.F_DIVING:
+	if is_celebrating():   # on the replay's clock (#561)
+		_play(Celebration.clip(replay_cheer["kind"]))
+		_seek_clip(Celebration.clip(replay_cheer["kind"]), replay_cheer["t"])
+	elif replay_flags & Replay.F_DIVING:
 		_play(DIVE_CLIP, 0.08, DIVE_RATE)
 		_seek_clip(DIVE_CLIP, minf(replay_down.x * DIVE_RATE, DIVE_HOLD))
 	elif replay_flags & Replay.F_GROUNDED:
@@ -919,6 +917,7 @@ func place_replay(p: Vector3, flags: int, smp := {}, i := 0) -> void:
 	replay_down = smp["down"][i] if recorded else Vector2.ZERO
 	replay_vel = Vector3(smp["vel"][i].x, 0.0, -smp["vel"][i].y) if recorded else Vector3.ZERO
 	var move: Dictionary = smp["moves"].get(i, {}) if recorded else {}
+	replay_cheer = move if move.get("name") == "celebrate" else {}
 	_release_t = 0.0
 	if move.get("name") == "throw":
 		_start_throw(move["t"], move["dir"])

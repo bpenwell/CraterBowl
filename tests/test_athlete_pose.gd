@@ -4,6 +4,7 @@ extends "res://tests/test_case.gd"
 ## palm. Poses are sampled from the real rig and clips (no mixer), then the modifier runs.
 
 const PlayerNode := preload("res://src/game/player.gd")
+const Celebration := preload("res://src/game/celebration.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const SAMPLES := 10
 ## Tucked: hand at the chest, not swinging at the hip (bone units, about meters).
@@ -350,7 +351,7 @@ func test_moon_hop_arms_stay_in() -> void:
 	var v = _view(Athlete.Role.WR)
 	var sk := _skel(v)
 	var widest := {}
-	for clip_name in [PlayerNode.HOP_CLIP, "Jump"]:
+	for clip_name in [Celebration.HOP_CLIP, "Jump"]:
 		var clip: Animation = v.anim.get_animation(clip_name)
 		widest[clip_name] = 0.0
 		for i in 12:
@@ -360,7 +361,7 @@ func test_moon_hop_arms_stay_in() -> void:
 			var out := minf(absf(_bone_pos(sk, "hand_l").x - x), absf(_bone_pos(sk, "hand_r").x - x))
 			widest[clip_name] = maxf(widest[clip_name], out)
 	assert_true(widest["Jump"] > 0.5, "the old Jump loop does hold both out (%.2f m)" % widest["Jump"])
-	assert_true(widest[PlayerNode.HOP_CLIP] < 0.4, "the hop never holds both out: at most %.2f m" % widest[PlayerNode.HOP_CLIP])
+	assert_true(widest[Celebration.HOP_CLIP] < 0.4, "the hop never holds both out: at most %.2f m" % widest[Celebration.HOP_CLIP])
 	v.free()
 
 ## #424: the kick swings the right leg through the ball over the clip: easing off the clip at
@@ -391,9 +392,9 @@ func test_kick_swings_the_right_leg_through() -> void:
 ## #468: the Moon Hop lands as the celebration ends instead of dropping from mid-air.
 func test_moon_hop_lands_at_the_end() -> void:
 	var t_end := 1.5   # player.gd celebrate()
-	assert_near(PlayerNode.hop_lift(t_end), 0.0, 0.001, "on the turf at the end")
-	assert_true(PlayerNode.hop_lift(t_end - 1.0 / 60.0) < 0.12, "and coming down in the last frame (%.2f)" % PlayerNode.hop_lift(t_end - 1.0 / 60.0))
-	assert_true(PlayerNode.hop_lift(0.25) > 0.8, "a full hop mid-way")
+	assert_near(Celebration.hop_lift(t_end), 0.0, 0.001, "on the turf at the end")
+	assert_true(Celebration.hop_lift(t_end - 1.0 / 60.0) < 0.12, "and coming down in the last frame (%.2f)" % Celebration.hop_lift(t_end - 1.0 / 60.0))
+	assert_true(Celebration.hop_lift(0.25) > 0.8, "a full hop mid-way")
 
 func test_reach_never_stretches_the_arm() -> void:
 	var v = _view(Athlete.Role.WR)
