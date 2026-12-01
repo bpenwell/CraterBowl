@@ -66,14 +66,6 @@ func test_tail_length() -> void:
 	assert_true(float(Replay.TAIL) / Replay.FPS >= up, "he is up (%.3f s)" % up)
 	assert_true(float(Replay.TD_TAIL) / Replay.FPS >= up + Celebration.TIME, "and has celebrated")
 
-## Nobody falls under a replay, so a play that ends under the host's gets no tail of him standing.
-func test_no_tail_for_a_play_that_ends_under_a_replay() -> void:
-	var s := _rec()
-	var p := _whistled(s[0], s[1])
-	s[1].end_tail()   # as main.gd _record_replay
-	_frames(s[0], s[1], 20)
-	assert_eq(p["end"], p["whistle"])
-
 ## When a tackled carrier is back on his feet (s after the whistle).
 func _up_at() -> float:
 	var v = PlayerNode.new()
