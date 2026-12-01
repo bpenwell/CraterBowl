@@ -1,9 +1,12 @@
 extends "res://tests/visual/harness.gd"
 ## #519: the leverage bar. A center grabs a standing rusher (a tie), then mirrors each of his
 ## jukes: four mirrors fill the bar fast and the pancake floors the rusher for the longest down.
+## #583: since #522 (src/game/line_pose.gd) a pancaked rusher is slammed onto his back (Hit_Knockback,
+## as tests/visual/line_play_clips_test.gd asserts), not laid prone (Slide) as before.
 
 const Tick := preload("res://src/sim/tick.gd")
 const LinePlay := preload("res://src/sim/line_play.gd")
+const LinePose := preload("res://src/game/line_pose.gd")
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -66,6 +69,8 @@ func _run() -> void:
 	camera.make_current()
 	for i in 24:
 		await process_frame
-	check(game.views[defender.id]._cur.begins_with("u2/Slide"), "rusher view lies on the turf (%s)" % game.views[defender.id]._cur)
+	var view = game.views[defender.id]
+	check(view.line_pose.kind == LinePose.Kind.PANCAKED and view._cur == "u2/Hit_Knockback",
+		"rusher view is slammed flat on the turf: pancaked (%s, %s)" % [LinePose.NAMES[view.line_pose.kind], view._cur])
 	await capture("leverage-pancake")
 	finish()
