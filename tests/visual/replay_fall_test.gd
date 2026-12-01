@@ -72,6 +72,9 @@ func _tackle_case(kind: String, lb_at: Vector2, lb_face: Vector2) -> void:
 		await physics_frame
 	check(world.tackle(lb.id), "%s: the linebacker dives" % kind)
 	if kind == "fumble":
+		for a in world.athletes:   # nobody between him and the camera
+			if a != c and a != lb:
+				a.position.y -= 30.0
 		world._fumble(c, lb)
 	else:   # as if driven back 1.5 yd first: the whistle puts him back at his forward progress
 		world._fp_open = true
