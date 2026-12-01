@@ -5,6 +5,7 @@ const Tick := preload("res://src/sim/tick.gd")
 const Passing := preload("res://src/sim/passing.gd")
 const Ball := preload("res://src/sim/ball.gd")
 const FallTrack := preload("res://src/sim/fall_track.gd")
+const PlaySummary := preload("res://src/sim/play_summary.gd")
 const FRAME_EVERY := 2           # physics ticks per frame (60 Hz -> 30 Hz)
 const FPS := Tick.HZ / FRAME_EVERY
 const HEADER := 4                # phase + ball bits, ball x, y, z
@@ -40,10 +41,6 @@ const F_JUMP_MAX := 63
 const DOWN_FRAMES := 3 * FPS      # how far back sample() looks for the start of a dive or a fall
 const LANDED_FRAMES := 6         # how far back sample() looks for a landing (0.2 s: longer than the landing pose)
 const END_EVENTS := ["tackle", "out_of_bounds", "touchdown", "incomplete", "explode"]
-## How a kick that nobody runs back ends its play (world.gd _kick_dead), and what the summary says (#565).
-const KICK_ENDS := {"field_goal": "", "touchback": "touchback", "kick_out_of_bounds": "out of bounds",
-	"kick_downed": "downed", "fair_catch": "fair catch"}
-const BIG_PLAY_YARDS := 20.0     # gains (or losses) this long are highlights
 const TAIL := int(2.0 * FPS)     # frames a clip runs on past the whistle: the fall and get-up (1.96 s, #561)...
 const TD_TAIL := int(3.5 * FPS)  # ...or after a touchdown: a scorer who is down gets up, then celebrates for 1.5 s
 const SLOWMO_BEFORE := FPS       # a highlight clip is in slow motion from 1 s before the whistle...
@@ -107,11 +104,11 @@ func record_event(n: String, d: Dictionary) -> void:
 		"recovery":
 			if d.get("turnover", false) and not tags.has("FUMBLE LOST"):
 				tags.append("FUMBLE LOST")
-	if END_EVENTS.has(n) or KICK_ENDS.has(n):
+	if END_EVENTS.has(n) or PlaySummary.KICK_ENDS.has(n):
 		p["end"] = frames.size()
 		p["whistle"] = frames.size()
-		_finish(_open, n, d)
-		_tail = -1 if KICK_ENDS.has(n) else _open   # nobody is tackled or scores: no dead time (#565)
+		PlaySummary.finish(plays[_open], _open, n, d, _world.field if _world else null)
+		_tail = -1 if PlaySummary.KICK_ENDS.has(n) else _open   # nobody is tackled or scores: no dead time (#565)
 		_open = -1
 
 ## The ball has left the passer's hands by the next recorded frame, so the move starts on it.
@@ -126,51 +123,6 @@ func _record_move(n: String, d: Dictionary) -> void:
 ## who is down gets up first), so the game reports it.
 func record_celebration(id: int, kind: String, ago: float) -> void:
 	moves.append([float(_tick) / FRAME_EVERY - 1.0 - ago * FPS, "celebrate", id, Vector2.ZERO, kind])
-
-## Fill summary/yards/highlight/label for play `i`, which just ended with event `n`.
-## Offense always attacks +y, so yards = end spot - line of scrimmage. A kick's returner runs
-## toward -y, so its yards = where he fielded it - end spot. They alone don't make a highlight.
-func _finish(i: int, n: String, d: Dictionary) -> void:
-	var p: Dictionary = plays[i]
-	var tags: Array = p["tags"]
-	var returned: bool = str(p["kind"]).ends_with(" return")
-	var turnover: bool = tags.has("INTERCEPTION") or tags.has("FUMBLE LOST") \
-		or (not returned and int(d.get("team", p["off"])) != int(p["off"]))
-	if turnover and not (tags.has("INTERCEPTION") or tags.has("FUMBLE LOST")):
-		tags.append("TURNOVER")
-	var spot = d.get("spot", d.get("at", null))
-	var yards := 0.0
-	if spot is Vector2 and n != "incomplete" and n != "explode" and not turnover and not KICK_ENDS.has(n):
-		var y: float = spot.y
-		if _world:
-			y = clampf(y, _world.field.goal_line_a(), _world.field.goal_line_b())
-		yards = float(p.get("return_from", y)) - y if returned else y - float(p["los"])
-	if n == "touchdown":
-		tags.append("TOUCHDOWN")
-	if n == "tackle" and p["kind"] == "run" and not p.has("kick") and int(d.get("carrier", -2)) == int(p["qb"]) and yards < 0.0:
-		tags.append("SACK")
-	var what: String
-	if n == "incomplete":
-		what = "pass incomplete"
-	elif n == "explode":
-		what = "ball exploded"
-	elif n == "field_goal":   # or an extra point: the event doesn't say which
-		what = "kick %s from %d yd" % ["good" if d.get("good", false) else "no good", int(round(float(d.get("distance", 0.0))))]
-	elif KICK_ENDS.has(n):
-		what = "%s, %s" % [p.get("kick", "kick"), KICK_ENDS[n]]
-	elif turnover:
-		what = "change of possession"
-	else:
-		var yd := int(round(yards))
-		what = "%s for %s" % [p["kind"], "no gain" if yd == 0 else ("%d yd" % yd if yd > 0 else "a loss of %d" % -yd)]
-		if n == "out_of_bounds":
-			what += ", out of bounds"
-	if tags.has("SACK"):
-		what = "loss of %d" % int(round(-yards))
-	p["yards"] = yards
-	p["summary"] = what if tags.is_empty() else ("%s: %s" % [" + ".join(tags), what])
-	p["highlight"] = not tags.is_empty() or (not returned and absf(yards) >= BIG_PLAY_YARDS)
-	p["label"] = "Play %d%s: %s" % [i + 1, (" (%s)" % p["context"]) if p["context"] != "" else "", p["summary"]]
 
 ## `view_bits[i]` holds athlete i's F_PUSH / F_CATCH / F_LINE bits. Push and catch windows are view
 ## logic (player.gd replay_bits), so the game passes them in; empty = none. frame_due() says
