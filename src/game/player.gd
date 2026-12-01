@@ -842,8 +842,9 @@ func _seek_clip(name: String, at: float) -> void:
 ## motion, pushing while the recording has it engaged in a block (#374, #198).
 func _choose_replay_anim(spd: float) -> void:
 	if is_celebrating():   # on the replay's clock (#561)
-		_play(Celebration.clip(replay_cheer["kind"]))
-		_seek_clip(Celebration.clip(replay_cheer["kind"]), replay_cheer["t"])
+		var cheer := Celebration.clip(replay_cheer["kind"])
+		_play(cheer)
+		_seek_clip(cheer, minf(replay_cheer["t"], DIVE_HOLD) if cheer == DIVE_CLIP else replay_cheer["t"])   # live holds the flip there too
 		return
 	if line_pose.play(self, INF):
 		return

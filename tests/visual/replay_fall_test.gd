@@ -16,6 +16,9 @@ const MAX_PELVIS := 0.001   # yd
 ## Bone directions in the world. Places and turns are stored, but not the ~1% the ragdoll scales
 ## each bone, so a direction can be up to 0.6 deg off (measured). Without the places it's 5 deg at the head.
 const MAX_TURN := 1.0       # deg
+## The flip's clip is held in a fast part, and live draws it up to a frame later (9.5 deg measured).
+## Let run, it tucks into a somersault.
+const MAX_FLIP_TURN := 12.0   # deg
 const MAX_BALL := 0.01      # yd, against the pelvis (0.003 measured, for the same reason)
 const MAX_GROUND := 0.001   # yd: ring and shadow, against the live shadow (the live ring is drawn a frame late)
 const LIMBS := [["pelvis", "spine_03"], ["spine_03", "Head"], ["thigh_l", "calf_l"], ["calf_l", "foot_l"],
@@ -198,12 +201,14 @@ func _run_in_case() -> void:
 		return
 	var r = game.replay
 	var shot := -1.0
+	var shown := {}
 	for i in 120:
 		await process_frame
 		if shot < 0.0 and view.is_celebrating() and view.celebrate_t < 0.9:
 			cam.look_at_from_position(view.position + Vector3(4.2, 1.8, 2.5), view.position + Vector3(0, 1.3, 0))
 			cam.make_current()
 			shot = await _shoot("replay-celebration-live")
+			shown = now
 		if shot > 0.0 and not view.is_celebrating():
 			break
 	watching = false
@@ -235,6 +240,8 @@ func _run_in_case() -> void:
 		await _seek(shot)
 		check(_body_off(first, now) < 0.001 and absf(now["clip_at"] - first["clip_at"]) < 0.001, "and back, the same")
 	await _shoot("replay-celebration")
+	var turn: float = _compare(shown, now)["turn"]
+	check(turn < MAX_FLIP_TURN, "drawn in the pose live drew, at most %.1f deg off (< %.0f)" % [turn, MAX_FLIP_TURN])
 	game.stop_replay()
 	for i in 20:
 		await process_frame
