@@ -5,7 +5,6 @@ extends "res://src/game/component.gd"
 
 const ReplayFall := preload("res://src/game/art/replay_fall.gd")
 const Celebration := preload("res://src/game/celebration.gd")
-const World := preload("res://src/sim/world.gd")
 const Tick := preload("res://src/sim/tick.gd")
 const SEEK := 3.0   # frames in one tick: more than this is a seek, so don't draw what's in between
 
@@ -31,10 +30,9 @@ func on_world_event(_name: String, data: Dictionary) -> void:
 			f.record(ctx.replay)
 
 ## Live only. A celebration starts on the first tick that runs its clock: a scorer who is down
-## gets up first (#426).
+## gets up first (#426). Don't check for a dead ball: a joiner hears of the touchdown before the
+## snapshot that says so.
 func on_render() -> void:
-	if int(ctx.world.phase) != World.Phase.DEAD:
-		return
 	for i in ctx.views.size():
 		var v = ctx.views[i]
 		if v.is_celebrating() and is_equal_approx(v.celebrate_t, Celebration.TIME - Tick.DT):

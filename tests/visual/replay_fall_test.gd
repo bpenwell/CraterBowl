@@ -2,13 +2,15 @@ extends "res://tests/visual/harness.gd"
 ## #561: a replay shows a tackle fall, a fumble's fall and a touchdown celebration as they were
 ## drawn live. Each is staged through the real sim (world.tackle, a run or dive over the goal line)
 ## and presentation.gd, measured live on every recorded frame, then replayed paused and measured on
-## the same frames. Captures: replay-fall-live, replay-fall, replay-celebration-live,
-## replay-celebration. Each pair shows the same recorded moment from the same camera.
+## the same frames. Captures: replay-fall, replay-get-up, replay-fumble-fall and replay-celebration,
+## each with a -live one of the same recorded moment from the same camera.
 ##
 ## Only the captures are drawn (render_loop_enabled): bones, physics and replays update without
 ## drawing, and software GL takes about 0.1 s a frame.
 
 const JOG_FRAMES := 20
+## Captures of each tackle: [name, recorded frames after the hit].
+const SHOTS := {"dead": [["replay-fall", 18], ["replay-get-up", 46]], "fumble": [["replay-fumble-fall", 13]]}
 ## The pelvis is stored as float32s and put back in the same place: only rounding is left.
 const MAX_PELVIS := 0.001   # yd
 ## Bone directions in the world. Places and turns are stored, but not the ~1% the ragdoll scales
@@ -81,19 +83,21 @@ func _tackle_case(kind: String, lb_at: Vector2, lb_face: Vector2) -> void:
 	check(view.is_falling() and (world.phase == world.Phase.LIVE) == (kind == "fumble"), "%s: he goes down" % kind)
 	var r = game.replay
 	var contact: int = r.frames.size()
-	var shot := -1.0
+	var shots := []   # [name, replay time, camera]
 	for i in 400:
 		await process_frame
-		if kind == "dead" and shot < 0.0 and r.frames.size() > contact + 18:   # 0.6 s after the hit
+		var next: Array = SHOTS[kind][shots.size()] if shots.size() < SHOTS[kind].size() else []
+		if not next.is_empty() and r.frames.size() > contact + next[1]:
 			cam.look_at_from_position(view.ground_position() + Vector3(3.2, 1.6, 1.8), view.ground_position() + Vector3(0, 0.4, 0))
 			cam.make_current()
-			shot = await _shoot("replay-fall-live")
+			shots.append([next[0], await _shoot(next[0] + "-live"), cam.transform])
 		if not view.is_falling() and not view.chase_sim:
 			break
 	check(not view.is_falling() and not view.chase_sim, "%s: up and back on his spot" % kind)
 	for i in 20:
 		await process_frame
 	watching = false
+	check(shots.size() == SHOTS[kind].size(), "%s: %d live captures" % [kind, shots.size()])
 
 	check(r.falls.size() == 1, "%s: one fall recorded (%d)" % [kind, r.falls.size()])
 	if r.falls.is_empty():
@@ -142,9 +146,13 @@ func _tackle_case(kind: String, lb_at: Vector2, lb_face: Vector2) -> void:
 
 	await _blends(kind, at)
 
+	for s in shots:
+		cam.transform = s[2]
+		await _seek(s[1])
+		await _shoot(s[0])
 	if kind == "dead":
-		await _seek(shot)
-		await _shoot("replay-fall")
+		await _seek(r.last_play()["end"])
+		check(now["head"].y > 1.3, "dead: he is up when his clip ends (head %.2f yd up)" % now["head"].y)
 		await _seek(mid)
 		for n in ["tackle", "fumble"]:   # the host's match keeps running: he's hit live
 			game._on_world_event(n, {"carrier": c.id, "by": lb.id})
@@ -242,10 +250,10 @@ func _dive_in_case() -> void:
 	var r = game.replay
 	for i in 160:
 		await process_frame
-		if view.is_celebrating() and view.celebrate_t < 1.0:
+		if view.celebrate_t == 0.0:
 			break
 	watching = false
-	var danced: Array = live.keys().filter(func(f): return live[f]["clip"] == "Dance")
+	var danced: Array = live.keys().filter(func(f): return live[f]["cheer"])
 	var began: int = danced[0] if not danced.is_empty() else -1
 	var whistle: int = r.last_play()["whistle"]
 	var starts: Array = r.moves.filter(func(m): return m[1] == "celebrate")
@@ -253,6 +261,7 @@ func _dive_in_case() -> void:
 	if starts.size() != 1:
 		return _end()
 	check(absf(starts[0][0] - began) <= 1.0, "recorded when he starts: frame %.1f, live %d" % [starts[0][0], began])
+	check(r.last_play()["end"] >= danced[-1], "his clip runs to the end of the dance (frame %d, the last live one %d)" % [r.last_play()["end"], danced[-1]])
 	_open(whistle - 5)
 	await _seek(began - 2.0)
 	check(not view.is_celebrating() and view._cur != "Dance", "replayed, he isn't dancing while he gets up: %s" % view._cur)

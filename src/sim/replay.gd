@@ -44,7 +44,8 @@ const END_EVENTS := ["tackle", "out_of_bounds", "touchdown", "incomplete", "expl
 const KICK_ENDS := {"field_goal": "", "touchback": "touchback", "kick_out_of_bounds": "out of bounds",
 	"kick_downed": "downed", "fair_catch": "fair catch"}
 const BIG_PLAY_YARDS := 20.0     # gains (or losses) this long are highlights
-const TAIL := int(1.8 * FPS)     # frames a clip runs on past the whistle: the fall or celebration (#561)
+const TAIL := int(2.0 * FPS)     # frames a clip runs on past the whistle: the fall and get-up (1.96 s, #561)...
+const TD_TAIL := int(3.5 * FPS)  # ...or after a touchdown: a scorer who is down gets up, then celebrates for 1.5 s
 const SLOWMO_BEFORE := FPS       # a highlight clip is in slow motion from 1 s before the whistle...
 const SLOWMO_AFTER := int(0.5 * FPS)   # ...to 0.5 s after it, so it covers the contact
 const SLOWMO_SPEED := 0.35
@@ -56,7 +57,7 @@ const VERSION := 8
 
 var frames: Array = []           # Array[PackedFloat32Array]
 ## [{start, end, whistle, label, summary, highlight, yards, los, off, kind, tags, context}]. `whistle`
-## is the frame it ended on. `end` (where its clips stop) is up to TAIL later since v8 (#561).
+## is the frame it ended on. `end` (where its clips stop) is up to TD_TAIL later since v8 (#561).
 ## Files from before B04 only have start/end/label, so readers use .get() with defaults.
 var plays: Array = []
 ## One-shot moves that no frame shows, since v7 (#558; older files: none), oldest first:
@@ -194,10 +195,14 @@ func capture(world, view_bits := PackedInt32Array()) -> void:
 		plays[_open]["end"] = frames.size()
 	elif _tail >= 0:
 		var at := frames.size() - 1
-		if int(world.phase) == 0 or at > plays[_tail]["whistle"] + TAIL:
-			_tail = -1   # the next play lines up, or that's all of it
+		if int(world.phase) == 0 or at > plays[_tail]["whistle"] + (TD_TAIL if plays[_tail]["tags"].has("TOUCHDOWN") else TAIL):
+			end_tail()   # the next play lines up, or that's all of it
 		else:
 			plays[_tail]["end"] = at   # this frame, not one past it: the next may be the next play's
+
+## Opening a replay cuts the live falls and celebrations short, so a clip can't run on past that (#561).
+func end_tail() -> void:
+	_tail = -1
 
 static func _header_bits(world) -> int:
 	var b = world.ball
@@ -263,6 +268,7 @@ var slowmo_to := INF
 var reel: Array = []             # play indexes still to show after the current clip
 
 func play_range(start: int, end: int, spd: float = 1.0) -> void:
+	end_tail()
 	time = float(start)
 	clip_start = float(start)
 	stop_at = float(end)
@@ -433,7 +439,7 @@ func active_moves() -> Dictionary:
 			break
 		var t: float = (time - m[0]) / FPS
 		if t < MOVE_WINDOW and (dead or m[1] != "celebrate"):
-			out[m[2]] = {"name": m[1], "t": t, "dir": m[3], "kind": m[4] if m.size() > 4 else ""}
+			out[m[2]] = {"name": m[1], "t": t, "dir": m[3], "kind": str(m[4]) if m.size() > 4 else ""}
 	return out
 
 ## The recorded ball at the current time, in the terms presentation.gd draws the live one (#557).

@@ -135,7 +135,7 @@ var replay_dir := "user://replays"
 var saved_replay := ""
 ## B04 highlights: offline, big plays (TD, turnover, sack, 20+ yd) replay on their own
 ## shortly after the whistle. V/Enter skips. --auto-replay=0 turns it off.
-const AUTO_REPLAY_DELAY := 1.85   # after the clip's tail (Replay.TAIL, #561) and before NEXT_PLAY_DELAY
+const AUTO_REPLAY_DELAY := 1.96   # a tackled carrier is back on his feet (1.96 s, #561); before NEXT_PLAY_DELAY
 const REPLAY_CAMS := ["Broadcast", "End zone", "Sky", "Player"]
 var auto_replay := true
 var replay_auto := false        # the clip on screen is an automatic highlight
@@ -1661,6 +1661,8 @@ func _physics_process(delta: float) -> void:
 
 ## One replay tick, with the view's push / catch bits on frame ticks (#374).
 func _record_replay() -> void:
+	if replay_active:
+		replay.end_tail()   # falls aren't drawn under a replay, so there's none to show (#561)
 	replay.capture(world, PlayerNode.replay_bits(world) if replay.frame_due() else PackedInt32Array())
 
 func _step_authoritative(delta: float, my_input: Dictionary) -> void:

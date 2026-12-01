@@ -9,6 +9,10 @@ const Match := preload("res://src/sim/match.gd")
 const Roster := preload("res://src/sim/roster.gd")
 const TackleFall := preload("res://src/game/art/tackle_fall.gd")
 const Main := preload("res://src/game/main.gd")
+const PlayerNode := preload("res://src/game/player.gd")
+const Athlete := preload("res://src/sim/athlete.gd")
+const Celebration := preload("res://src/game/celebration.gd")
+const ReplayMotion := preload("res://src/game/components/replay_motion.gd")
 const DT := 1.0 / 60.0
 const PATH := "user://test_replay_fall.replay"
 
@@ -47,11 +51,37 @@ func test_clip_runs_on_past_the_whistle() -> void:
 	assert_true(r.clip_play(0, 0.5))
 	assert_eq(r.stop_at, 14.0, "and shows it up to now")
 	_frames(w, r, 95)
-	assert_eq(Replay.TAIL, 54, "1.8 s")
-	assert_eq([p["whistle"], p["end"]], [10, 10 + Replay.TAIL], "the whole tail, and no more")
-	assert_eq(r.stop_at, 14.0, "a clip already playing keeps its end")
+	assert_eq(p["end"], 14, "opening it cut the live fall short, so the clip doesn't run past that")
 	assert_eq(p["summary"], summary, "the summary settled at the whistle")
 	assert_eq(r.highlights(), [0])
+
+## The tail covers a tackled carrier's get-up, or after a touchdown a get-up and then the celebration.
+func test_tail_length() -> void:
+	for case in [["tackle", Replay.TAIL], ["touchdown", Replay.TD_TAIL]]:
+		var s := _rec()
+		var p := _whistled(s[0], s[1], case[0])
+		_frames(s[0], s[1], 200)
+		assert_eq([p["whistle"], p["end"]], [10, 10 + case[1]], "%s: the whole tail, and no more" % case[0])
+	var up := _up_at()
+	assert_true(float(Replay.TAIL) / Replay.FPS >= up, "he is up (%.3f s)" % up)
+	assert_true(float(Replay.TD_TAIL) / Replay.FPS >= up + Celebration.TIME, "and has celebrated")
+
+## Nobody falls under a replay, so a play that ends under the host's gets no tail of him standing.
+func test_no_tail_for_a_play_that_ends_under_a_replay() -> void:
+	var s := _rec()
+	var p := _whistled(s[0], s[1])
+	s[1].end_tail()   # as main.gd _record_replay
+	_frames(s[0], s[1], 20)
+	assert_eq(p["end"], p["whistle"])
+
+## When a tackled carrier is back on his feet (s after the whistle).
+func _up_at() -> float:
+	var v = PlayerNode.new()
+	v.setup(Athlete.new(), Color.RED)
+	v._ready()   # unit tests run before the tree processes
+	var up: float = TackleFall.RISE_DEAD + v.anim.get_animation(TackleFall.RISE_CLIP).length / TackleFall.RISE_SPEED_DEAD
+	v.free()
+	return up
 
 ## A clip never shows a frame of the next play: he'd jump to his new spot.
 func test_tail_stops_at_the_next_play() -> void:
@@ -90,10 +120,10 @@ func test_slow_motion_covers_the_contact() -> void:
 	r.time = 140.0
 	assert_near(r.effective_speed(), Replay.SLOWMO_SPEED, 0.001, "another clip doesn't keep the last one's end point")
 
-## The automatic replay starts once the tail is recorded, and before the next play.
-func test_auto_replay_waits_for_the_tail() -> void:
-	var tail := float(Replay.TAIL + 1) / Replay.FPS   # its last frame can come a tick late
-	assert_true(Main.AUTO_REPLAY_DELAY > tail, "%.2f s, after the tail's %.2f s" % [Main.AUTO_REPLAY_DELAY, tail])
+## The automatic replay starts once he is up, and before the next play.
+func test_auto_replay_waits_for_the_get_up() -> void:
+	var up := _up_at()
+	assert_true(Main.AUTO_REPLAY_DELAY > up, "%.2f s, after he is up at %.3f s" % [Main.AUTO_REPLAY_DELAY, up])
 	assert_true(Main.AUTO_REPLAY_DELAY < Main.NEXT_PLAY_DELAY - 2.0 * DT, "and before the next play")
 
 # --- falls ---
@@ -257,6 +287,32 @@ func test_celebration_is_recorded_and_follows_the_replay_clock() -> void:
 	assert_true(r2.load_file(PATH))
 	assert_eq(r2.moves, r.moves)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
+
+class StubView:
+	var celebrate_kind := "flip"
+	var celebrate_t := Celebration.TIME - DT   # the first tick that runs its clock
+	func is_celebrating() -> bool:
+		return celebrate_t > 0.0
+
+class StubCtx:
+	var replay
+	var world
+	var views: Array
+
+## A joiner hears of the touchdown before the snapshot that makes the ball dead.
+func test_joiner_records_a_celebration_before_the_ball_is_dead() -> void:
+	var s := _rec()
+	_frames(s[0], s[1], 5, World.Phase.LIVE)
+	var motion := ReplayMotion.new()
+	motion.ctx = StubCtx.new()
+	motion.ctx.replay = s[1]
+	motion.ctx.world = s[0]
+	motion.ctx.views = [StubView.new()]
+	motion.on_render()
+	motion.ctx.views[0].celebrate_t -= DT
+	motion.on_render()
+	motion.free()
+	assert_eq(s[1].moves.size(), 1, "recorded, once")
 
 ## As live (#426), the next play ends it early, also once that play is live.
 func test_celebration_ends_with_its_dead_ball() -> void:
