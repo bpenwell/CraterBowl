@@ -13,6 +13,11 @@
 .mm-a.log
 .mm-b.log
 .mm-test.log
+.mm-coop-test.log
+.mmc-server.log
+.mmc-a.log
+.mmc-b.log
+.coop-flow.log
 .parity-*.log
 .menu-flow.log
 build/

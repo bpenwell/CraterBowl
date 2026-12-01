@@ -1,0 +1,59 @@
+extends RefCounted
+## Bot difficulty profiles (#264). Pure data + math; `ai.gd` reads one profile per team.
+## Each knob replaces a value the bots read before (Normal = exactly that value, so a Normal
+## bot game is bit-identical to pre-#264 bots):
+## - decision timing: `read_delay` (s) shifts the QB's read time and max hold
+## - coverage tightness: `cover_reaction` / `cover_trail` (man coverage lag and cushion),
+##   `zone_squeeze` (zone landmark shaded toward the nearest receiver) and `chasers` (defenders
+##   per side who break on a thrown ball; was a fixed 2)
+## - throw accuracy: `throw_miss` (yd a lead spot can miss by) and `pass_power` (velocity)
+## Host-side only: bots run on the host and clients never see the setting (no wire change).
+## Numbers and what didn't work: docs/features/bots.md "Difficulty".
+
+const T := preload("res://src/sim/tuning.gd")
+
+const LEVELS := ["easy", "normal", "hard"]
+const DEFAULT := "normal"
+const LABELS := {"easy": "Easy", "normal": "Normal", "hard": "Hard"}
+const ZONE_RADIUS := 8.0   # yd: a zone defender only squeezes a receiver this close to his landmark
+
+const PROFILES := {
+	"easy": {"level": "easy", "read_delay": 0.5, "throw_miss": 2.5, "pass_power": T.AI_QB_PASS_POWER,
+		"cover_reaction": 0.5, "cover_trail": 1.8, "zone_squeeze": 0.0, "chasers": 1},
+	"normal": {"level": "normal", "read_delay": 0.0, "throw_miss": 0.0, "pass_power": T.AI_QB_PASS_POWER,
+		"cover_reaction": T.AI_COVER_REACTION, "cover_trail": T.AI_COVER_TRAIL, "zone_squeeze": 0.0, "chasers": 2},
+	"hard": {"level": "hard", "read_delay": -0.3, "throw_miss": 0.0, "pass_power": 0.75,
+		"cover_reaction": 0.1, "cover_trail": 0.3, "zone_squeeze": 0.2, "chasers": 2},
+}
+
+## A known level name, else Normal (CLI and saved settings are untrusted strings).
+static func normalize(level) -> String:
+	var s := str(level).to_lower()
+	return s if PROFILES.has(s) else DEFAULT
+
+static func profile(level) -> Dictionary:
+	return PROFILES[normalize(level)]
+
+## Deterministic miss for a bot throw: up to `throw_miss` yards off the lead spot, in a
+## direction and size hashed from the snap spot and the moment of release (no RNG state).
+static func miss(p: Dictionary, los_y: float, play_time: float) -> Vector2:
+	var m: float = p["throw_miss"]
+	if m <= 0.0:
+		return Vector2.ZERO
+	var h := absf(sin(los_y * 12.9898 + play_time * 78.233) * 43758.5453)
+	var h2 := h * 7.13
+	return Vector2.from_angle(TAU * (h - floorf(h))) * m * (0.4 + 0.6 * (h2 - floorf(h2)))
+
+## Zone landmark shaded toward the nearest eligible receiver within ZONE_RADIUS of it, by
+## `zone_squeeze` of the gap. Squeeze 0 (Normal) is the landmark itself.
+static func zone_spot(p: Dictionary, world, target: Vector2) -> Vector2:
+	var k: float = p["zone_squeeze"]
+	if k == 0.0:
+		return target
+	var near := Vector2.INF
+	var nd := ZONE_RADIUS
+	for r in world.athletes:
+		if r.team == world.offense_team and world.is_eligible_receiver(r) and r.position.distance_to(target) < nd:
+			nd = r.position.distance_to(target)
+			near = r.position
+	return target if near == Vector2.INF else target + (near - target) * k

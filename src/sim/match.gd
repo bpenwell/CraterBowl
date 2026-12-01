@@ -357,13 +357,16 @@ func next_play() -> Dictionary:
 	elif r["type"] == "touchdown":
 		var why := "touchdown" if r_team == off else ("return_touchdown" if world.kicked else "defensive_touchdown")
 		_award(r_team, TD_POINTS, why)
-		downs.offense_team = r_team   # the scoring team attempts the try
-		state = State.TRY
-		try_points = 1
-		downs.down = 1
-		downs.los = try_los(1)
-		downs.first_down_y = goal()
-		last_outcome = {"outcome": "try", "los": downs.los}
+		if clock.overtime():   # #16: sudden death, so no try (next_play ends the game below)
+			last_outcome = {"outcome": "touchdown", "team": r_team}
+		else:
+			downs.offense_team = r_team   # the scoring team attempts the try
+			state = State.TRY
+			try_points = 1
+			downs.down = 1
+			downs.los = try_los(1)
+			downs.first_down_y = goal()
+			last_outcome = {"outcome": "try", "los": downs.los}
 	elif r["type"] != "incomplete" and r_team != off:
 		# Takeaway: new offense from the mirrored spot; downed in own end zone -> touchback.
 		var spot := goal() - float(r["spot"])
@@ -381,6 +384,10 @@ func next_play() -> Dictionary:
 		last_outcome = downs.apply(r)
 	if state == State.KICKOFF and last_outcome.get("outcome", "") != "kickoff":
 		state = State.SCRIMMAGE
+	# #16: sudden death. The first score in overtime ends the game, with no try.
+	if clock.overtime() and score[0] != score[1]:
+		_finish()
+		return last_outcome
 	# The period ends once the clock is out and no try is pending.
 	if clock.expired() and state != State.TRY and _advance_expired_period():
 		return last_outcome
@@ -413,12 +420,25 @@ func _advance_expired_period() -> bool:
 		last_outcome["outcome"] = "halftime"
 		last_outcome["switch_ends"] = true
 		return false
+	# #16: a tie after Q4 plays one sudden-death period. The team that kicked the opening
+	# kickoff receives (no second toss); a tie after overtime stands.
+	if score[0] == score[1] and not clock.overtime():
+		clock.start_overtime()
+		last_outcome = _kickoff(1 - opening_receiver)
+		last_outcome["outcome"] = "overtime"
+		last_outcome["switch_ends"] = true
+		return false
+	_finish()
+	return true
+
+func _finish() -> void:
 	clock.final = true
 	clock.running_between_plays = false
 	world.phase = World.Phase.DEAD
 	last_outcome = {"outcome": "final", "score": score.duplicate(), "winner": winner()}
+	if clock.overtime():
+		last_outcome["overtime"] = true
 	match_event.emit("final", last_outcome)
-	return true
 
 func _line_up_next_play() -> void:
 	clock.new_play()

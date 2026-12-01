@@ -34,8 +34,12 @@ func _run() -> void:
 
 	series.start_match(0, false)
 	series.choose_toss(series.toss_winner, "receive")   # #129: bots pick after the coin lands; skip ahead
+	# #331: the Q4 jump above fired a 2.4 s SWITCH ENDS banner that would outlive these few frames.
+	# A real new match starts long after it fades, so expire it rather than wait out wall time.
+	overlay.banner_t = 0.0
 	await _refresh()
 	check(overlay.down_l.text == "" and not overlay.field_strip.visible, "kickoffs: no KICKOFF chip (#131) and no line-to-gain strip")
+	check(not overlay.banner.visible and not overlay.banner_sub.visible, "kickoff capture has no stale SWITCH ENDS banner (#331)")
 	await capture("scorebug-kickoff")
 
 	series.start(1)
@@ -44,6 +48,22 @@ func _run() -> void:
 	await _refresh()
 	check(overlay.down_l.text == "TRY FOR 1" and not overlay.field_strip.visible, "tries hide the line-to-gain strip")
 	await capture("scorebug-try")
+
+	# #485: at the final whistle the down cell empties next to FINAL (it kept the last down & distance).
+	series.start(0, 30.0)
+	series.downs.apply({"type": "tackle", "spot": 34.0})
+	series.clock.final = true
+	check(series.is_final(), "the match is over")
+	await _refresh()
+	check(overlay.clock_l.text == "FINAL" and overlay.down_l.text == "", "FINAL: no stale down & distance (%s)" % overlay.down_l.text)
+	check(not overlay.field_strip.visible, "FINAL: no line-to-gain strip")
+	game.scoreboard_held = true
+	await _refresh()
+	check(overlay.scoreboard_label.text.find("GAME OVER") >= 0 and overlay.scoreboard_label.text.find("2ND") < 0,
+		"the Tab board says the game is over, not a down")
+	game.scoreboard_held = false
+	await _refresh()
+	await capture("scorebug-final")
 	finish()
 
 func _refresh() -> void:

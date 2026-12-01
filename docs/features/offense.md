@@ -27,7 +27,14 @@ defenders. Line play is in [line-play.md](line-play.md); scoring, tries and turn
 - To audible, select another play before the snap. The highlighted card and the offense's route art
   follow the new call. Teammates see the same assignments, and the call locks when the ball is
   snapped (#346).
-- An eligible receiver (WR or RB, not QB) gets a route dropdown to override their own route on a pass play.
+- An eligible receiver (WR or RB, not QB) gets a route dropdown (or **F**) to override their own route on a pass play.
+- **Hot route (#347).** On a Classic pass play the QB presses **H** to point at a receiver (left WR, right WR, RB,
+  then none) and **F** to move that receiver to the next route. A pill at the top of the screen reads
+  `HOT L WR: CURL` for the QB and `QB HOT ROUTE: CURL` for the receiver (other teammates see the slot too).
+  The team's route art draws the hot route in red and wider. There is one hot route per play: hot-routing
+  another receiver puts the first back on their previous route. While hot-routed, a receiver can't override
+  their own route. Flip play moves the hot tag with its route, a formation change keeps it, and calling or
+  recalling a play clears it, as does the next down. It locks at the snap. Not on runs, kicks, Chaosball or custom playbook plays (their routes are drawn by hand).
 - Each new formation pre-selects a default: Slants on 3 or fewer yards to go, Deep Shot on 15+ to go with 25+ yards to
   the goal, otherwise Mesh (`match.gd _setup_formation`).
 - **Space** (gamepad A) snaps. The 20 s play clock (`Clock.PLAY_CLOCK`) auto-snaps if nobody does.
@@ -105,13 +112,30 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
 - **G** (gamepad R3) hands off. Requires: live play, you are the QB holding the ball at or behind the LOS, no forward
   pass yet, and the RB is standing within `HANDOFF_REACH` (1.6 yd) and behind the LOS. `HANDOFF_COOLDOWN` is 0.8 s.
   The handoff itself works on any call, not only run plays.
-- On a custom run drawn as a **pitch**, G tosses it instead: up to `PITCH_REACH` (7 yd), never forward
-  ([playbooks.md](playbooks.md#what-custom-jobs-do-on-the-field)).
+- On a custom run drawn as a **pitch** or an **option**, G tosses it instead: up to `PITCH_REACH` (10 yd), never
+  forward ([playbooks.md](playbooks.md#what-custom-jobs-do-on-the-field)).
+- **H** pitches on any call (#556; keyboard only, the pad's R3 pitches on a pitch or option call). The QB must hold the
+  ball live before a forward pass, but unlike a handoff he may be past the line (#555: the option). It goes to the
+  run's carrier (the RB, or a custom play's WR) if he is within `PITCH_REACH` (10 yd) and level with or behind the
+  QB, else to the nearest back or WR who is. The toss flies for `PITCH_TIME` (0.3 s) at where the runner will be when it
+  lands, so it leads a running back in a straight line. Like a pitch call, it can't be intercepted and counts as
+  the carry's handoff for stats. Listed on Pause → Controls.
+- **What you see** (#556, `src/game/art/ball_exchange.gd`, view-only): on a handoff, for 0.3 s the QB's and
+  the back's hands meet between them (the catch pose aimed at one point at belly height) and the ball slides
+  from the QB's palm into the back's, then he tucks it. On a pitch the runner reaches for the toss in flight and
+  the QB's hands follow it out for the first half. Capture `handoff-exchange` (`tests/visual/handoff_exchange_test.gd`).
 - On a run call the status line shows **MEET THE BACK** while you hold the ball and the RB is out of reach.
 - A bot QB hands off within `AI_HANDOFF_WINDOW` (1.5 s); a bot RB comes to the QB, then follows the called lane.
 - Inside Zone hits an interior gap; Outside Sweep goes wide. Bots flip the sweep automatically.
 
 ## Design decisions
+- **The QB's hot route beats the receiver's own pick until the next call (#347).** Options were last-writer-wins
+  (the HOT tag would drop, or worse, lie, whenever a receiver pressed F), receiver-wins (the QB can't direct
+  a human), and QB-wins. QB-wins keeps the tag honest and the QB in charge. The receiver gets their old route
+  and their F back as soon as the QB moves the hot route or calls a new play. Keys H/F instead of a picker
+  row: F already means "change the route" for a receiver, H is otherwise pitch (#556), which only acts in live play, and `overlay.gd` is over its
+  size budget. The pill and red route art tell a human receiver about the change without voice chat. The
+  target selection stays on the QB's client. Only the resulting route goes to the host.
 - The formation picker changes receiver alignment independently of the play call (#345). Balanced reuses the
   original home spots. Twins Right scales both receiver marks to field width and keeps their depth and role.
   Online players see the host's alignment through the existing athlete positions.
@@ -138,18 +162,20 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
 - Route art is shown to your own team only, so the QB can read a human receiver's route override without voice chat.
 - Proximity handoff key over an automatic exchange (takes the timing choice away from a human QB) or a timing meter
   (a second timing task on a quick snap).
-- Older key bindings (Q cycles plays, F cycles routes, L/X/Y for recall/flip/default) were replaced by the
-  clickable picker; F is now spin.
+- Older key bindings (Q cycles plays, L/X/Y for recall/flip/default) were replaced by the clickable picker.
+  Q/E spin in live play. F dives in live play, and pre-snap it cycles your own route (or the QB's hot route) (#478).
 
 ## Code and tests
 - `src/sim/routes.gd` — route library, playbook, run lanes (by name or as custom points). Custom playbooks: [playbooks.md](playbooks.md#code-and-tests).
 - `src/sim/passing.gd` — ballistic solver, lob solver, lead prediction.
-- `src/sim/world.gd` — `call_play`, `set_route`, `flip_play`, `recall_call`, `snap`, `throw`, `handoff`, `_try_catch`.
+- `src/sim/world.gd` — `call_play`, `set_route`, `hot_route`, `flip_play`, `recall_call`, `snap`, `throw`, `handoff`, `pitch`, `pitch_receiver`, `_try_catch`.
 - `src/sim/match.gd` — default call per formation. `src/sim/ai.gd` — bot QB reads, routes, play choice, handoffs.
 - `src/game/main.gd` — aim, reticle and arc, key handling. `src/game/play_call_menu.gd` — the play-call menu and route dropdown. `src/game/overlay.gd` — status. `src/game/components/route_art.gd` — route art.
-- `src/net/protocol.gd` — host-validated `play`, `route`, `flip_play`, `recall_call`, `throw`, `handoff` actions.
-- Tests: `tests/test_passing.gd`, `tests/test_catching.gd`, `tests/test_routes.gd`, `tests/test_run_game.gd`,
-  `tests/test_turnovers.gd` (interceptions), `tests/test_bots.gd`, `tests/game_flow.gd` (real J/Q/G/Space keys).
+- `src/game/components/hot_route.gd` — the QB's H/F hot route and pill (#347). H picks the receiver pre-snap and pitches in live play.
+- `src/net/protocol.gd` — host-validated `play`, `route`, `hot`, `flip_play`, `recall_call`, `throw`, `handoff`, `pitch` actions.
+- Tests: `tests/test_passing.gd`, `tests/test_catching.gd`, `tests/test_routes.gd`, `tests/test_hot_routes.gd`, `tests/test_run_game.gd`,
+  `tests/test_turnovers.gd` (interceptions), `tests/test_bots.gd`, `tests/game_flow.gd` (real J/Q/G/Space keys),
+  `tests/flow/segments/pitch_key.gd` (real H on Inside Zone).
 
 ## Open issues
 - #9 C07 Catch rules: reach input (#247) and jump catches (#361)

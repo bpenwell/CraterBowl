@@ -37,6 +37,8 @@ Lobs matter here because a flat pass outruns a sprinter, so self-catches need th
   did not end the play with the ball. There are no downs and no tries.
 - The clock runs only during live plays (never between plays). Halves, the one-minute warning and timeouts
   (2 per half in 3v3) work as in classic.
+- **Overtime** (#16) works as in classic ([rules.md](rules.md#overtime-16)): a tie after Q4 plays one sudden-death
+  OT period. The team that kicked off to start the game gets the ball at its own 25% line, and the first touchdown wins.
 
 ### Pass streak and touchdown value
 - `streak` +1 for each completed catch by a **teammate** of the thrower. Self-catches don't count.

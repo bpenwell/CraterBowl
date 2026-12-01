@@ -57,7 +57,7 @@ func _record(ticks: int, frame: int, step := Callable()) -> void:
 	for t in ticks:
 		if step.is_valid():
 			step.call(t)
-		r.capture(world, PlayerNode.replay_bits(world) if r.frame_due() else PackedByteArray())   # as main.gd
+		r.capture(world, PlayerNode.replay_bits(world) if r.frame_due() else PackedInt32Array())   # as main.gd
 	r.play_range(start, r.frames.size() - 1)
 	r.paused = true
 	r.time = float(start + frame)

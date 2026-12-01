@@ -29,13 +29,20 @@ const F_FAIR_CATCH := 16         # the returner signalling a fair catch (raised 
 const F_STUMBLE_SHIFT := 5
 const F_STUMBLE_TICK_SHIFT := 7
 const F_STUMBLE_TICK_MAX := 63
-## Jump (#380), since v7: bits 17-22, its ticks left (bits 13-16 are kept for Line Play, #522).
+## Line Play clip (#522), since v6: bits 13-16 the view's line_pose.gd Kind (grab, chop, hurdle,
+## flip, pancake, shed...), set by the caller like F_PUSH, so a replay shows the same clip as live.
+const F_LINE_SHIFT := 13
+const F_LINE_MASK := 15
+## Jump (#380), since v7: bits 17-22, its ticks left (bits 13-16 are Line Play's).
 ## Bit 22 is the highest used; a float32 holds whole numbers exactly up to bit 23.
 const F_JUMP_SHIFT := 17
 const F_JUMP_MAX := 63
 const DOWN_FRAMES := 3 * FPS      # how far back sample() looks for the start of a dive or a fall
 const LANDED_FRAMES := 6         # how far back sample() looks for a landing (0.2 s: longer than the landing pose)
 const END_EVENTS := ["tackle", "out_of_bounds", "touchdown", "incomplete", "explode"]
+## How a kick that nobody runs back ends its play (world.gd _kick_dead), and what the summary says (#565).
+const KICK_ENDS := {"field_goal": "", "touchback": "touchback", "kick_out_of_bounds": "out of bounds",
+	"kick_downed": "downed", "fair_catch": "fair catch"}
 const BIG_PLAY_YARDS := 20.0     # gains (or losses) this long are highlights
 const TAIL := int(1.8 * FPS)     # frames a clip runs on past the whistle: the fall or celebration (#561)
 const SLOWMO_BEFORE := FPS       # a highlight clip is in slow motion from 1 s before the whistle...
@@ -43,19 +50,23 @@ const SLOWMO_AFTER := int(0.5 * FPS)   # ...to 0.5 s after it, so it covers the 
 const SLOWMO_SPEED := 0.35
 const MAX_SPEED := 30.0           # yd/s: faster than this is a move to a new spot, not a run
 const MOVE_WINDOW := 1.5         # s of recorded time a move stays in sample(): a whole celebration, the longest one
+## File format version save() stamps. Bump it when the file layout or a field's meaning changes:
+## load_file refuses a file stamped higher, which a newer build wrote and this one may misread (#382).
+const VERSION := 8
 
 var frames: Array = []           # Array[PackedFloat32Array]
 ## [{start, end, whistle, label, summary, highlight, yards, los, off, kind, tags, context}]. `whistle`
 ## is the frame it ended on. `end` (where its clips stop) is up to TAIL later since v8 (#561).
 ## Files from before B04 only have start/end/label, so readers use .get() with defaults.
 var plays: Array = []
-## One-shot moves that no frame shows, since v6 (#558; older files: none), oldest first:
+## One-shot moves that no frame shows, since v7 (#558; older files: none), oldest first:
 ## [frame it starts on, event name, athlete id, direction (Vector2, field; zero = none)]. Since v8
 ## also "celebrate" (#561), with its kind as a fifth entry. It can start between two frames.
 var moves: Array = []
 ## Tackle falls as they were drawn, since v8 (#561; older files: none), oldest first: fall_track.gd.
 var falls: Array = []
 var meta := {}
+var load_error := ""             # why the last load_file failed, for the player ("" after a load)
 var context := ""                # prefix for the next play's label (e.g. "Q2 3rd & 4"); set by the game
 var _tick := 0
 var _open := -1                  # index into plays of the play in progress
@@ -83,17 +94,23 @@ func record_event(n: String, d: Dictionary) -> void:
 		"throw":
 			p["kind"] = "pass"
 			_record_move(n, d)
+		"kick":
+			p["kick"] = d.get("kind", "")
+		"kick_catch":   # fielded: the other team having it is the return, not a turnover (#564)
+			p["kind"] = "%s return" % ("kick" if p.get("kick", "") in ["", "fg"] else p["kick"])
+			if d.get("at") is Vector2:   # a catch can be a bit past the goal line
+				p["return_from"] = clampf(d["at"].y, _world.field.goal_line_a(), _world.field.goal_line_b()) if _world else d["at"].y
 		"interception":
 			if not tags.has("INTERCEPTION"):
 				tags.append("INTERCEPTION")
 		"recovery":
 			if d.get("turnover", false) and not tags.has("FUMBLE LOST"):
 				tags.append("FUMBLE LOST")
-	if END_EVENTS.has(n):
+	if END_EVENTS.has(n) or KICK_ENDS.has(n):
 		p["end"] = frames.size()
 		p["whistle"] = frames.size()
 		_finish(_open, n, d)
-		_tail = _open
+		_tail = -1 if KICK_ENDS.has(n) else _open   # nobody is tackled or scores: no dead time (#565)
 		_open = -1
 
 ## The ball has left the passer's hands by the next recorded frame, so the move starts on it.
@@ -110,29 +127,36 @@ func record_celebration(id: int, kind: String, ago: float) -> void:
 	moves.append([float(_tick) / FRAME_EVERY - 1.0 - ago * FPS, "celebrate", id, Vector2.ZERO, kind])
 
 ## Fill summary/yards/highlight/label for play `i`, which just ended with event `n`.
-## Offense always attacks +y, so yards = end spot - line of scrimmage.
+## Offense always attacks +y, so yards = end spot - line of scrimmage. A kick's returner runs
+## toward -y, so its yards = where he fielded it - end spot. They alone don't make a highlight.
 func _finish(i: int, n: String, d: Dictionary) -> void:
 	var p: Dictionary = plays[i]
 	var tags: Array = p["tags"]
-	var turnover: bool = tags.has("INTERCEPTION") or tags.has("FUMBLE LOST") or int(d.get("team", p["off"])) != int(p["off"])
+	var returned: bool = str(p["kind"]).ends_with(" return")
+	var turnover: bool = tags.has("INTERCEPTION") or tags.has("FUMBLE LOST") \
+		or (not returned and int(d.get("team", p["off"])) != int(p["off"]))
 	if turnover and not (tags.has("INTERCEPTION") or tags.has("FUMBLE LOST")):
 		tags.append("TURNOVER")
 	var spot = d.get("spot", d.get("at", null))
 	var yards := 0.0
-	if spot is Vector2 and n != "incomplete" and n != "explode" and not turnover:
+	if spot is Vector2 and n != "incomplete" and n != "explode" and not turnover and not KICK_ENDS.has(n):
 		var y: float = spot.y
 		if _world:
 			y = clampf(y, _world.field.goal_line_a(), _world.field.goal_line_b())
-		yards = y - float(p["los"])
+		yards = float(p.get("return_from", y)) - y if returned else y - float(p["los"])
 	if n == "touchdown":
 		tags.append("TOUCHDOWN")
-	if n == "tackle" and p["kind"] == "run" and int(d.get("carrier", -2)) == int(p["qb"]) and yards < 0.0:
+	if n == "tackle" and p["kind"] == "run" and not p.has("kick") and int(d.get("carrier", -2)) == int(p["qb"]) and yards < 0.0:
 		tags.append("SACK")
 	var what: String
 	if n == "incomplete":
 		what = "pass incomplete"
 	elif n == "explode":
 		what = "ball exploded"
+	elif n == "field_goal":   # or an extra point: the event doesn't say which
+		what = "kick %s from %d yd" % ["good" if d.get("good", false) else "no good", int(round(float(d.get("distance", 0.0))))]
+	elif KICK_ENDS.has(n):
+		what = "%s, %s" % [p.get("kick", "kick"), KICK_ENDS[n]]
 	elif turnover:
 		what = "change of possession"
 	else:
@@ -144,13 +168,13 @@ func _finish(i: int, n: String, d: Dictionary) -> void:
 		what = "loss of %d" % int(round(-yards))
 	p["yards"] = yards
 	p["summary"] = what if tags.is_empty() else ("%s: %s" % [" + ".join(tags), what])
-	p["highlight"] = not tags.is_empty() or absf(yards) >= BIG_PLAY_YARDS
+	p["highlight"] = not tags.is_empty() or (not returned and absf(yards) >= BIG_PLAY_YARDS)
 	p["label"] = "Play %d%s: %s" % [i + 1, (" (%s)" % p["context"]) if p["context"] != "" else "", p["summary"]]
 
-## `view_bits[i]` holds athlete i's F_PUSH / F_CATCH bits. Push and catch windows are view
+## `view_bits[i]` holds athlete i's F_PUSH / F_CATCH / F_LINE bits. Push and catch windows are view
 ## logic (player.gd replay_bits), so the game passes them in; empty = none. frame_due() says
 ## whether this call records a frame, so the game only computes them then.
-func capture(world, view_bits := PackedByteArray()) -> void:
+func capture(world, view_bits := PackedInt32Array()) -> void:
 	_tick += 1
 	if _tick % FRAME_EVERY != 0:
 		return
@@ -201,6 +225,10 @@ static func jump_left_of(flags: int) -> float:
 ## [tier, s left] (tests and tools; the view reads the two above, no array per frame).
 static func stumble_of(flags: int) -> Array:
 	return [stumble_tier_of(flags), stumble_left_of(flags)]
+
+## The line_pose.gd Kind recorded in replay `flags` (0 when none).
+static func line_kind_of(flags: int) -> int:
+	return (flags >> F_LINE_SHIFT) & F_LINE_MASK
 
 ## The next capture() call records a frame.
 func frame_due() -> bool:
@@ -464,15 +492,22 @@ func save(path: String) -> bool:
 	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
 	if f == null:
 		return false
-	f.store_var({"version": 8, "meta": meta, "plays": plays, "moves": moves, "falls": falls, "frames": frames})
+	f.store_var({"version": VERSION, "meta": meta, "plays": plays, "moves": moves, "falls": falls, "frames": frames})
 	return true
 
+## False (state untouched, load_error says why) for an unreadable file or one from a newer build.
 func load_file(path: String) -> bool:
+	load_error = ""
 	var f := FileAccess.open_compressed(path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
 	if f == null:
+		load_error = "Couldn't open the replay %s." % path.get_file()
 		return false
 	var d = f.get_var(false)   # never decode objects
-	if not (d is Dictionary) or not (d.get("frames") is Array):
+	if not (d is Dictionary) or not (d.get("frames") is Array) or not (d.get("version", 1) is int):
+		load_error = "%s isn't a Crater Bowl replay." % path.get_file()
+		return false
+	load_error = version_problem(d.get("version", 1))
+	if load_error != "":
 		return false
 	frames = d["frames"]
 	plays = d.get("plays", [])
@@ -487,3 +522,10 @@ func load_file(path: String) -> bool:
 	slowmo_to = INF
 	reel = []
 	return true
+
+## Why this build can't play a file stamped `version`, or "" when it can. Files saved before the
+## stamp existed have no version key and count as version 1.
+static func version_problem(version: int) -> String:
+	if version > VERSION:
+		return "This replay is from a newer version of Crater Bowl (replay v%d, this build reads up to v%d). Update the game to watch it." % [version, VERSION]
+	return ""

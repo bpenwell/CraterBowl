@@ -16,6 +16,7 @@ const NetSession := preload("res://src/net/net_session.gd")
 const Lobby := preload("res://src/ui/lobby_stage.gd")
 const Music := preload("res://src/ui/music_player.gd")
 const GameOverview := preload("res://src/ui/game_overview.gd")
+const DifficultyPicker := preload("res://src/ui/difficulty_picker.gd")
 const PlaybookEditor := preload("res://src/ui/playbook_editor.gd")
 const PlaybookPickers := preload("res://src/ui/playbook_pickers.gd")
 const QUEUE_HOST_PORT := 24566    # fixed so UPnP can map it before queueing
@@ -497,7 +498,7 @@ func play_selected() -> void:
 	elif m.has("practice"):
 		launch.start_game({"practice": str(m["practice"])})
 	else:
-		launch.start_game({"size": str(m["size"]), "mode": str(m["mode"])})
+		launch.start_game(DifficultyPicker.with_difficulty({"size": str(m["size"]), "mode": str(m["mode"])}, settings().bot_difficulty))
 
 func _refresh_profile() -> void:
 	profile.load_file(profile_path)
@@ -585,9 +586,10 @@ func _screen_online() -> void:
 	var q := HBoxContainer.new()
 	q.add_theme_constant_override("separation", 10)
 	content.add_child(q)
-	_button("Quick match", func(): _queue("casual"), q)
-	_button("Ranked", func(): _queue("competitive"), q)
+	for b in [["Quick match", "casual"], ["Ranked", "competitive"], ["Co-op vs bots", "coop"]]:   # coop: #263
+		_button(b[0], _queue.bind(b[1]), q)
 	content.add_child(UITheme.heading("Private match", 22, UITheme.CYAN))
+	content.add_child(DifficultyPicker.new(settings(), launch.save_settings))
 	var host_row := HBoxContainer.new()
 	host_row.add_theme_constant_override("separation", 10)
 	content.add_child(host_row)
@@ -617,8 +619,9 @@ func _screen_bots() -> void:
 	_text("A full match offline. Bots fill every other slot.")
 	_size_picker(true)
 	_mode_picker()
+	content.add_child(DifficultyPicker.new(settings(), launch.save_settings))
 	_playbook_pickers()
-	_button("Kick off", func(): launch.start_game({"size": str(pick_size), "mode": pick_mode}))
+	_button("Kick off", func(): launch.start_game(DifficultyPicker.with_difficulty({"size": str(pick_size), "mode": pick_mode}, settings().bot_difficulty)))
 
 ## Custom playbooks: the editor (src/ui/playbook_editor.gd), and the pre-match pick per size.
 func _screen_playbooks() -> void:
@@ -744,7 +747,13 @@ func _screen_replays() -> void:
 		return
 	_text("Space pause · ←/→ previous/next play · [ ] speed · Esc menu")
 	for f in files.slice(0, 30):
-		_button(f.get_file().get_basename().replace("_", " "), func(): launch.start_game({"replay": f}))
+		_button(f.get_file().get_basename().replace("_", " "), func(): _watch_replay(f))
+
+## #382: a file this build can't play (a newer build's) shows why in the status tab, not a match.
+func _watch_replay(path: String) -> void:
+	var r = load("res://src/sim/replay.gd").new()
+	if r.load_file(path): launch.start_game({"replay": path})
+	else: _status(r.load_error)
 
 static func list_replays(dir_path: String) -> Array:
 	var out := []
@@ -910,7 +919,7 @@ func _party_row() -> void:
 
 func host_match() -> void:
 	_with_port(host_port, func(port_options):
-		var o := {"host": true, "size": str(pick_size), "mode": pick_mode}
+		var o := DifficultyPicker.with_difficulty({"host": true, "size": str(pick_size), "mode": pick_mode}, settings().bot_difficulty)
 		if host_port != NetSession.DEFAULT_PORT:
 			o["port"] = str(host_port)
 		o.merge(port_options)

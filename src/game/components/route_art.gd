@@ -1,7 +1,8 @@
 extends "res://src/game/component.gd"
 ## Presnap route art on the turf, rebuilt only when its inputs change: on offense your
 ## receivers' routes (a distinct color each, arrowheads, start dots), the run path on run
-## plays (a pitch adds the toss) and the line's protection/run-block lines or custom pulls; on defense
+## plays (a pitch adds the toss; an option the QB's path; a handoff meets the QB on the called
+## side; a man in motion his dashed-out path, #555) and the line's protection/run-block lines or custom pulls; on defense
 ## each defender's assignment
 ## (man: a line to his receiver; zone or QB spy: a line to the spot plus a disc). Yours is drawn
 ## brighter and wider. Hidden once the ball is snapped. Moved out of main.gd (#369).
@@ -10,6 +11,7 @@ const World := preload("res://src/sim/world.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const Routes := preload("res://src/sim/routes.gd")
 const Field := preload("res://src/sim/field.gd")
+const Motion := preload("res://src/sim/motion.gd")
 
 var mesh := ImmediateMesh.new()   # main.route_mesh forwards here (tests read it)
 var _route_key := 0               # last drawn route-art state; rebuild only when it changes
@@ -33,6 +35,7 @@ func on_render() -> void:
 
 const ROUTE_COLORS := [Color(1.0, 0.82, 0.25), Color(1.0, 0.45, 0.75), Color(0.55, 0.6, 1.0), Color(1.0, 0.55, 0.2), Color(0.75, 0.5, 1.0)]
 const MY_ROUTE_COLOR := Color(0.35, 1.0, 0.55)
+const HOT_ROUTE_COLOR := Color(1.0, 0.22, 0.22)
 
 func _draw_routes() -> void:
 	var world: World = ctx.world
@@ -50,7 +53,7 @@ func _draw_routes() -> void:
 	# Rebuilding an ImmediateMesh re-uploads it to the GPU; only do it when the art's inputs
 	# change. Offense art = routes + protection lines, defense art = assignments; both depend
 	# on every athlete's position, the calls, the LOS and which side you're on.
-	var key_src := [my_id, me.team, world.offense_team, field.width, world.los_y, world.play_name, is_run, world.route_of,
+	var key_src := [my_id, me.team, world.offense_team, field.width, world.los_y, world.play_name, is_run, world.route_of, world.hot_route_id,
 		world.defensive_call, world.custom_play, world.custom_defense, world.run_flipped, world.huddle, world.def_huddle, world.lineup, world.offensive_formation()]
 	for a in world.athletes:
 		key_src.append(a.position)
@@ -64,27 +67,41 @@ func _draw_routes() -> void:
 		return
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	var blocks := {}
+	var start := {}   # where each route or run starts: a man in motion's from where the snap catches him
+	var mover = Motion.man(world) if world.motion_t < 0.0 else null
+	if mover != null:
+		var mpts := Motion.path(world, world.spot(mover))
+		_route_ribbon(mpts, Color(0.85, 0.95, 1.0, 0.75 if mover.id == my_id else 0.5), 0.14)
+		start[mover.id] = Motion.cue_point(world, mpts)
 	if is_run:
-		var back := world.find_role(me.team, Athlete.Role.RB)
+		var back := world.run_carrier()
 		var qb := world.find_role(me.team, Athlete.Role.QB)
 		if back and qb:
 			var mine := back.id == my_id
 			var color: Color = MY_ROUTE_COLOR if mine else ROUTE_COLORS[0]
+			var from: Vector2 = start.get(back.id, world.spot(back))
 			if world.is_pitch():   # the back runs his path; the QB tosses it to him on the way
-				_route_ribbon([world.spot(qb), world.spot(back)], Color(color, 0.5), 0.16)
-				_route_ribbon([world.spot(back)] + world.run_path(), color, 0.48 if mine else 0.34)
+				_route_ribbon([world.spot(qb), from], Color(color, 0.5), 0.16)
+				_route_ribbon([from] + world.run_path(), color, 0.48 if mine else 0.34)
+				if world.is_option():   # the QB attacks the edge inside him
+					var qb_c: Color = MY_ROUTE_COLOR if qb.id == my_id else Color(color, 0.6)
+					_route_ribbon([world.spot(qb)] + world.option_path(), qb_c, 0.4 if qb.id == my_id else 0.24)
 			else:
-				_route_ribbon([world.spot(back), world.spot(qb)] + world.run_path(), color, 0.48 if mine else 0.34)
+				var mesh_at: Vector2 = world.spot(qb) + world.mesh_point(qb) - qb.position
+				_route_ribbon([from, mesh_at] + world.run_path(), color, 0.48 if mine else 0.34)
 	if is_run or not world.custom_play.is_empty():
 		blocks = world.run_block_assignments()
 	var k := 0
 	for id in world.route_of:
 		var a = world.get_athlete(id)
-		var pts: Array = [world.spot(a)] + Routes.path_for(world.route_of[id], world.spot(a), field.width)   # in the huddle: from his spot on the line
+		var from: Vector2 = start.get(id, world.spot(a))   # in the huddle: from his spot on the line
+		var pts: Array = [from] + Routes.path_for(world.route_of[id], from, field.width)
 		var mine: bool = id == my_id
 		var c: Color = MY_ROUTE_COLOR if mine else ROUTE_COLORS[k % ROUTE_COLORS.size()]
 		k += 1
-		_route_ribbon(pts, c, 0.42 if mine else 0.3)
+		if id == world.hot_route_id:   # the QB's hot route (#347): its own color, wider
+			c = HOT_ROUTE_COLOR
+		_route_ribbon(pts, c, 0.5 if id == world.hot_route_id else (0.42 if mine else 0.3))
 	for blocker in world.athletes:
 		if blocker.team != me.team or blocker.role not in [Athlete.Role.C, Athlete.Role.OL]:
 			continue

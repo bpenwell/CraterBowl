@@ -20,7 +20,7 @@ Defaults from `src/ui/controls.gd`; every keyboard action can be rebound in Sett
 | Dash (needs a charge) | R | D-pad down |
 | Spin left / right | Q / E | X / Y |
 | Dive tackle | F | B |
-| Block (shield) | hold right mouse | none |
+| Grab (block; "shield" before #517) | hold right mouse | LT |
 | Snap / break stance (defense: double-tap) / fair catch (returner, kick in the air: see [kicking](kicking.md)) / **jump** (live play) | Space | A |
 | Look / aim | mouse (middle drag pre-snap) | none (#33) |
 
@@ -56,7 +56,7 @@ has no move bit). `tests/visual/dash_test.gd` captures `dash-lean` mid-dash.
 - Charges: up to 2 (two circles next to the stamina bar). Each move costs 1. You earn `MOVE_CHARGE_PER_YARD`
   (0.05) per yard moved during live play, so one charge per 20 yd. Standing still, being in a move, and pre-snap
   movement earn nothing. Charges carry over between plays.
-- You can't throw or dive during a move. A move cancels the shield. A knockdown ends a move (#463): it doesn't
+- You can't throw or dive during a move. A move cancels Grab. A knockdown ends a move (#463): it doesn't
   resume at dash or spin speed after the get-up.
 
 ### Jump (#379)
@@ -64,7 +64,7 @@ has no move bit). `tests/visual/dash_test.gd` captures `dash-lean` mid-dash.
   stance, and while a punt or kickoff is in the air a return-team player's press signals a fair catch instead. Rebinding
   Snap moves the jump too.
 - A committed hop: `JUMP_TIME` (0.6 s) in the air, feet peaking at `JUMP_HEIGHT` (0.9 yd) mid-air. You keep your
-  takeoff velocity (a sprinting jump covers about 5.7 yd) and can't steer, dive, dash, spin, throw, hand off or shield
+  takeoff velocity (a sprinting jump covers about 5.7 yd) and can't steer, dive, dash, spin, throw, hand off or grab
   until you land. A ball carrier whose play is whistled dead mid-air lands on the spot. Landing goes straight back into running: no stumble, no lockout.
 - **Stamina:** a jump costs `JUMP_STAMINA` (0.05). A jump within `JUMP_CHAIN_WINDOW` (0.5 s) of your last landing is
   chained and costs `JUMP_CHAIN_STAMINA` (0.25) instead, so four chained hops empty a full bar. Without the stamina

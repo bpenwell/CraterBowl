@@ -41,8 +41,8 @@ func _run() -> void:
 		await process_frame
 	check(help.current_tab() == "gamepad", "Gamepad tab is visible")
 	var rows: Dictionary = help.rows("gamepad")
-	var expected := {"Move": ["L-STICK"], "Aim": ["R-STICK"], "Scoreboard": ["LB"], "Lob": ["RB"],
-		"Sprint": ["LT", "L3"], "Replay": ["BACK"], "Next play": ["D-UP"], "Dash": ["D-DOWN"],
+	var expected := {"Move": ["L-STICK"], "Aim": ["R-STICK"], "Low": ["LB"], "Grab": ["LT"], "Lob": ["RB"],
+		"Sprint": ["L3"], "Replay": ["BACK"], "Next play": ["D-UP"], "Dash": ["D-DOWN"],
 		"Extra point": ["D-LEFT"], "Two-point try": ["D-RIGHT"], "Menu": ["START"]}
 	for label in expected:
 		check(rows.get(label) == expected[label], "Controls shows the inputs for " + label)

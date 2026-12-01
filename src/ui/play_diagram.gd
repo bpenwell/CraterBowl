@@ -12,12 +12,15 @@ signal field_clicked(at: Vector2, button: int)   # field yards from (field cente
 const Playbook := preload("res://src/sim/playbook.gd")
 const Routes := preload("res://src/sim/routes.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
+const Motion := preload("res://src/sim/motion.gd")
+const T := preload("res://src/sim/tuning.gd")
 
 const TURF := Color(0.07, 0.2, 0.12)
 const CHALK := Color(1, 1, 1, 0.16)
 const ROUTE := Color(1.0, 0.82, 0.25)
 const ROUTE_ALT := [Color(1.0, 0.82, 0.25), Color(1.0, 0.45, 0.75), Color(0.55, 0.85, 1.0)]
 const RUN := Color(1.0, 0.55, 0.2)
+const MOTION := Color(0.85, 0.95, 1.0)
 const BLOCK := Color(0.82, 0.86, 0.94)
 const MAN := Color(1.0, 0.82, 0.38)
 const UNDER := Color(0.24, 0.94, 0.81)
@@ -63,28 +66,46 @@ static func geometry(world, play: Dictionary, side: String) -> Dictionary:
 	if play.is_empty():
 		return out
 	if side == "offense":
+		# Pre-snap motion (#555): dashed, and his route or run starts where the snap catches him.
+		var from := at.duplicate()
+		var motion: Dictionary = play.get("motion", {})
+		var mover = world.athlete_at_slot(off, motion["slot"]) if not motion.is_empty() else null
+		if mover != null:
+			var mpts := [at[mover.id]]
+			for q in motion["path"]:
+				mpts.append(at[mover.id] + q)
+			out["lines"].append({"pts": mpts, "c": MOTION, "arrow": false, "dash": true, "slot": motion["slot"]})
+			from[mover.id] = at[mover.id] + Motion.cue_offset(motion)
 		var k := 0
 		for slot in play.get("routes", {}):
 			var r = world.athlete_at_slot(off, slot)
 			if r == null:
 				continue
-			var start: Vector2 = at[r.id] + Vector2(0, los)
-			var pts := [at[r.id]]
+			var start: Vector2 = from[r.id] + Vector2(0, los)
+			var pts := [from[r.id]]
 			for q in Routes.path_for(play["routes"][slot], start, world.field.width):
 				pts.append(q - Vector2(0, los))
 			out["lines"].append({"pts": pts, "c": ROUTE_ALT[k % ROUTE_ALT.size()], "arrow": true, "slot": slot})
 			k += 1
-		var back = world.find_role(off, Athlete.Role.RB)
-		if play.get("kind") == "run" and back != null:
-			var pts := [at[back.id]]
-			var qb = world.find_role(off, Athlete.Role.QB)
-			if qb != null and play.get("exchange", "handoff") == "handoff":
-				pts.append(at[qb.id])
+		# The carrier (#555: the RB or a WR) meets the QB on the called side, or takes a pitch;
+		# on an option the QB's own path runs inside his, a dashed pitch between them.
+		var back = world.athlete_at_slot(off, Playbook.carrier(play)) if play.get("kind") == "run" else null
+		var qb = world.find_role(off, Athlete.Role.QB)
+		if back != null and qb != null:
+			var ex: String = play.get("exchange", "handoff")
+			var run_pts := []
 			for q in Routes.run_path(play["run"], los, world.field.width, false):
-				pts.append(q - Vector2(0, los))
-			out["lines"].append({"pts": pts, "c": RUN, "arrow": true, "slot": world.slot_of(back)})
-			if qb != null and play.get("exchange", "") == "pitch":
-				out["lines"].append({"pts": [at[qb.id], at[back.id] + Vector2(0, 0.6)], "c": Color(RUN, 0.6), "arrow": false, "dash": true, "slot": -1})
+				run_pts.append(q - Vector2(0, los))
+			var pts := [from[back.id]]
+			if ex == "handoff":
+				pts.append(at[qb.id] + Vector2({"left": -1.0, "right": 1.0}.get(play.get("side", ""), 0.0) * T.MESH_SIDE, 0.0))
+			out["lines"].append({"pts": pts + run_pts, "c": RUN, "arrow": true, "slot": world.slot_of(back)})
+			if ex != "handoff":
+				out["lines"].append({"pts": [at[qb.id], from[back.id] + Vector2(0, 0.6)], "c": Color(RUN, 0.6), "arrow": false, "dash": true, "slot": -1})
+			if ex == "option" and not run_pts.is_empty():
+				var inside := -1.0 if run_pts[-1].x >= at[qb.id].x else 1.0
+				out["lines"].append({"pts": [at[qb.id]] + run_pts.map(func(q): return q + Vector2(inside * T.OPTION_WIDTH, 0.0)),
+					"c": Color(RUN, 0.55), "arrow": true, "slot": 0})
 		for a in world.athletes:
 			if a.team != off or (a.role != Athlete.Role.C and a.role != Athlete.Role.OL):
 				continue
@@ -94,9 +115,9 @@ static func geometry(world, play: Dictionary, side: String) -> Dictionary:
 			if job.begins_with("pull"):
 				var side_x := -1.0 if job == "pull_left" else 1.0
 				var hole: float = p.x + side_x * 6.0
-				if play.get("kind") == "run":
-					var lane: Vector2 = Routes.run_path(play["run"], los, world.field.width, false)[0]
-					hole = lane.x if signf(lane.x - p.x) == side_x else hole
+				var rp: Array = Routes.run_path(play["run"], los, world.field.width, false) if play.get("kind") == "run" else []
+				if not rp.is_empty():
+					hole = rp[0].x if signf(rp[0].x - p.x) == side_x else hole
 				var pts := [p]
 				for q in Playbook.pull_points(p + Vector2(0, los), side_x, hole, los, world.field.width):
 					pts.append(q - Vector2(0, los))

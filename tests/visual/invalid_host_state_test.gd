@@ -35,10 +35,10 @@ func _run() -> void:
 	var xp_before: int = game.profile.xp
 	var games_before: int = game.profile.games
 	for award in [
-		{"xp": {game.player_name: []}},
-		{"xp": {game.player_name: -1}},
-		{"xp": {game.player_name: 10_001}},
-		{"xp": {game.player_name: 100}, "ctx": {game.player_name: {"line": []}}},
+		{"xp": {game.my_id: []}},
+		{"xp": {game.my_id: -1}},
+		{"xp": {game.my_id: 10_001}},
+		{"xp": {game.my_id: 100}, "ctx": {game.my_id: {"line": []}}},
 	]:
 		game.net._on_packet(1, var_to_bytes({"k": "ev", "n": "awards", "d": award}))
 	check(game.profile.xp == xp_before and game.profile.games == games_before,
@@ -46,7 +46,7 @@ func _run() -> void:
 	snapshot["t"] = 11
 	snapshot["s"] = PackedInt32Array([14, 3])
 	game.net._on_packet(1, var_to_bytes(snapshot))
-	game.net._on_packet(1, var_to_bytes({"k": "ev", "n": "awards", "d": {"xp": {game.player_name: 100}}}))
+	game.net._on_packet(1, var_to_bytes({"k": "ev", "n": "awards", "d": {"xp": {game.my_id: 100}}}))
 	check(game.series.score == [14, 3] and game.net.last_snapshot_tick == 11,
 		"next valid snapshot still applies")
 	check(game.profile.xp == xp_before + 100 and game.profile.games == games_before + 1,

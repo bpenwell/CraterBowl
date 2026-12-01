@@ -24,11 +24,22 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   Click a player to select him (he turns green and the row below the board shows his job).
 - **Offense, per play:** pass or run, and the formation.
   - **Receivers** (WR L, WR R, and the RB on a pass): pick a library route (GO, SLANT, OUT, IN, CURL, POST,
-    CORNER, FLAT, WHEEL), or click the board to draw one: each click adds a point (up to 6), right-click removes
+    CORNER, FLAT, WHEEL), or click the board to draw one: each click adds a point (up to 10), right-click removes
     the last. Clicking on a library route turns it into points you can extend. **Clear** leaves him without a route
     (he runs straight downfield).
-  - **The back on a run:** click to draw his path (points from the middle of the line), and choose **Handoff** or
-    **Pitch**.
+  - **The carrier on a run** (#555): the RB, or a WR given the ball (**GIVE HIM THE BALL**: an end around or
+    jet sweep). Click to draw his path after the exchange, point by point, exactly where you click (up to 10;
+    right-click removes the last). **RESET PATH** clears it completely, and **GIVE HIM THE BALL** starts a WR with
+    none, so nothing is forced up the middle. With no path drawn he runs free: a bot carrier picks his own way, and
+    blocking aims at the line in front of where he lined up. Under the formation row pick the
+    exchange: **Handoff**, **Pitch** or **Option**, and for a handoff where it meets the QB: **at QB** (straight at
+    him), **QB's left** or **QB's right** (`MESH_SIDE`, 0.9 yd beside him).
+  - **Motion** (#555, both kinds): select a receiver, toggle **MOTION**, and click the board to draw his pre-snap
+    motion (up to 10 points from his spot, never toward the line: any forward part is flattened onto it). One man in
+    motion per play; drawing another receiver's replaces it, right-clicking every point away removes it. The
+    **Snap** dropdown sets when the ball is snapped: when the motion ends, or at 3/4, 1/2 or 1/4 of it. The board
+    draws it dashed and starts his route or run where the snap catches him. His drawn route is measured from there
+    too, so each route point lands where you click, back across the formation included.
   - **C / LG / RG (5v5 and 7v7):** Pass protect, Drive block (the man over him), Drive left, Drive right,
     Pull left, Pull right.
 - **Defense, per player:** Rush, Man (on WR L, WR R or RB), Zone (click the board to place the spot) or QB spy.
@@ -110,15 +121,35 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   that side, never one across the formation.
 - **Pulls:** the lineman steps back, runs behind the line to the hole (the called lane on a run toward his pull
   side, else 6 yd over), turns up into it (`Playbook.pull_points`), then lead-blocks the nearest defender.
-- **Pitch:** the QB (G, or the bot QB as soon as he has the ball) tosses it to the back within `PITCH_REACH`
-  (7 yd) if the back is level with or behind him: a pitch never goes forward. It flies like the snap for
-  `PITCH_TIME` (0.3 s), homing on the back, and counts as a handoff for stats. A bot back waits for it level with
-  the QB toward the lane, then runs the path. A handoff keeps `HANDOFF_REACH` (1.6 yd).
+- **Pitch:** the QB (G or H, or the bot QB as soon as he has the ball) tosses it to the carrier within
+  `PITCH_REACH` (10 yd, #555) if he is level with or behind him: a pitch never goes forward, but it may come from
+  past the line. It flies like the snap for `PITCH_TIME` (0.3 s), leading the carrier (at where he'll be when it
+  lands, #556), and counts as a handoff for stats. H also pitches on calls that aren't drawn pitches
+  ([offense.md](offense.md#run-game)). A bot carrier runs his drawn path from the snap but stays `PITCH_TRAIL`
+  (1.5 yd) behind the QB's depth while the QB has the ball (`src/sim/ai_run.gd`), so he can run away from the QB
+  and still take the pitch; once the toss is up he runs his path. A handoff keeps `HANDOFF_REACH` (1.6 yd).
+- **Option** (#555): the QB keeps the ball and attacks the edge; the carrier is the pitch man, trailing a pitch
+  behind and outside him. A human QB runs where he likes and pitches with H (or G) or keeps it. A bot QB runs the
+  pitch man's path `OPTION_WIDTH` (4 yd) inside it (`World.option_path`) and pitches when a free defender (not
+  engaged in a block) gets within `AI_OPTION_READ` (3.5 yd), else keeps it.
+- **Handoff side and carrier** (#555): the carrier (RB, or a WR on an end around) meets the QB at
+  `World.mesh_point`: at him, or 0.9 yd to the called side. A bot QB on a side-called handoff hands off once the
+  carrier reaches that mesh, not as soon as he's in reach, so it happens on that side. On a custom run a bot QB
+  waits for the carrier however long he takes (an end around from the far side), where a built-in run gives up
+  after `AI_HANDOFF_WINDOW` (1.5 s). Flip play mirrors the side
+  and moves a WR carrier (and a WR in motion) to the other WR.
+- **Motion** (#555, `src/sim/motion.gd`): the first snap (Space, or the bot offense's snap) starts the motion
+  instead of snapping. The man in motion jogs his path at `MOTION_SPEED` (6 yd/s) and the ball is snapped
+  when he has run the play's cue, so he takes his speed into the play: his route starts where he is, and a jet sweep
+  carrier comes into the handoff at full speed. Space again while he moves snaps at once. No play call, audible or
+  Flip play once he moves. Kickoffs, kick plays and Chaosball have no motion. Online the host moves him; a
+  snapshot bit (`MOTION_FLAG`) tells clients he's moving, for route art and the call lock.
 - **Defense:** rush and QB spy (shadow the QB 6 yd off, attack when he runs or holds it 3.5 s) work for any
   player, DL included; zone players drop to the spot (deep from 14 yd past the line); man defenders trail the
   receiver drawn for them. A defender with no job in the call gets a default (CB: man on his side's WR; S: deep
   zone; DL: rush; LB: spy).
-- Bots always use the default playbook.
+- Bots always use the default playbook. The menu lists a run only when its carrier is on the field, so a WR
+  end around also shows in 3v3, which has no RB.
 
 ## Design decisions
 - **A play is per roster slot** (`Roster.PAIRS` index): one playbook works at its own size, and a 7v7 playbook's
@@ -179,17 +210,24 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   `is_pitch`, `alignment`, `spot`, `set_spot`, `_apply_spots`, `current_formation`, custom-aware
   `run_block_assignments`, `man_assignments`, `defense_assignment`, `flip_play`, `recall_call`, `handoff` (pitch),
   `emit_custom_call`, the huddle hooks in `setup_formation`, `snap`, `step` and `_sync_ball`.
-- `src/sim/ai.gd` — pulls (`_pull`), the pitch back, spies (`ai_steer.gd` `spy`), custom DL jobs, the bots' huddle.
+- `src/sim/motion.gd` — pre-snap motion: start on the snap, move along the path, snap on the cue.
+- `src/sim/ai.gd` — pulls (`_pull`), spies (`ai_steer.gd` `spy`), custom DL jobs, the bots' huddle.
+  `src/sim/ai_run.gd` — the carrier before the exchange (mesh side, pitch man), a bot QB's exchange and option read.
   `src/sim/routes.gd` — routes and run paths as names or points.
 - `src/net/protocol.gd` — `cplay`/`cdefense` actions (`"h"` keeps the huddle), calls break the huddle, the `"*"`
   marker, `receive_custom_call`, the huddle bits in `pf`.
-- `src/ui/playbook_editor.gd` — the editor, formation mode. `src/ui/playbook_pickers.gd` — the pre-match pickers.
+- `src/ui/playbook_editor.gd` — the editor, formation mode. `src/ui/play_paths.gd` — board clicks on routes, the
+  carrier's path and motion. `src/ui/editor_widgets.gd` — its row widgets. `src/ui/playbook_pickers.gd` — the pre-match pickers.
   `src/ui/playbook_store.gd` — save/load and picks. `src/ui/play_diagram.gd` — the chalkboard drawing.
 - `src/game/play_call_menu.gd` — the in-match menu and formation picker. `src/game/components/playbook_caller.gd` —
   picked playbooks in a match, the first-play call, receiving custom calls online. `src/game/components/play_practice.gd`
   — practice: the line bar, reps (`respot`), the in-game editor. `src/game/components/route_art.gd`
   — pulls, pitch, spy art, routes drawn from the line during the huddle. `src/game/main.gd picking_play()` — the mouse.
 - Tests: `tests/test_playbook.gd` (validation, formations, sim, AI, wire, storage), `tests/test_huddle.gd`,
+  `tests/test_play_design.gd` (#555: carrier, mesh side, option, motion and its cue, editor clicks, diagram, wire),
+  `tests/flow/segments/motion_jet_sweep.gd` (real Space starts the motion, the cue snaps, G to the motion man),
+  `tests/flow/segments/option_pitch.gd` (the QB runs past the line, H pitches back),
+  `tests/visual/play_design_editor_test.gd` (`playbook-editor-option`, `playbook-editor-jet-sweep`),
   `tests/flow/segments/playbook_call.gd` (real keys: the first-play call, RUN tab, a card, Space, G pitches),
   `tests/flow/segments/huddle_play_call.gd` (the huddle, the mouse on the menu, a card breaks it, Q, Space),
   `tests/flow/segments/practice_plays.gd` (PLAYBOOKS → PRACTICE, the line bar, a rep and its reset, edit, save, re-run),

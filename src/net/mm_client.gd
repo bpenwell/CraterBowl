@@ -9,9 +9,10 @@ signal lobbies(list: Array)
 signal registered(ok: bool)
 signal connected
 signal failed
-signal refused(reason: String)   # #165: the matchmaker turned us away (version mismatch)
+signal refused(reason: String)   # the matchmaker turned us away: version mismatch (#165) or enqueue rejected (#494)
 
 const P := preload("res://src/net/protocol.gd")
+const QUEUE_REJECTED := "The matchmaker couldn't queue you"
 
 var api: SceneMultiplayer
 var peer: ENetMultiplayerPeer
@@ -85,7 +86,11 @@ func _on_packet(from: int, bytes: PackedByteArray) -> void:
 		"registered":
 			registered.emit(msg.get("ok", false) == true)
 		"queued":
-			queued.emit(msg.get("ok", false) == true, int(msg.get("n", 0)))
+			var ok: bool = msg.get("ok", false) == true
+			queued.emit(ok, int(msg.get("n", 0)))
+			if not ok:   # #494: bad mode/size, or an older matchmaker that lacks this queue mode
+				refused.emit(QUEUE_REJECTED)
+				peer.close.call_deferred()
 		"match":
 			if msg.get("role", "") == "host":
 				host_match.emit(msg)

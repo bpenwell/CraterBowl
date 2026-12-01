@@ -4,6 +4,15 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 # Guard the same user data directory Godot uses, including isolated XDG runs.
 USERDATA="${XDG_DATA_HOME:-$HOME/.local/share}/crater-bowl"   # project.godot custom_user_dir_name
+# Smoke's own scratch saves: user://test_{flow,menu,net,mm,mmc,coop}_* (game_flow, menu_flow, net,
+# mm, and #263's co-op queue).
+# Run alone, smoke uses the player's real user dir, so clear them before starting (a SIGKILLed run
+# can't clean up) and on every exit path: each failure's `exit 1`, Ctrl-C and SIGTERM (#258).
+clean_test_saves() { rm -rf "$USERDATA"/test_{flow,menu,net,mm,mmc,coop}_*; }
+clean_test_saves
+trap clean_test_saves EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 before=$(ls -l --time-style=+%s "$USERDATA"/{profile,leaderboard,ranked}.json "$USERDATA"/settings.cfg "$USERDATA"/replays 2>/dev/null)
 GODOT="${GODOT:-godot}"
 FRAMES="${FRAMES:-300}"
@@ -60,8 +69,15 @@ for mode in casual competitive party chaos dupname; do
   tail -1 .mm-test.log | grep -q "MM TEST PASS" || { cat .mm-test.log; echo "MM TEST FAIL ($mode)"; exit 1; }
 done
 echo "MM TEST PASS"
+# Co-op vs bots queue (#263): host + matched client on one side, then solo coop through the real menu
+./scripts/mm_coop_test.sh > .mm-coop-test.log 2>&1
+tail -1 .mm-coop-test.log | grep -q "MM COOP TEST PASS" || { cat .mm-coop-test.log; echo "MM COOP TEST FAIL"; exit 1; }
+timeout 90 "$GODOT" --headless --path . --fixed-fps 60 -s res://tests/coop_queue_flow.gd -- --settings-file=user://test_coop_settings.cfg > .coop-flow.log 2>&1
+coop=$?
+grep -E "COOP (FAIL|FLOW)" .coop-flow.log; echo "coop checks ok: $(grep -c 'COOP OK' .coop-flow.log)"
+if [ $coop -ne 0 ] || grep -E "SCRIPT ERROR|Parse Error|$MESH_NULL" .coop-flow.log | grep -q .; then
+  grep -E "SCRIPT ERROR|Parse Error|$MESH_NULL|at: " .coop-flow.log | head; tail -20 .coop-flow.log; echo "COOP FLOW FAIL"; exit 1
+fi
 after=$(ls -l --time-style=+%s "$USERDATA"/{profile,leaderboard,ranked}.json "$USERDATA"/settings.cfg "$USERDATA"/replays 2>/dev/null)
 if [ "$before" != "$after" ]; then echo "USER DATA TOUCHED BY TESTS: $after"; exit 1; fi
 echo "USER DATA UNTOUCHED"
-rm -f "$USERDATA"/test_*.json
-rm -rf "$USERDATA"/test_flow_replays

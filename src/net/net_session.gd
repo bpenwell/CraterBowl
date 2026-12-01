@@ -286,9 +286,9 @@ func take_actions() -> Array:
 	return out
 
 # ---- client ----
-func send_input(dir: Vector2, sprint: bool, seq: int = 0, block := false) -> void:
+func send_input(dir: Vector2, sprint: bool, seq: int = 0, block := false, low := false) -> void:
 	if mode == Mode.CLIENT and my_athlete >= 0:
-		_send(1, {"k": "in", "dir": dir, "spr": sprint, "seq": seq, "block": block}, false)
+		_send(1, P.input_packet(dir, sprint, seq, block, low), false)
 
 func send_action(action: Dictionary) -> void:
 	if mode == Mode.CLIENT and my_athlete >= 0:

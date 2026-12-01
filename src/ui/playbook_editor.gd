@@ -3,8 +3,10 @@ extends VBoxContainer
 ## 7v7; a new one starts as an editable copy of the default plays.
 ## - Offense, per play: name, pass or run, formation. Click a player on the board, then:
 ##   receivers (WR, and the RB on a pass) pick a library route or draw one by clicking the board
-##   (right-click removes the last point); on a run the RB's path is drawn the same way, with a
-##   handoff or a pitch; C/LG/RG get a block job: pass protect, drive (straight, left, right) or pull.
+##   (right-click removes the last point); on a run the carrier's path is drawn the same way (the RB,
+##   or a WR given the ball: an end around), with a handoff (meeting the QB at him or to a side),
+##   a pitch or an option; C/LG/RG get a block job: pass protect, drive (straight, left, right) or
+##   pull. MOTION draws one receiver's pre-snap motion, with a snap cue (#555; play_paths.gd).
 ## - Defense, per player: rush, man (on which receiver), zone (click the board to place it) or QB spy.
 ## - Formations (both sides): each play uses a built-in one or one of the playbook's own;
 ##   "+ New formation" copies the play's alignment, MOVE places players (click one, then his spot).
@@ -23,6 +25,8 @@ const World := preload("res://src/sim/world.gd")
 const Roster := preload("res://src/sim/roster.gd")
 const Routes := preload("res://src/sim/routes.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
+const PlayPaths := preload("res://src/ui/play_paths.gd")
+const W := preload("res://src/ui/editor_widgets.gd")
 const SIZES := [3, 5, 7]
 
 var store_path := Store.DEFAULT_PATH
@@ -40,6 +44,9 @@ var play_name: LineEdit
 var kind_select: OptionButton
 var formation_select: OptionButton
 var exchange_select: OptionButton
+var side_select: OptionButton
+var cue_select: OptionButton
+var motion_on := false  # board clicks draw the selected receiver's motion
 var add_pass: Button
 var add_run: Button
 var move_b: Button
@@ -54,23 +61,23 @@ func _ready() -> void:
 	add_theme_constant_override("separation", 10)
 	books = Store.load_books(store_path)
 	# Rows stay under ~580 px: the menu panel is about that wide at 1280x720.
-	var top := _row(self)
-	book_select = _option(top, [], func(i): _open(i))
+	var top := W.row(self)
+	book_select = W.option(top, [], func(i): _open(i))
 	book_select.name = "BookSelect"
 	book_select.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	book_select.clip_text = true
-	_button(top, "Delete", _delete_book)
-	var make := _row(self)
-	_label(make, "New playbook", 120)
-	var size_select := _option(make, SIZES.map(func(s): return "%dv%d" % [s, s]), func(i): new_size = SIZES[i])
+	W.button(top, "Delete", _delete_book)
+	var make := W.row(self)
+	W.label(make, "New playbook", 120)
+	var size_select := W.option(make, SIZES.map(func(s): return "%dv%d" % [s, s]), func(i): new_size = SIZES[i])
 	size_select.select(SIZES.find(new_size))
-	_button(make, "Offense", func(): _new_book("offense")).name = "NewOffense"
-	_button(make, "Defense", func(): _new_book("defense")).name = "NewDefense"
+	W.button(make, "Offense", func(): _new_book("offense")).name = "NewOffense"
+	W.button(make, "Defense", func(): _new_book("defense")).name = "NewDefense"
 	_body = VBoxContainer.new()
 	_body.add_theme_constant_override("separation", 8)
 	add_child(_body)
-	var r1 := _row(_body)
-	_label(r1, "Name", 60)
+	var r1 := W.row(_body)
+	W.label(r1, "Name", 60)
 	name_edit = LineEdit.new()
 	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_edit.max_length = Playbook.MAX_NAME
@@ -78,22 +85,23 @@ func _ready() -> void:
 		book["name"] = Playbook.clean_name(t) if Playbook.clean_name(t) != "" else book["name"]
 		_save(false))
 	r1.add_child(name_edit)
-	var r2 := _row(_body)
-	_label(r2, "Play", 60)
-	play_select = _option(r2, [], func(i):
+	var r2 := W.row(_body)
+	W.label(r2, "Play", 60)
+	play_select = W.option(r2, [], func(i):
 		play_i = i
 		slot = -1
+		motion_on = false
 		_refresh())
 	play_select.name = "PlaySelect"
 	play_select.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	play_select.clip_text = true
-	add_pass = _button(r2, "+ Pass", func(): _add_play("pass"))
+	add_pass = W.button(r2, "+ Pass", func(): _add_play("pass"))
 	add_pass.name = "AddPass"
-	add_run = _button(r2, "+ Run", func(): _add_play("run"))
+	add_run = W.button(r2, "+ Run", func(): _add_play("run"))
 	add_run.name = "AddRun"
-	_button(r2, "Copy", _copy_play)
-	_button(r2, "Del", _remove_play)
-	var r3 := _row(_body)
+	W.button(r2, "Copy", _copy_play)
+	W.button(r2, "Del", _remove_play)
+	var r3 := W.row(_body)
 	play_name = LineEdit.new()
 	play_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	play_name.max_length = Playbook.MAX_NAME
@@ -103,8 +111,8 @@ func _ready() -> void:
 			play_select.set_item_text(play_i, _play()["name"])
 			_save(false))
 	r3.add_child(play_name)
-	kind_select = _option(r3, ["Pass", "Run"], func(i): _set_kind("run" if i == 1 else "pass"))
-	formation_select = _option(r3, [], func(i):
+	kind_select = W.option(r3, ["Pass", "Run"], func(i): _set_kind("run" if i == 1 else "pass"))
+	formation_select = W.option(r3, [], func(i):
 		if i >= Playbook.formation_names(book).size():
 			_new_formation()   # the last item: "+ New formation"
 		else:
@@ -118,20 +126,27 @@ func _ready() -> void:
 	move_b.tooltip_text = "Edit the formation: click a player, then where he lines up"
 	move_b.toggled.connect(_set_moving)
 	r3.add_child(move_b)
-	exchange_select = _option(r3, ["Handoff", "Pitch"], func(i):
-		_play()["exchange"] = Playbook.EXCHANGES[i]
+	var r5 := W.row(_body)   # the run's exchange and the motion's snap cue (#555)
+	exchange_select = W.option(r5, Playbook.EXCHANGE_NAMES, func(i): _put("exchange", Playbook.EXCHANGES[i]))
+	exchange_select.name = "ExchangeSelect"
+	side_select = W.option(r5, Playbook.SIDE_NAMES, func(i): _put("side", Playbook.SIDES[i]))
+	side_select.name = "SideSelect"
+	cue_select = W.option(r5, Playbook.SNAP_CUE_NAMES, func(i):
+		_play()["motion"]["snap"] = Playbook.SNAP_CUES[i]
 		_save())
+	cue_select.name = "SnapCueSelect"
 	board = PlayDiagram.new()
 	board.name = "Board"
 	board.editable = true
 	board.custom_minimum_size = Vector2(540, 300)
 	board.slot_clicked.connect(func(s):
+		motion_on = motion_on and s == slot
 		slot = s
 		_refresh())
 	board.field_clicked.connect(_on_board_click)
 	_body.add_child(board)
-	var r4 := _row(_body)
-	who = _label(r4, "", 60)
+	var r4 := W.row(_body)
+	who = W.label(r4, "", 60)
 	job_row = HBoxContainer.new()
 	job_row.add_theme_constant_override("separation", 8)
 	r4.add_child(job_row)
@@ -143,37 +158,6 @@ func _ready() -> void:
 	_body.add_child(hint)
 	_fill_books()
 	_open(0)
-
-## ---------------------------------------------------------------- widgets
-func _row(parent: Node) -> HBoxContainer:
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 8)
-	parent.add_child(h)
-	return h
-
-func _label(parent: Node, t: String, w: float = 0.0) -> Label:
-	var l := Label.new()
-	l.text = t
-	l.custom_minimum_size.x = w
-	l.add_theme_font_override("font", UITheme.body_font())
-	l.add_theme_font_size_override("font_size", 18)
-	parent.add_child(l)
-	return l
-
-func _button(parent: Node, t: String, cb: Callable) -> Button:
-	var b := Button.new()
-	b.text = t.to_upper()
-	b.pressed.connect(cb)
-	parent.add_child(b)
-	return b
-
-func _option(parent: Node, items: Array, cb: Callable) -> OptionButton:
-	var ob := OptionButton.new()
-	for it in items:
-		ob.add_item(str(it))
-	ob.item_selected.connect(cb)
-	parent.add_child(ob)
-	return ob
 
 ## ---------------------------------------------------------------- playbooks and plays
 func _fill_books() -> void:
@@ -230,6 +214,10 @@ func _delete_book() -> void:
 
 func _plays() -> Array:
 	return book.get("plays", [])
+
+func _put(key: String, v) -> void:
+	_play()[key] = v
+	_save()
 
 func _play() -> Dictionary:
 	return _plays()[play_i] if play_i < _plays().size() else {}
@@ -357,32 +345,7 @@ func _on_board_click(at: Vector2, button: int) -> void:
 			p["assign"][slot] = {"kind": "zone", "spot": Vector2(at.x, maxf(at.y, 0.0))}
 			_save()
 		return
-	if p["kind"] == "run" and slot == 3:
-		var pts := PackedVector2Array(Routes.RUN_PLAYS[p["run"]]) if p["run"] is String else PackedVector2Array(p["run"])
-		if add and pts.size() < Playbook.MAX_POINTS:
-			pts.append(at)
-		elif not add and pts.size() > 1:
-			pts.remove_at(pts.size() - 1)
-		p["run"] = PackedVector2Array(pts)
-		_save()
-	elif p["kind"] == "pass" and Playbook.is_receiver_slot(slot):
-		var start := _start(slot)
-		var route = p["routes"].get(slot, PackedVector2Array())
-		var pts := PackedVector2Array()
-		if route is String:   # a library route becomes points to edit
-			var abs_start := start + Vector2(_world.field.width * 0.5, _world.los_y)
-			for q in Routes.path_for(route, abs_start, _world.field.width):
-				pts.append(q - abs_start)
-		else:
-			pts = route
-		if add and pts.size() < Playbook.MAX_POINTS:
-			pts.append(at - start)
-		elif not add and pts.size() > 0:
-			pts.remove_at(pts.size() - 1)
-		if pts.is_empty():
-			p["routes"].erase(slot)
-		else:
-			p["routes"][slot] = pts
+	if PlayPaths.click(p, slot, at, add, _start(slot), _world.field.width, _world.los_y, motion_on):
 		_save()
 
 func _refresh() -> void:
@@ -399,6 +362,8 @@ func _refresh() -> void:
 	play_name.text = p.get("name", "")
 	kind_select.visible = off
 	exchange_select.visible = off and p.get("kind") == "run"
+	side_select.visible = exchange_select.visible and p.get("exchange", "handoff") == "handoff"
+	cue_select.visible = off and p.has("motion")
 	add_pass.text = "+ PASS" if off else "+ CALL"
 	add_run.visible = off
 	formation_select.clear()
@@ -411,6 +376,8 @@ func _refresh() -> void:
 	if off:
 		kind_select.select(1 if p.get("kind") == "run" else 0)
 		exchange_select.select(Playbook.EXCHANGES.find(p.get("exchange", "handoff")))
+		side_select.select(Playbook.SIDES.find(p.get("side", "")))
+		cue_select.select(maxi(0, Playbook.SNAP_CUES.find(p.get("motion", {}).get("snap", 1.0))))
 	board.selected = slot
 	board.set_geometry(PlayDiagram.geometry(_world, Playbook.resolve(book, p), book["side"]))
 	board.queue_redraw()
@@ -430,14 +397,14 @@ func _job_controls(p: Dictionary) -> void:
 		return
 	if not _offense():
 		var job: Dictionary = p["assign"].get(slot, Playbook.default_assign(slot))
-		var kind := _option(job_row, Playbook.DEF_KIND_NAMES, func(i):
+		var kind := W.option(job_row, Playbook.DEF_KIND_NAMES, func(i):
 			var k: String = Playbook.DEF_KINDS[i]
 			p["assign"][slot] = {"kind": k, "man": 1 if slot != 2 else 2, "spot": Vector2(0, 8)}
 			_save())
 		kind.name = "JobSelect"
 		kind.select(Playbook.DEF_KINDS.find(job["kind"]))
 		if job["kind"] == "man":
-			var man := _option(job_row, ["Cover WR L", "Cover WR R", "Cover RB"], func(i):
+			var man := W.option(job_row, ["Cover WR L", "Cover WR R", "Cover RB"], func(i):
 				p["assign"][slot] = {"kind": "man", "man": i + 1}
 				_save())
 			man.select(job["man"] - 1)
@@ -445,34 +412,57 @@ func _job_controls(p: Dictionary) -> void:
 			"zone": "Click the board to place his zone.", "spy": "Shadows the QB and attacks if he runs."}[job["kind"]]
 		return
 	if Playbook.is_line_slot(slot):
-		var block := _option(job_row, Playbook.BLOCK_NAMES, func(i):
+		var block := W.option(job_row, Playbook.BLOCK_NAMES, func(i):
 			p["blocks"][slot] = Playbook.BLOCKS[i]
 			_save())
 		block.name = "JobSelect"
 		block.select(Playbook.block_index(p["blocks"].get(slot, "pass" if p["kind"] == "pass" else "drive")))
 		hint.text = "Pulls step back, run behind the line to the hole and lead-block through it."
-	elif p["kind"] == "run" and slot == 3:
-		_button(job_row, "Reset path", func():
-			p["run"] = Playbook.blank_play("offense", "run")["run"]
-			_save())
-		hint.text = "Click the board to add points to the back's path; right-click removes the last one."
+	elif motion_on and Playbook.is_receiver_slot(slot):
+		_motion_toggle()
+		hint.text = "Click the board to draw his motion (never toward the line); right-click removes the last point. " \
+			+ "Space sends him in motion; the ball is snapped on the snap cue."
+	elif p["kind"] == "run" and slot == Playbook.carrier(p):
+		W.button(job_row, "Reset path", func(): _put("run", PackedVector2Array())).name = "ResetPath"
+		_motion_toggle()
+		hint.text = "He carries it. Click the board to draw his path after the exchange, point by point; " \
+			+ "right-click removes the last one. RESET PATH clears it. No path: he runs free."
+	elif p["kind"] == "run" and Playbook.is_receiver_slot(slot):
+		W.button(job_row, "Give him the ball", func():
+			p["run"] = PackedVector2Array()   # his own path, drawn from scratch
+			_put("carrier", slot)).name = "CarrierButton"
+		_motion_toggle()
+		hint.text = "On a run he blocks for the carrier. Give him the ball for an end around."
 	elif p["kind"] == "pass" and Playbook.is_receiver_slot(slot):
 		var route = p["routes"].get(slot, null)
 		var names: Array = Routes.ROUTE_NAMES + ["Drawn"]
-		var pick := _option(job_row, names, func(i):
+		var pick := W.option(job_row, names, func(i):
 			if i < Routes.ROUTE_NAMES.size():
 				p["routes"][slot] = Routes.ROUTE_NAMES[i]
 				_save())
 		pick.name = "JobSelect"
 		pick.select(Routes.ROUTE_NAMES.find(route) if route is String else names.size() - 1)
-		_button(job_row, "Clear", func():
+		W.button(job_row, "Clear", func():
 			p["routes"].erase(slot)
 			_save())
+		_motion_toggle()
 		hint.text = "Pick a route, or click the board to draw one; right-click removes the last point."
 	else:
 		hint.text = "The QB takes the snap and makes the call: throw, hand off or pitch." if slot == 0 \
 			else "On a run he blocks for the back."
 
+
+## MOTION: board clicks draw the selected receiver's pre-snap motion instead of his route or path.
+func _motion_toggle() -> void:
+	var b := Button.new()
+	b.name = "MotionButton"
+	b.text = "MOTION"
+	b.toggle_mode = true
+	b.button_pressed = motion_on
+	b.toggled.connect(func(on):
+		motion_on = on
+		_refresh())
+	job_row.add_child(b)
 
 ## MOVE mode: rename or delete the formation; board clicks place the selected player.
 func _formation_controls() -> void:
@@ -488,7 +478,7 @@ func _formation_controls() -> void:
 			formation_select.set_item_text(_play()["formation"], fm["name"])
 			_save(false))
 	job_row.add_child(edit)
-	_button(job_row, "Delete formation", _delete_formation)
+	W.button(job_row, "Delete formation", _delete_formation)
 	var used := _plays().filter(func(p): return p.get("formation", 0) == _play().get("formation", 0)).size()
 	hint.text = ("The center stays on the ball. " if _offense() and slot == Playbook.CENTER_SLOT else "") \
 		+ "Click a player, then where he lines up (%s, used by %d play%s). Routes, paths and zones move with him." \

@@ -68,6 +68,62 @@ func test_handoff_cooldown_elapses_in_live_play_and_resets_at_formation() -> voi
 	w.setup_formation(w.los_y)
 	assert_near(w.handoff_cooldown, 0.0)
 
+## #556: H pitches on any call, to the RB if he can take it, else the nearest back or receiver;
+## never forward, never past PITCH_REACH. G keeps the short handoff on a plain call.
+func test_pitch_finds_the_runner_on_any_call() -> void:
+	var m := _match()
+	var w := m.world
+	var qb := w.find_role(0, R.QB)
+	var back := w.find_role(0, R.RB)
+	var wr := w.find_role(0, R.WR)
+	assert_true(not w.is_pitch(), "a plain call")
+	_receive_snap(w)
+	for a in w.athletes:
+		if a.team == 0 and a.role == R.WR and a != wr:
+			a.position = qb.position + Vector2(0.0, 10.0)   # the other receiver is downfield
+	back.position = qb.position + Vector2(4.0, -1.0)
+	wr.position = qb.position + Vector2(-2.0, -0.5)
+	assert_eq(w.pitch_receiver(qb.id), back, "the RB first, even with a receiver closer")
+	assert_true(w.handoff_receiver(qb.id) == null, "G: out of handoff reach on a plain call")
+	back.position = qb.position + Vector2(4.0, 1.0)
+	assert_eq(w.pitch_receiver(qb.id), wr, "the RB is ahead of the QB: the nearest receiver behind him")
+	wr.position = qb.position + Vector2(-T.PITCH_REACH - 0.5, -0.5)
+	assert_true(w.pitch_receiver(qb.id) == null, "nobody behind the QB within reach")
+	assert_true(not Protocol.apply_action(m, qb.id, {"a": "pitch"}), "no pitch to nobody")
+	back.position = qb.position + Vector2(-4.0, -1.0)
+	assert_true(not Protocol.apply_action(m, back.id, {"a": "pitch"}), "only the ball-holding QB pitches")
+	assert_true(Protocol.apply_action(m, qb.id, {"a": "pitch"}), "H pitches on a pass call")
+	assert_true(w.snap_in_flight() and w.carrier() == null and not w.forward_pass_thrown, "the toss is up; not a forward pass")
+	for i in int(ceil(T.PITCH_TIME / DT)) + 1:
+		w.step({}, DT)
+	assert_eq(w.carrier(), back, "the RB catches it")
+
+## #556: the toss leads a running back. It flies straight at where he'll be when it lands
+## instead of curving after him.
+func test_pitch_leads_a_running_back() -> void:
+	var w := _match().world
+	var qb := w.find_role(0, R.QB)
+	var back := w.find_role(0, R.RB)
+	_receive_snap(w)
+	back.position = qb.position + Vector2(4.0, -5.0)
+	var run := {back.id: {"dir": Vector2(0.0, 1.0), "sprint": true}}   # upfield, across the toss
+	for i in 15:   # up to speed, still behind the QB and in reach
+		w.step(run, DT)
+	assert_true(back.velocity.length() > 4.0, "the back is running (%.1f yd/s)" % back.velocity.length())
+	assert_true(w.pitch(qb.id))
+	var start := Vector2(w.ball.position.x, w.ball.position.y)
+	var path := []
+	while w.snap_in_flight():
+		w.step(run, DT)
+		path.append(Vector2(w.ball.position.x, w.ball.position.y))
+	assert_eq(w.carrier(), back, "he catches it on the run")
+	var end: Vector2 = path[-1]
+	var worst := 0.0
+	for p in path:
+		worst = maxf(worst, Geometry2D.get_closest_point_to_segment(p, start, end).distance_to(p))
+	print("    pitch flight: %.3f yd off the straight line" % worst)
+	assert_true(worst < 0.15, "a straight toss: at most %.2f yd off the line" % worst)
+
 func test_run_calls_have_distinct_mirrored_paths_and_blocking_targets() -> void:
 	var m := _match()
 	var w := m.world

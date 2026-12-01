@@ -14,7 +14,7 @@ Run the full one before every commit that touches code. The pre-commit hook runs
 | Rules/sim logic is right | `./scripts/test.sh` | ~10s |
 | Nothing got slower (render budget + CPU medians) | `./scripts/perf.sh` | ~30s |
 | Scene boots clean + scripted play works | `./scripts/smoke.sh` (also runs net + mm) | ~2–3 min |
-| Networked behavior | `./scripts/net_test.sh` (host + client flow, then a host-loss phase that SIGKILLs a second host, #56, then a client forced to `--protocol-version=0` that must be refused with the version reason, #165), `./scripts/mm_test.sh`; lobby seat cap: `godot --headless --path . -s res://tests/net_capacity.gd` (one process, host + 8 joiners; run by smoke.sh) | ~15s each |
+| Networked behavior | `./scripts/net_test.sh` (host + client flow, then a host-loss phase that SIGKILLs a second host, #56, then a client forced to `--protocol-version=0` that must be refused with the version reason, #165), `./scripts/mm_test.sh`, `./scripts/mm_coop_test.sh` (co-op vs bots host + matched client, #263); lobby seat cap: `godot --headless --path . -s res://tests/net_capacity.gd` (one process, host + 8 joiners; run by smoke.sh) | ~15s each |
 | **What it looks like** (visuals, HUD, camera, art) | `./scripts/shot.sh ...` then view the PNGs | ~30s |
 | **What changed visually** (PR evidence) | `./scripts/before_after.sh ...` then `./scripts/pr_evidence.sh <PR#> <out>` | ~1–4 min |
 
@@ -25,7 +25,11 @@ a binary outside `PATH`. The Ubuntu 24.04 PR workflow installs renderer packages
 archives and runs `bash tests/ci_setup_test.sh` to check setup and headless boot failure reporting without
 changing system APT state. Smoke reports a boot timeout, nonzero exit or logged engine error before
 starting gameplay flow (#444).
-The PR tests job has a 30-minute limit to give the rendered suite and full gate room on slower runners (#430).
+CI (`.github/workflows/pr-tests.yml`) runs three jobs side by side, each with a 30-minute limit (#430, #533):
+`visual (1/2)` and `visual (2/2)` split `scripts/visual_test.sh` with `VISUAL_SHARD=k/n` (every n-th case from the
+k-th), and `check` runs the setup, case-filter and before/after script tests, then `./scripts/check.sh`. A final `test` job merges
+their captures into the one `visual-test-evidence` artifact and fails unless all of them passed. Before the split the
+rendered suite alone took 15-26 min, so one shared job got cancelled on slow runners.
 
 | Tier | Steps | Catches |
 |---|---|---|
@@ -33,6 +37,7 @@ The PR tests job has a 30-minute limit to give the rendered suite and full gate 
 | `unit` | `tests/test_*.gd` via `tests/run_tests.gd` | rule/sim regressions. Includes `test_determinism.gd` (two 7v7 and Chaosball bot games stay bit-identical) and `test_render_perf.gd` (view interpolation, cache sharing, low-poly primitives) |
 | `perf` | `tests/render_budget.gd` (triangles, instances, shadow casters, materials, skinned meshes in the real scene: counts, so they never flake) plus `tools/bench.gd` (median per-tick CPU, object growth) | order-of-magnitude slowdowns, per-frame allocation leaks. Budgets: `docs/optimization/README.md` §4 |
 | `smoke-timeout` | `bash tests/smoke_flow_timeout_test.sh`, a disposable gameplay process that hangs or fails an assertion | timeout diagnostics |
+| `smoke-cleanup` | `bash tests/smoke_cleanup_test.sh`, stub Godot runs of `smoke.sh` that fail at boot, fail in the net test, or get SIGTERM mid-flow | scratch saves left in the user dir (#258) |
 | `smoke` | boot 300 frames, `tests/game_flow.gd`, `tests/menu_flow.gd`, net, matchmaking (casual and competitive), user-data guard | anything player-facing end to end |
 
 Gameplay flow has a 240-second hang guard to leave room for concurrent Godot jobs (#406).
@@ -42,11 +47,23 @@ Set `GAME_FLOW_TIMEOUT` in seconds to exercise the timeout path.
 **User data is isolated.** `check.sh` points `XDG_DATA_HOME` at a fresh temp dir, so `user://`
 for every test process is throwaway. Tests can't touch the player's saves or settings, and the user
 (or another session) changing settings mid-run can't fail the guard. Running `smoke.sh` alone still
-uses the real dir plus its before/after guard, so prefer `check.sh`.
+uses the real dir plus its before/after guard, so prefer `check.sh`. There, smoke deletes its own
+scratch saves (`user://test_{flow,menu,net,mm,mmc,coop}_*`: json, cfg and replay dirs) before it
+starts and from an `EXIT` trap, so a failed, timed-out or Ctrl-C'd run leaves none behind and the next run
+doesn't start from its state (#258). We picked the trap over a temp `XDG_DATA_HOME` per scenario
+(what `visual_test.sh` does, #236) because a temp dir would hide from the guard exactly the bug it
+exists for: a test writing `profile.json` or `settings.cfg` instead of its `test_` file. The
+scenarios already use distinct file prefixes, so they don't need separate dirs. `net_test.sh`'s
+host saves replays to `user://test_net_replays`, not game_flow's `test_flow_replays`.
 
 `scripts/net_test.sh` gives its host and client fresh profile files on every run, including
 standalone runs on Windows. This keeps achievements from previous runs out of the match XP
 assertion (#419).
+Its host-loss case SIGKILLs the host godot under `timeout` with `kill_tree`: `pkill -9 -P` on
+Linux/WSL/CI, and `taskkill //F //T` on timeout's Windows pid (`/proc/<pid>/winpid`) under Git Bash,
+which ships no `pkill`. The old bare `pkill` failed there with "command not found", hidden by
+`2>/dev/null`, so the host never died and the case failed (#248). A plain `kill` of `timeout` does
+reach a native child under Git Bash, so the script's other kills need no helper.
 
 **Pre-commit hook (opt-in).** Nothing enables it on clone. `./scripts/install-hooks.sh` sets
 `core.hooksPath=scripts/githooks` in the clone's git config, so it applies to every worktree at once,
@@ -111,6 +128,12 @@ your change**, and stage only your own paths (`AGENTS.md` "Shipping").
 
 Run `./scripts/visual_test.sh` to execute rendered integration tests on a private Xvfb display.
 It prints the output directory, and `VISUAL_OUTPUT=/absolute/path` lets you choose the directory.
+With no arguments it runs every `tests/visual/*_test.gd` (what CI runs). Name
+cases to run only those, in the order given: `./scripts/visual_test.sh kick_meter scorebug`. A case
+can be written `kick_meter`, `kick_meter_test` or `tests/visual/kick_meter_test.gd`. An unknown name
+fails before anything runs and lists the available cases (#290). `VISUAL_SHARD=k/n` keeps every n-th
+case from the k-th, which is how CI splits the suite (#533). `tests/visual_test_filter_test.sh`
+covers the filter and the shards with stub Godot and `xvfb-run`.
 Each case gets `VISUAL_CASE_TIMEOUT` seconds (default 180); a case that runs out prints
 `VISUAL FAIL: <case> timed out after Ns` and stops the run (#281).
 Each test gets its own output subdirectory and its own fresh, empty Godot user data
@@ -153,7 +176,15 @@ and on your branch, side by side. Two commands produce and publish them:
 
 # 3. Publish after opening the PR (pushes orphan branch pr-evidence/<PR#>, prints the table):
 ./scripts/pr_evidence.sh 123 "$OUT" menu_online presnap_0060      # names or globs; default all
+#    From a fork without push access to bpenwell/CraterBowl, push to your fork instead:
+EVIDENCE_REMOTE=myfork ./scripts/pr_evidence.sh 123 "$OUT"         # links point at your fork's repo
 ```
+
+`pr_evidence.sh` pushes to `EVIDENCE_REMOTE` (default `origin`) and builds the image links from
+that remote's GitHub URL (`REPO=owner/name` overrides). If the push is rejected it exits 1 and
+prints `EVIDENCE FAIL` with no table: before #256 it swallowed a fork's 403 and printed
+`EVIDENCE OK` with links that 404. `bash tests/pr_evidence_test.sh` exercises a rejected push, a
+fork push and a re-run against local bare repos (offline, no Godot).
 
 Paste the printed `| What changed | Before | After |` table under `### Testing`, then open the PR
 page and check that every image displays.

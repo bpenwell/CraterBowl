@@ -1,5 +1,8 @@
 extends "res://tests/visual/harness.gd"
-## #404: the athlete keeps sprinting with LT after releasing the left-stick button.
+## #404: L3 sprints on the pad. #517: LT is Grab (it used to be a second sprint), and holding
+## it puts the controlled lineman in the grab stance (Crouch_Idle, no Idle_Shield arm, #427).
+
+const Athlete := preload("res://src/sim/athlete.gd")
 
 var game
 
@@ -25,23 +28,37 @@ func _run() -> void:
 	game._unhandled_key_input(snap)
 	await _frames(26)
 	_axis(JOY_AXIS_LEFT_Y, -1.0)
-	_axis(JOY_AXIS_TRIGGER_LEFT, 0.9)
 	_l3(true)
 	await _frames(3)
 	var runner = game.world.get_athlete(game.controlled_id)
-	check(runner.last_sprinting, "the athlete sprints with both controls held")
-	var start: Vector3 = game.player.target_position()
+	check(runner.last_sprinting, "L3 sprints")
 	_l3(false)
-	await _frames(19)
-	check(runner.last_sprinting, "the athlete keeps sprinting after L3 release")
-	check(runner.speed() >= game.T.SPRINT_SPEED - 0.01, "the athlete keeps sprint speed on LT")
+	_axis(JOY_AXIS_LEFT_Y, 0.0)
+	# Take a lineman who isn't carrying the ball and hold LT.
+	var lineman = null
+	for a in game.world.athletes:
+		if a.team == game.world.offense_team and (a.role == Athlete.Role.OL or a.role == Athlete.Role.C) \
+				and not game.world.ball.is_held_by(a.id):
+			lineman = a
+			break
+	check(lineman != null, "found a lineman")
+	if lineman == null:
+		finish()
+		return
+	game.set_controlled(lineman.id)
+	_axis(JOY_AXIS_TRIGGER_LEFT, 0.9)
+	await _frames(6)
+	check(lineman.blocking, "LT holds Grab: the lineman is grabbing")
+	check(not lineman.last_sprinting, "LT doesn't sprint any more")
+	var view = game.views[lineman.id]
+	check(view._cur != "u2/Idle_Shield", "no Idle_Shield arm while grabbing (%s)" % view._cur)
+	var at: Vector3 = view.target_position()
 	game.set_physics_process(false)
 	game.set_process(false)
 	game.camera.fov = 46.0
-	game.camera.look_at_from_position(start + Vector3(-6, 4, 4), start + Vector3(0, 0.8, -2), Vector3.UP)
-	await capture("sprint-after-l3-release")
+	game.camera.look_at_from_position(at + Vector3(-5, 3, 4), at + Vector3(0, 0.8, 0), Vector3.UP)
+	await capture("lt-grab-stance")
 	_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
-	_axis(JOY_AXIS_LEFT_Y, 0.0)
 	finish()
 
 func _frames(count: int) -> void:

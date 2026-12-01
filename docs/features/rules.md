@@ -128,12 +128,25 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
 - A period can end between snaps when the running clock hits 0:00. A play in progress at 0:00 finishes, and a touchdown on it still gets its try.
 - At the end of Q1 and Q3, the next period starts with the same possession, down, spot and remaining timeouts.
 - The coin toss winner chooses to receive or kick the opening kickoff. At halftime after Q2, the other team receives.
-- After Q4 the higher score wins. A tie stands.
+- After Q4 the higher score wins. A tie goes to overtime (below).
 - **Switching ends** (#89): teams switch the goal they attack every period, after Q1, Q2 and Q3 (Q2 -> Q3 is
   halftime). Possession, spot, down and line to gain carry over unchanged. Because the view is
   offense-relative, the switch shows on the field: the end zone behind the offense is painted and named for the end
   it defends this period (HELIOS defends the HELIOS end in odd periods), and a **SWITCH ENDS** banner shows at each
   period change. The paint also follows possession within a period (#93).
+
+### Overtime (#16)
+- A game tied at the end of Q4 plays **one sudden-death overtime period** (`Clock.OVERTIME_QUARTER`, quarter 5),
+  the same length as a quarter. Teams switch ends for it (it is played in the Q1 orientation) and each gets a fresh
+  set of timeouts (the per-half count). There is no one-minute warning in OT.
+- OT opens with a kickoff to the team that **kicked the opening kickoff** (normally the coin-toss loser). There is
+  no second coin toss. In Chaosball that team just gets the ball at its own 25% line.
+- **The first score of any kind ends the game**: touchdown (no try), field goal, safety, or a defensive or return
+  touchdown. In Chaosball, the first touchdown.
+- If OT runs out with no score, the tie stands. There is only one OT period.
+- The scorebug, Tab board, stadium screens and replay labels read `OT m:ss`; an **OVERTIME / SUDDEN DEATH** banner
+  marks the start, and a game decided in OT reads `FINAL/OT`.
+- Every match size (3v3, 5v5, 7v7) and both rulesets use the same rule.
 
 ## Design decisions
 - Offense-frame yards (0 = own goal line, `goal` = field length) keep every rule direction-free; the view mirrors the field.
@@ -196,6 +209,15 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
   `Protocol.VERSION` went 3 → 4.
 - Half the distance follows the real rule. Spots still clamp to the 1 (the downs engine never spots inside it), so a foul
   on the 2 walks back to the 1 and one on the 1 doesn't move.
+- **Overtime is sudden death, one period (#16).** It is the one rule that works unchanged in every mode: Chaosball's
+  "first touchdown wins" is the same rule, and all sizes already share the clock. It adds no snapshot field (OT is
+  quarter 5 in the existing clock array), and one bounded period keeps the arcade 8-12 minute length. Rejected:
+  college-style alternating possessions (fairest, but it needs a series-from-a-spot state, a possession counter, a
+  different shape in Chaosball where a possession is one play, and the game length is unbounded) and NFL-style
+  modified sudden death (an opening field goal gives the other team a possession: one more state and one more rule
+  to learn). The OT kickoff goes to the opening kicker instead of a second coin toss, so there is no second toss
+  cutscene and host and clients agree from state they already have. A tie after OT stands rather than playing more
+  periods, so a lobby always finishes. The new match state bumped `Protocol.VERSION` to 20.
 - The bots' end-of-half prevent defense (Deep Zone) keys off the time left in the **half**
   (`Clock.half_remaining()`), so it still comes at the end of Q2/Q4, not at the end of every quarter.
 - The rear strip is near-certain so fumbles stay readable: don't sprint with a defender closing from behind.
@@ -204,9 +226,9 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
   carrier jogging away from a pursuer is at risk too. Fatigue stays a multiplier, so tired carriers still fumble most.
 
 ## Code and tests
-- `src/sim/match.gd` — series flow: scoring, tries, kickoffs, turnovers, safeties, halves, timeouts.
+- `src/sim/match.gd` — series flow: scoring, tries, kickoffs, turnovers, safeties, halves, overtime, timeouts.
 - `src/sim/downs.gd` — downs, line to gain, spot clamping, down & distance label.
-- `src/sim/clock.gd` — game/play clock, quarters (Q1-Q4 only), one-minute warning, timeout counts.
+- `src/sim/clock.gd` — game/play clock, quarters (Q1-Q4, then OT), one-minute warning, timeout counts.
 - `src/sim/world.gd` — whistles (tackle, out of bounds, touchdown), catches/interceptions, fumbles and loose balls,
   the blocking zone (`blocking_zone_active`, `_check_blocking_zone`, `throw_flag`).
 - `src/sim/penalties.gd` — flag records, `enforce` (the one enforcement path), the defense's option, ruling text.
@@ -223,6 +245,9 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
 - Grounding (#254) is covered in `tests/test_penalties.gd`, the `intentional_grounding` flow segment,
   `tests/net_client.gd` and `tests/visual/intentional_grounding_test.gd`. These exercise pressure and
   receiver eligibility, enforcement at the release spot, the host's flag and the HUD ruling.
+- Overtime (#16): `tests/test_overtime.gd` (tie -> OT at every size and ruleset, sudden-death TD/FG/safety/defensive
+  TD, scoreless OT ends tied, no OT when not tied, snapshot), the `overtime` flow segment and
+  `tests/visual/overtime_test.gd` (OVERTIME banner, `OT 2:00` and `FINAL/OT` scorebug).
 - `tests/test_ball_snap.gd` and `tests/test_presnap_roam.gd` cover the neutral-zone clamp and the
   offense holding its stance until the snap.
 
@@ -230,7 +255,6 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
 - #6 C04c Switching ends, mercy rule and clock actions (mercy rule and clock actions remain)
 - #90 Host mercy rule (28-point lead)
 - #91 Spike and kneel clock actions
-- #16 B10 Overtime for tied games
 - #39 B08 Tuning data file editable without code
 - #40 C25 Momentum / "on fire"
 - #42 C27 Backyard rules / trick plays

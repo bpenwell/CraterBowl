@@ -61,6 +61,7 @@ func _run() -> void:
 	check(game.replay_active and game.replay.time == clip_time and game.replay.stop_at == clip_stop,
 		"recording did not advance the paused clip or change its end")
 
+	game.series.score = [7, 0]   # a tie now goes to overtime (#16) instead of ending
 	game.series.clock.half = 2
 	game.series.clock.quarter = 4
 	game.series.clock.remaining = 0.0

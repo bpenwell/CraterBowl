@@ -71,10 +71,10 @@ var rise_len := 1.0       # s the get-up takes
 var _lie_at := Vector3.ZERO     # pelvis on the ground when he started up
 
 ## Pins every bone to the pose it had at the start of the get-up, fading into whatever the clip
-## does underneath as `w` goes 0 -> 1. Captures that pose itself on its first run (it runs last,
-## after the ragdoll and athlete_pose, so it sees the pose actually on screen). The pelvis is kept
-## in world space, so the body stays put while the view root moves under it; the rest blend
-## their local rotations, joint by joint.
+## does underneath as `w` goes 0 -> 1. Captures that pose itself on its first run (it runs after
+## the ragdoll and the pose layers, so it sees the pose on screen; only hand_floor.gd runs
+## later). The pelvis is kept in world space, so the body stays put while the view root moves
+## under it; the rest blend their local rotations, joint by joint.
 class Hold extends SkeletonModifier3D:
 	var w := 0.0
 	var captured := false
@@ -188,6 +188,7 @@ func update(delta: float) -> void:
 	elif _hold == null and _sim and t >= _rise_at:
 		_hold = Hold.new()   # captures the lying pose on the next skeleton update
 		view._skel.add_child(_hold)
+		view._skel.move_child(view._skel.get_node("HandFloor"), -1)   # hand_floor.gd stays last
 	elif _hold and _hold.captured:
 		_begin_rise()
 

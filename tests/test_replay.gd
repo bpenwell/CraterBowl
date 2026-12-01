@@ -239,7 +239,7 @@ func test_throws_are_recorded_and_follow_the_replay_clock() -> void:
 	f.store_var({"version": 5, "meta": {}, "plays": [], "frames": r.frames})
 	f.close()
 	assert_true(r2.load_file(path))
-	r2.time = 9.0   # mid-throw in the v6 file
+	r2.time = 9.0   # mid-throw, in a file from before moves
 	assert_eq(r2.sample()["moves"], {}, "a v5 file has no throws")
 	assert_eq(r2.sample()["jump"][0], 0.0, "and no jump")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
@@ -347,6 +347,65 @@ func test_view_rate_follows_the_replay_clock() -> void:
 	r.paused = false
 	r.time = 59.0
 	assert_eq(r.view_rate(0.02), 0.0, "stopped at the end")
+
+## #382: a file stamped above Replay.VERSION came from a newer build whose layout this one may
+## misread, so it's refused with a reason and the loaded replay stays as it was. The current
+## version, older ones and unstamped (pre-version) files still load.
+func _write_stamped(path: String, version) -> void:
+	var d := {"meta": {"size": 7}, "plays": [{"start": 0, "end": 1, "label": "old"}],
+		"frames": [PackedFloat32Array([1, 0, 0, 0, 5.0, 6.0, 2.0]), PackedFloat32Array([1, 0, 0, 0, 7.0, 6.0, 1.0])]}
+	if version != null:
+		d["version"] = version
+	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	f.store_var(d)
+	f.close()
+
+func test_newer_version_refused_with_reason() -> void:
+	var path := "user://test_replay_newer.replay"
+	_write_stamped(path, Replay.VERSION + 1)
+	var r := Replay.new()
+	r.frames = [PackedFloat32Array([0, 0, 0, 0])]
+	assert_true(not r.load_file(path), "a newer build's file is refused")
+	assert_true(r.load_error.contains("newer version") and r.load_error.contains("v%d" % (Replay.VERSION + 1))
+		and r.load_error.contains("v%d" % Replay.VERSION), "reason names both versions: %s" % r.load_error)
+	assert_eq(r.frames.size(), 1, "the refused file didn't replace what was loaded")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+func test_current_older_and_unstamped_versions_load() -> void:
+	var path := "user://test_replay_versions.replay"
+	for v in [Replay.VERSION, 1, null]:
+		_write_stamped(path, v)
+		var r := Replay.new()
+		r.load_error = "stale"
+		assert_true(r.load_file(path), "version %s loads" % str(v))
+		assert_eq(r.load_error, "", "no reason after a good load (version %s)" % str(v))
+		assert_eq(r.frames.size(), 2)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+func test_save_stamps_current_version_and_round_trips() -> void:
+	var path := "user://test_replay_stamp.replay"
+	var r := Replay.new()
+	r.frames = [PackedFloat32Array([1, 0, 0, 0, 5.0, 6.0, 2.0])]
+	r.meta = {"size": 7}
+	assert_true(r.save(path))
+	var f := FileAccess.open_compressed(path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	assert_eq(f.get_var(false)["version"], Replay.VERSION, "save stamps Replay.VERSION")
+	f.close()
+	var r2 := Replay.new()
+	assert_true(r2.load_file(path))
+	assert_eq(r2.frames, r.frames)
+	assert_eq(r2.meta, r.meta)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+func test_unreadable_files_give_a_reason() -> void:
+	var r := Replay.new()
+	assert_true(not r.load_file("user://test_replay_missing.replay"))
+	assert_true(r.load_error.contains("test_replay_missing.replay"), r.load_error)
+	var path := "user://test_replay_bad_version.replay"
+	_write_stamped(path, "five")
+	assert_true(not r.load_file(path), "a non-integer version is not a replay")
+	assert_true(r.load_error.contains("isn't a Crater Bowl replay"), r.load_error)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 func test_plays_bracketed() -> void:
 	var s := _rec()
@@ -483,6 +542,47 @@ func _synthetic() -> Replay:
 	r.plays = [{"start": 0, "end": 90, "label": "a", "highlight": true},
 		{"start": 100, "end": 140, "label": "b"}, {"start": 150, "end": 199, "label": "c", "highlight": true}]
 	return r
+
+## #564: a fielded kick's return isn't a turnover, but losing the ball on one is.
+func test_real_turnovers_keep_their_labels() -> void:
+	var s := _rec()
+	var w: World = s[0]
+	var r: Replay = s[2]
+	var los := w.los_y
+	# a kick return that loses the ball back is still a turnover (#564)
+	w.event.emit("snap", {"qb": 1}); _play(w, r, 10)
+	w.event.emit("kick", {"by": 1, "kind": "kickoff"})
+	w.event.emit("kick_catch", {"by": 9, "team": 1 - w.offense_team, "at": Vector2(20, 90)})
+	w.event.emit("recovery", {"by": 1, "team": w.offense_team, "turnover": true})
+	w.event.emit("tackle", {"carrier": 1, "team": w.offense_team, "spot": Vector2(20, 70)})
+	assert_eq(r.plays[0]["summary"], "FUMBLE LOST: change of possession")
+	assert_true(r.plays[0]["highlight"])
+	# losing the ball with no kick fielded is still a turnover
+	w.event.emit("snap", {"qb": 1}); _play(w, r, 10)
+	w.event.emit("tackle", {"carrier": 9, "team": 1 - w.offense_team, "spot": Vector2(20, los)})
+	assert_eq(r.plays[1]["summary"], "TURNOVER: change of possession")
+	assert_true(r.plays[1]["highlight"])
+
+## #564: return yards count from the goal line at most, a return can lose yards, and a tackled
+## kicker (the snap's qb) isn't sacked.
+func test_kick_play_yards_and_no_sack() -> void:
+	var s := _rec()
+	var w: World = s[0]
+	var r: Replay = s[2]
+	var goal := w.field.goal_line_b()
+	for ret in [[goal + 1.0, goal - 10.0, "kickoff return for 10 yd"], [60.0, 60.0, "kickoff return for no gain"],
+			[60.0, 63.0, "kickoff return for a loss of 3"]]:
+		w.event.emit("snap", {"qb": 1}); _play(w, r, 10)
+		w.event.emit("kick", {"by": 1, "kind": "kickoff"})
+		w.event.emit("kick_catch", {"by": 9, "team": 1 - w.offense_team, "at": Vector2(20, ret[0])})
+		w.event.emit("tackle", {"carrier": 9, "team": 1 - w.offense_team, "spot": Vector2(20, ret[1])})
+		assert_eq(r.plays[-1]["summary"], ret[2])
+		assert_true(not r.plays[-1]["highlight"], ret[2])
+	w.event.emit("snap", {"qb": 1}); _play(w, r, 10)
+	w.event.emit("kick", {"by": 1, "kind": "punt"})
+	w.event.emit("kick_blocked", {"by": 9, "team": 1 - w.offense_team, "at": Vector2(20, w.los_y)})
+	w.event.emit("tackle", {"carrier": 1, "team": w.offense_team, "spot": Vector2(20, w.los_y - 7.0)})
+	assert_eq(r.plays[-1]["tags"], [], "the punter falls on his blocked punt: no SACK")
 
 func test_highlight_clip_slowmo_and_reel() -> void:
 	var r := _synthetic()

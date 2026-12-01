@@ -61,7 +61,7 @@ can't move at all before the snap. Tackling is in
 - The double-tap is resolved on the pressing machine (`src/sim/double_tap.gd`, used by `main.gd`'s Space handler)
   into the same single `snap` action as before, which the host routes to `World.break_stance`. The protocol is
   unchanged. `World.can_break_stance` is the one predicate for both.
-- A set LB/CB/S holds the shield stance; once roaming he stands in a plain idle, so roamers read differently from set teammates.
+- A set LB/CB/S crouches in a ready stance (`Crouch_Idle`; the `u2/Idle_Shield` arm until #517, #427); once roaming he stands in a plain idle, so roamers read differently from set teammates.
 - **Roam hint (#183):** until you have roamed once this session, a set LB/CB/S sees `PRE-SNAP: SET  ·  SPACE ×2 TO ROAM`
   in the status pill (the key is your bound snap key, `Controls.key_name`, so a rebind shows). After your first double-tap
   roam the pill stays empty on later plays. The flag is a `static var` in `main.gd`: per session, it survives the

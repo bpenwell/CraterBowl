@@ -55,6 +55,9 @@ var requested_twins := false
 var saw_twins := false
 var requested_slants := false
 var called_run := false
+var sent_hot := false       # #347: remote QB pressed H then F on Slants
+var saw_hot := false        # the host's snapshot names the hot receiver on OUT
+var hot_cleared := false    # the audible to Inside Zone cleared it on the client
 var sent_custom := false
 var custom_seen := false   # a drawn custom play went to the host and came back (custom_call event + "*" snapshots)
 const NET_BOOK := {"id": "pb1", "name": "Net Book", "side": "offense", "size": 5, "plays": [
@@ -155,8 +158,9 @@ func _on_event(n: String, _d: Dictionary) -> void:
 		got_grounding_flag = true
 	if n == "awards":
 		got_awards = true
-		check(main.player_name == "Ann" and not _d["xp"].has("Ann"),
-			"same-named players receive seat awards without a shared name entry")
+		var id_keys := func(m): return m is Dictionary and m.keys().all(func(k): return k is int)
+		check(main.player_name == "Ann" and id_keys.call(_d["xp"]) and id_keys.call(_d.get("ctx")),
+			"awards carry only athlete-id keys, no display-name entry (#156, #257)")
 		var line: Dictionary = _d["ctx"].get(aid, {}).get("line", {})
 		check(line.get("comp", 0.0) == 0.0 and line.get("pass_yds", 0.0) == 0.0,
 			"replacement QB's network award excludes the previous player's completion and passing yards")
@@ -291,6 +295,7 @@ func _physics_process(_dt: float) -> bool:
 		check(sideline_catch and sideline_incomplete, "client receives both sideline catch rulings from the host")
 		check(saw_twins, "remote QB's Twins Right choice returns in the host lineup")
 		check(requested_slants and called_run, "remote QB audibles from Slants to Inside Zone in the play picker")
+		check(saw_hot and hot_cleared, "remote QB's H/F hot route returns in host snapshots and the audible clears it (#347)")
 		check(custom_seen, "remote QB calls a drawn play from a custom playbook; the host's custom_call event and \"*\" snapshots bring it back")
 		check(remote_handoff_confirmed, "client QB hands off through G and sees the host's RB possession")
 		check(remote_handoff_confirmed and main.controlled_id == aid, "online QB keeps the same athlete after the handoff")
@@ -344,7 +349,13 @@ func _test_remote_handoff() -> void:
 	if saw_twins and w.phase == w.Phase.PRESNAP:
 		if not requested_slants:
 			requested_slants = _press_play_card("Slants")
-		elif not custom_seen and ((w.play_name == "Slants" and w.route_of.values().has("SLANT")) or not main.playbooks.books["offense"].is_empty()):
+		elif not sent_hot and w.play_name == "Slants" and w.route_of.values().has("SLANT"):
+			_key(KEY_H)   # left WR
+			_key(KEY_F)   # SLANT -> OUT
+			sent_hot = true
+		elif sent_hot and not saw_hot:
+			saw_hot = w.hot_route_id == w.receivers_in_order()[0].id and w.route_of.get(w.hot_route_id) == "OUT"
+		elif saw_hot and not custom_seen and (w.play_name == "Slants" or not main.playbooks.books["offense"].is_empty()):
 			if main.playbooks.books["offense"].is_empty():
 				main.playbooks.use_book("offense", NET_BOOK)
 			elif not sent_custom:
@@ -354,6 +365,8 @@ func _test_remote_handoff() -> void:
 				main.playbooks.use_book("offense", {})
 		elif not called_run and custom_seen:
 			called_run = _press_play_card("Inside Zone")
+	if called_run and w.play_name == "Inside Zone" and w.hot_route_id == -1:
+		hot_cleared = true
 	if not snapped_run and w.phase == w.Phase.PRESNAP and w.play_name == "Inside Zone":
 		_key(KEY_SPACE)
 		snapped_run = true

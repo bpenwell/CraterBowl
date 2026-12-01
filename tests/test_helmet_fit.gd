@@ -10,7 +10,7 @@ const Emotes := preload("res://src/sim/emotes.gd")
 const BODY_GLB := "res://assets/characters/UAL1_Standard.glb"
 const HELMET_GLB := "res://assets/characters/InnersceneHelmet.glb"
 ## Every clip player.gd plays (run, dive, down, hit, throw, line play, celebrations), plus taunts.
-const CLIPS := ["Idle", "Jog_Fwd", "Sprint", "Crouch_Idle", "Push", "u2/Idle_Shield",
+const CLIPS := ["Idle", "Jog_Fwd", "Sprint", "Crouch_Idle", "Push",
 	"u2/Slide_Start", "u2/Slide", "u2/LayToIdle", "Swim_Fwd", "u2/Hit_Knockback", "u2/OverhandThrow",
 	"Dance", "Jump", "Roll", "Jump_Start", "Jump_Land"]
 const SAMPLES := [0.0, 0.33, 0.67]   # fraction of each clip's length

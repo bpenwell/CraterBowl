@@ -45,7 +45,7 @@ func _stage(ticks: int, step: Callable) -> int:
 	var start: int = r.frames.size()
 	for t in ticks:
 		step.call(t)
-		r.capture(world, PlayerNode.replay_bits(world) if r.frame_due() else PackedByteArray())   # as main.gd
+		r.capture(world, PlayerNode.replay_bits(world) if r.frame_due() else PackedInt32Array())   # as main.gd
 	r.plays.append({"start": start, "end": r.frames.size() - 1, "label": "staged"})
 	return r.plays.size() - 1
 

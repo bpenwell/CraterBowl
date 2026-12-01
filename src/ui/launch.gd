@@ -28,6 +28,7 @@ var from_menu := false            # the current match was started from the menu 
 var last_match := {}              # post-game overview handed to the lobby (main.gd _finish_postgame)
 var _overlay: CanvasLayer
 var _xlate := {}             # pressed key -> default key (rebinding)
+var _key_held := {}          # pressed key -> default key we synthesized a press for
 var _pad_held := {}          # synthesized key -> mask of held gamepad sources
 var _stick := Vector2.ZERO
 
@@ -164,11 +165,20 @@ func _input(e: InputEvent) -> void:
 		else:
 			open_overlay()
 		return
-	if _overlay or (is_inside_tree() and get_tree().paused):
-		return   # menu (or the practice editor, #544) open: let the GUI have everything
+	# Releases still reach the match with the menu open, so a key held into the menu
+	# can't stay held after Resume (#476). Presses in the menu go to the GUI only.
+	if e is InputEventKey and not e.pressed and _key_held.has(e.keycode):
+		get_viewport().set_input_as_handled()
+		synth_key(_key_held[e.keycode], false)
+		_key_held.erase(e.keycode)
+		return
+	if _menu_open() and not e is InputEventJoypadMotion and not e is InputEventJoypadButton:
+		return   # menu (or the practice editor, #544) open: let the GUI have everything (gamepad releases: see _pad)
 	if e is InputEventKey and _xlate.has(e.keycode):
 		get_viewport().set_input_as_handled()
 		if _xlate[e.keycode] != KEY_NONE:
+			if e.pressed:
+				_key_held[e.keycode] = _xlate[e.keycode]
 			synth_key(_xlate[e.keycode], e.pressed, e.echo)
 	elif e is InputEventJoypadButton and Controls.PAD_BUTTONS.has(e.button_index):
 		_pad(Controls.default_key(Controls.PAD_BUTTONS[e.button_index]), e.pressed, PadSource.BUTTON)
@@ -184,8 +194,12 @@ func _input(e: InputEvent) -> void:
 		elif Controls.PAD_TRIGGERS.has(e.axis):
 			_pad(Controls.default_key(Controls.PAD_TRIGGERS[e.axis]), e.axis_value > Controls.TRIGGER_ON, PadSource.TRIGGER)
 
-## Press on the first source and release after the last, including LT and L3 for sprint.
+## Press on the first source and release after the last (a key two pad sources share, #404).
+## Repeated samples from one source are idempotent.
+## With the menu open only releases count, so nothing pressed there leaks into the match.
 func _pad(key: int, down: bool, source: PadSource) -> void:
+	if down and _menu_open():
+		return
 	var previous: int = _pad_held.get(key, 0)
 	var held := (previous | source) if down else (previous & ~source)
 	if previous == held:
@@ -193,6 +207,10 @@ func _pad(key: int, down: bool, source: PadSource) -> void:
 	_pad_held[key] = held
 	if (previous != 0) != (held != 0):
 		synth_key(key, held != 0)
+
+## The Esc menu or a paused tree (the practice editor, #544) has the input: only releases reach the match.
+func _menu_open() -> bool:
+	return _overlay != null or (is_inside_tree() and get_tree().paused)
 
 ## Inject a key event the match code understands (default keys).
 static func synth_key(key: int, pressed: bool, echo: bool = false) -> void:

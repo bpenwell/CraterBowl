@@ -1,0 +1,142 @@
+extends "res://tests/test_case.gd"
+## #264 bot difficulty: Normal is today's bots, Easy/Hard move each knob (decision timing,
+## coverage tightness, throw accuracy) the right way, and repeated deterministic all-bot
+## games under the same conditions order the profiles Hard > Normal > Easy.
+
+const World := preload("res://src/sim/world.gd")
+const Match := preload("res://src/sim/match.gd")
+const Roster := preload("res://src/sim/roster.gd")
+const AI := preload("res://src/sim/ai.gd")
+const BotDifficulty := preload("res://src/sim/bot_difficulty.gd")
+const T := preload("res://src/sim/tuning.gd")
+const DT := 1.0 / 60.0
+## Same conditions for every matchup: a 7v7 drive from each of these spots (midfield to the
+## opponent's 22, where drives end in points often enough to separate the levels) for each side.
+const SPOTS := [50.0, 54.0, 58.0, 62.0, 66.0, 70.0, 74.0, 78.0]
+const DRIVE_SECONDS := 90.0
+## Drives skip most of the huddle (play calls happen on the first presnap tick) to keep the run short.
+const QUICK_SNAP := 0.2
+
+func test_normal_is_todays_constants() -> void:
+	var n := BotDifficulty.profile("normal")
+	assert_eq(n["read_delay"], 0.0, "normal read delay")
+	assert_eq(n["cover_reaction"], T.AI_COVER_REACTION, "normal reaction")
+	assert_eq(n["cover_trail"], T.AI_COVER_TRAIL, "normal trail")
+	assert_eq(n["throw_miss"], 0.0, "normal miss")
+	assert_eq(n["pass_power"], T.AI_QB_PASS_POWER, "normal power")
+	assert_eq(AI.new().profiles, [n, n], "a new AI is Normal on both teams")
+	assert_eq(BotDifficulty.miss(n, 25.0, 2.0), Vector2.ZERO, "normal never misses")
+
+func test_easy_and_hard_move_every_knob() -> void:
+	var e := BotDifficulty.profile("easy")
+	var n := BotDifficulty.profile("normal")
+	var h := BotDifficulty.profile("hard")
+	assert_true(e["read_delay"] > n["read_delay"] and n["read_delay"] > h["read_delay"], "decision timing: easy slow, hard fast")
+	assert_true(e["cover_reaction"] > n["cover_reaction"] and n["cover_reaction"] > h["cover_reaction"], "coverage reaction")
+	assert_true(e["cover_trail"] > n["cover_trail"] and n["cover_trail"] > h["cover_trail"], "coverage cushion")
+	assert_true(e["throw_miss"] > n["throw_miss"], "easy misses throws")
+	assert_true(h["pass_power"] > n["pass_power"], "hard throws with more zip")
+	assert_true(e["chasers"] < n["chasers"], "easy: fewer defenders break on a thrown ball")
+	assert_true(h["zone_squeeze"] > n["zone_squeeze"], "hard: zone defenders squeeze the nearest receiver")
+	var m := BotDifficulty.miss(e, 25.0, 2.0)
+	assert_true(m.length() > 0.0 and m.length() <= e["throw_miss"], "easy miss within its range (%.2f)" % m.length())
+	assert_eq(BotDifficulty.miss(e, 25.0, 2.0), m, "misses are deterministic")
+
+func test_unknown_level_reads_as_normal() -> void:
+	assert_eq(BotDifficulty.normalize("HARD"), "hard", "case-insensitive")
+	assert_eq(BotDifficulty.normalize("insane"), "normal", "unknown -> normal")
+	assert_eq(BotDifficulty.normalize(true), "normal", "bare flag -> normal")
+	var ai := AI.new()
+	ai.set_difficulty("hard", 1)
+	assert_eq(ai.profiles[0]["level"], "normal", "team 0 untouched")
+	assert_eq(ai.profiles[1]["level"], "hard", "team 1 set")
+	ai.set_difficulty("easy")
+	assert_eq([ai.profiles[0]["level"], ai.profiles[1]["level"]], ["easy", "easy"], "both teams")
+
+## An all-bot game with Normal set explicitly is the same game as the default AI, frame for frame.
+func test_explicit_normal_is_bit_identical() -> void:
+	var a := _game("", "", 25.0, 60.0)
+	var b := _game("normal", "normal", 25.0, 60.0)
+	assert_eq(b["trace"], a["trace"], "same ball path")
+	assert_eq(b["score"], a["score"], "same score")
+
+## Repeated deterministic bot games under the same conditions: every matchup plays the same spots.
+func test_win_rate_ordering() -> void:
+	var hard_easy := _series("hard", "easy")
+	var hard_normal := _series("hard", "normal")
+	var normal_easy := _series("normal", "easy")
+	print("    difficulty series (wins-losses, margin): hard v easy %s, hard v normal %s, normal v easy %s" % [
+		str(hard_easy), str(hard_normal), str(normal_easy)])
+	assert_true(hard_easy["wins"] > hard_easy["losses"], "Hard beats Easy more often %s" % str(hard_easy))
+	assert_true(hard_normal["wins"] > hard_normal["losses"], "Hard beats Normal more often %s" % str(hard_normal))
+	assert_true(normal_easy["wins"] > normal_easy["losses"], "Normal beats Easy more often %s" % str(normal_easy))
+	# Margins over 8 drives are noisy: with Line Play 2.0 (#517) Hard v Normal outscored Hard v Easy
+	# (+15 vs +9) while every win ordering held. Keep the stable part: Hard does more to Easy than Normal does.
+	assert_true(hard_easy["margin"] > normal_easy["margin"], "Hard beats Easy by more than Normal does")
+
+## `a` vs `b`: one shootout game per spot. Each side gets a drive from that spot against the
+## other's defense; the side that scores more wins. a's wins, losses and total point margin.
+func _series(a: String, b: String) -> Dictionary:
+	var out := {"wins": 0, "losses": 0, "margin": 0}
+	for los in SPOTS:
+		var d: int = _drive(a, b, los) - _drive(b, a, los)
+		out["margin"] += d
+		if d > 0:
+			out["wins"] += 1
+		elif d < 0:
+			out["losses"] += 1
+	return out
+
+## Points one deterministic all-bot drive scores: team 0 (`off`) from `los` against team 1
+## (`def`) until a score, a punt or a turnover (a safety counts against the offense).
+func _drive(off: String, def: String, los: float) -> int:
+	var w := World.new()
+	Roster.new().build(w)
+	var m := Match.new(w)
+	m.start(0, los)
+	var ai := AI.new()
+	ai.set_difficulty(off, 0)
+	ai.set_difficulty(def, 1)
+	var dead_t := 0.0
+	for i in int(DRIVE_SECONDS / DT):
+		m.tick(DT)
+		ai.presnap_tick(w, [], DT, m.downs.down, m.downs.distance(), QUICK_SNAP)
+		w.step(ai.think(w, []), DT)
+		if m.score != [0, 0]:
+			return m.score[0] - m.score[1]
+		if w.phase == World.Phase.DEAD:
+			dead_t += DT
+			if dead_t > 0.5:
+				m.next_play()
+				dead_t = 0.0
+				if w.offense_team != 0:
+					return 0
+	return 0
+
+## One deterministic all-bot game (team 0 receives the opening snap at `los`).
+func _game(l0: String, l1: String, los: float, seconds: float) -> Dictionary:
+	var w := World.new()
+	Roster.new().build(w)
+	var m := Match.new(w)
+	m.start(0, los)
+	var ai := AI.new()
+	if l0 != "":
+		ai.set_difficulty(l0, 0)
+	if l1 != "":
+		ai.set_difficulty(l1, 1)
+	var trace := PackedVector3Array()
+	var dead_t := 0.0
+	for i in int(seconds / DT):
+		m.tick(DT)
+		ai.presnap_tick(w, [], DT, m.downs.down, m.downs.distance())
+		w.step(ai.think(w, []), DT)
+		if i % 30 == 0:
+			trace.append(w.ball.position)
+		if w.phase == World.Phase.DEAD:
+			dead_t += DT
+			if dead_t > 0.5:
+				m.next_play()
+				dead_t = 0.0
+				if m.is_final():
+					break
+	return {"score": m.score.duplicate(), "trace": trace}

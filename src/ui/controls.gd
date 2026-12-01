@@ -4,7 +4,8 @@ extends RefCounted
 ## player's bound key / gamepad input into those default key events. Pure + testable.
 
 ## [action id, label, default key]. Gridiron layout (#138): WASD, Q/E spin, F dive,
-## R dash, T timeout, C taunt; next play moved off R to Enter.
+## R dash, T timeout; next play moved off R to Enter. Line Play 2.0 (#517): C is Low
+## (chop / dip at contact), so the taunt wheel moved from C to X.
 const ACTIONS := [
 	["move_up", "Move up", KEY_W], ["move_down", "Move down", KEY_S],
 	["move_left", "Move left", KEY_A], ["move_right", "Move right", KEY_D],
@@ -12,8 +13,10 @@ const ACTIONS := [
 	["throw", "Throw (QB: hold to charge)", KEY_J], ["lob", "Lob modifier", KEY_CTRL],
 	["tackle", "Dive / tackle (pre-snap: cycle route)", KEY_F],
 	["spin_left", "Spin left (pre-snap: play picker)", KEY_Q], ["spin_right", "Spin right", KEY_E],
-	["dash", "Dash (when charged)", KEY_R], ["handoff", "Handoff", KEY_G], ["timeout", "Team timeout", KEY_T],
-	["taunt", "Taunt wheel (hold, drag, release)", KEY_C],
+	["dash", "Dash (when charged)", KEY_R], ["handoff", "Handoff", KEY_G], ["pitch", "Pitch (QB pre-snap: pick hot-route receiver)", KEY_H],
+	["timeout", "Team timeout", KEY_T],
+	["low", "Low: chop (blocker) / dip (rusher) at contact, hold", KEY_C],
+	["taunt", "Taunt wheel (hold, drag, release)", KEY_X],
 	["scoreboard", "Show scoreboard (hold)", KEY_TAB],
 	["next", "Next play", KEY_ENTER], ["replay", "Instant replay", KEY_V],
 	["try1", "Extra point / toss: receive", KEY_1], ["try2", "Two-point try / toss: kick", KEY_2],
@@ -35,8 +38,12 @@ const PAGE_KEYBOARD := [
 		["Aim / look", ["@Mouse"], "Passer: look higher to throw higher"],
 		["Snap", ["snap"], "Starts the play (offense)"],
 		["Throw", ["@L-Click", "throw"], "Passer: hold to charge distance, release to throw"],
-		["Handoff", ["handoff"], ""],
-		["Block", ["@R-Click"], "Hold to block"],
+		["Handoff", ["handoff"], "QB: hand it to the back beside you. On a pitch call it pitches"],
+		["Pitch", ["pitch"], "QB: toss it back to the runner, up to 7 yd, never forward"],
+	]],
+	["Line", [
+		["Grab", ["@R-Click"], "Hold to grab the rusher in front of you"],
+		["Low", ["low"], "Hold at contact: chop as a blocker, dip as a rusher"],
 	]],
 	["Game", [
 		["Timeout", ["timeout"], "Team timeout, outside live play"],
@@ -51,6 +58,7 @@ const PAGE_MORE := [
 	["Before the snap", [
 		["Play picker", ["spin_left"], "Open / close the play picker"],
 		["Cycle route", ["tackle"], "Pick your next route"],
+		["Hot route", ["pitch", "tackle"], "QB: pick a receiver, then change their route"],
 		["Look around", ["@Middle drag"], "Orbit the camera before the snap"],
 		["Break stance", ["snap", "+x2"], "Defense: double-tap to leave your stance early"],
 	]],
@@ -71,10 +79,13 @@ const PAGE_GAMEPAD := [
 	]],
 	["Ball", [
 		["Aim", ["@R-Stick"], "Passer aim"], ["Snap", ["snap"], ""], ["Throw", ["throw"], ""],
-		["Lob", ["lob"], ""], ["Handoff", ["handoff"], ""],
+		["Lob", ["lob"], ""], ["Handoff", ["handoff"], "On a pitch call it pitches"],
+	]],
+	["Line", [
+		["Grab", ["grab"], "Hold to grab"], ["Low", ["low"], "Hold at contact: chop / dip"],
 	]],
 	["Game", [
-		["Scoreboard", ["scoreboard"], ""], ["Replay", ["replay"], ""], ["Next play", ["next"], ""],
+		["Replay", ["replay"], ""], ["Next play", ["next"], ""],
 		["Extra point", ["try1"], "Coin toss: receive"], ["Two-point try", ["try2"], "Coin toss: kick"],
 		["Menu", ["@Start"], ""],
 	]],
@@ -93,24 +104,34 @@ const TRIGGER_ON := 0.5
 ## Gamepad (SDL/Xbox layout) button -> action
 const PAD_BUTTONS := {
 	JOY_BUTTON_A: "snap", JOY_BUTTON_B: "tackle", JOY_BUTTON_X: "spin_left", JOY_BUTTON_Y: "spin_right",
-	JOY_BUTTON_LEFT_SHOULDER: "scoreboard", JOY_BUTTON_RIGHT_SHOULDER: "lob",
+	JOY_BUTTON_LEFT_SHOULDER: "low", JOY_BUTTON_RIGHT_SHOULDER: "lob",
 	JOY_BUTTON_LEFT_STICK: "sprint", JOY_BUTTON_RIGHT_STICK: "handoff", JOY_BUTTON_BACK: "replay", JOY_BUTTON_DPAD_UP: "next",
 	JOY_BUTTON_DPAD_LEFT: "try1", JOY_BUTTON_DPAD_RIGHT: "try2", JOY_BUTTON_DPAD_DOWN: "dash",
 }
-## Gamepad trigger axis -> action (held while past TRIGGER_ON)
-const PAD_TRIGGERS := {JOY_AXIS_TRIGGER_RIGHT: "throw", JOY_AXIS_TRIGGER_LEFT: "sprint"}
+## Gamepad trigger axis -> action (held while past TRIGGER_ON). LT was a second sprint (#404)
+## until Grab took it (#517); sprint stays on L3.
+const PAD_TRIGGERS := {JOY_AXIS_TRIGGER_RIGHT: "throw", JOY_AXIS_TRIGGER_LEFT: "grab"}
+## Pad-only actions: no keyboard action of their own, so the pad synthesizes this key and the
+## match reads it next to the mouse button (Grab is right mouse on keyboard, main.gd).
+const PAD_ONLY_KEYS := {"grab": KEY_F13}
 const PAD_PAUSE := JOY_BUTTON_START
 
 ## Saved bindings are stored as overrides of the default keys, so a default change
 ## needs a migration. Version 1 = before #138 (C dash, U timeout, T taunt, R next).
-const BINDINGS_VERSION := 2
+## Version 2 = before #517 (C taunt, no Low). Each step is [old defaults, new defaults] of
+## the actions it changed; KEY_NONE = the action didn't exist yet.
+const BINDINGS_VERSION := 3
 const V1_DEFAULTS := {"dash": KEY_C, "timeout": KEY_U, "taunt": KEY_T, "next": KEY_R}
+const MIGRATIONS := [
+	[V1_DEFAULTS, {"dash": KEY_R, "timeout": KEY_T, "taunt": KEY_C, "next": KEY_ENTER}],
+	[{"taunt": KEY_C, "low": KEY_NONE}, {"taunt": KEY_X, "low": KEY_C}],
+]
 
 static func default_key(action: String) -> int:
 	for a in ACTIONS:
 		if a[0] == action:
 			return a[2]
-	return KEY_NONE
+	return PAD_ONLY_KEYS.get(action, KEY_NONE)
 
 static func label(action: String) -> String:
 	for a in ACTIONS:
@@ -170,19 +191,28 @@ static func migrate_bindings(bindings: Dictionary, from_version: int) -> Diction
 	var out := {}
 	for a in bindings:
 		out[a] = int(bindings[a])
+	for v in range(maxi(from_version, 1), BINDINGS_VERSION):
+		out = _migrate_step(out, MIGRATIONS[v - 1][0], MIGRATIONS[v - 1][1])
+	return out
+
+## One layout change. Untouched changed actions take their new keys unless one of those keys
+## is already a player's override; then all of them keep their old keys (KEY_NONE: a new
+## action stays unbound, the player can bind it in Settings), so nothing ends up shared.
+static func _migrate_step(bindings: Dictionary, old: Dictionary, new: Dictionary) -> Dictionary:
+	var out := bindings.duplicate()
 	var taken := {}
 	for a in out:
 		taken[out[a]] = true
 	var clash := false
-	for a in V1_DEFAULTS:
-		if not out.has(a) and taken.has(default_key(a)):
+	for a in old:
+		if not out.has(a) and taken.has(new[a]):
 			clash = true
 	if clash:
-		for a in V1_DEFAULTS:
+		for a in old:
 			if not out.has(a):
-				out[a] = V1_DEFAULTS[a]
+				out[a] = old[a]
 	for a in out.keys():
-		if out[a] == default_key(a):
+		if out[a] == new.get(a, default_key(a)):
 			out.erase(a)
 	return out
 

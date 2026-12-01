@@ -5,7 +5,13 @@ extends RefCounted
 ##
 ## Offense play: {"name", "kind": "pass"|"run", "formation": int,
 ##   "routes": {slot: library name | PackedVector2Array},   pass: WR L/WR R/RB routes
-##   "run": RUN_PLAYS name | PackedVector2Array, "exchange": "handoff"|"pitch",   run: the RB
+##   "run": RUN_PLAYS name | PackedVector2Array, "exchange": "handoff"|"pitch"|"option",
+##   "carrier": receiver slot (3 = the RB, 1/2 = a WR: an end around), "side": "left"|"right"
+##   (where a handoff meets the QB; absent = straight at him),          run: the carrier's path
+##   after the exchange ([] = none drawn: he runs free)
+##   "motion": {"slot", "path": PackedVector2Array, "snap": 0.25..1}   both kinds, #555: one
+##   receiver jogs `path` (offsets from his spot, never toward the line) before the snap, which
+##   comes when he has run `snap` of it
 ##   "blocks": {slot: BLOCKS id}}                             C/LG/RG (both kinds)
 ## Defense play: {"name", "formation": int, "assign": {slot: {"kind": DEF_KINDS id, "man": offense slot, "spot": Vector2}}}
 ## Formations: "formation" indexes builtin_formations(side) and then the playbook's own
@@ -26,7 +32,7 @@ const MAX_FORMATIONS := 8
 const SPOT_DEPTH := Vector2(0.6, 20.0)   # how far off the ball a custom spot may be
 const SIZES := [3, 5, 7]
 const MAX_PLAYS := 16
-const MAX_POINTS := 6
+const MAX_POINTS := 10
 const MAX_NAME := 18
 const COORD_LIMIT := 40.0
 const OFF_LABELS := ["QB", "WR L", "WR R", "RB", "C", "LG", "RG"]
@@ -36,7 +42,13 @@ const LINE_SLOTS := [4, 5, 6]
 const CENTER_SLOT := 4        # the center stays on the ball in every formation
 const BLOCKS := ["pass", "drive", "drive_left", "drive_right", "pull_left", "pull_right"]
 const BLOCK_NAMES := ["Pass protect", "Drive block", "Drive left", "Drive right", "Pull left", "Pull right"]
-const EXCHANGES := ["handoff", "pitch"]
+const EXCHANGES := ["handoff", "pitch", "option"]
+const EXCHANGE_NAMES := ["Handoff", "Pitch", "Option"]
+const SIDES := ["", "left", "right"]
+const SIDE_NAMES := ["Mesh: at QB", "Mesh: QB's left", "Mesh: QB's right"]
+const SNAP_CUES := [1.0, 0.75, 0.5, 0.25]
+const SNAP_CUE_NAMES := ["Snap: motion ends", "Snap: 3/4 of it", "Snap: halfway", "Snap: 1/4 of it"]
+const RB_SLOT := 3
 const DEF_KINDS := ["rush", "man", "zone", "spy"]
 const DEF_KIND_NAMES := ["Rush", "Man", "Zone", "QB spy"]
 const DEEP_DEPTH := 14.0   # a zone this far past the line reads (and is drawn) as deep
@@ -72,10 +84,18 @@ static func sanitize_play(d, side: String) -> Dictionary:
 	if kind == "run":
 		var run = d.get("run")
 		out["run"] = run if run is String and Routes.RUN_PLAYS.has(run) else _points(run)
-		if out["run"] == null or (out["run"] is PackedVector2Array and out["run"].is_empty()):
+		if out["run"] == null:   # an empty drawn path is fine (#555): he runs free from the exchange
 			return {}
 		var ex = d.get("exchange", "handoff")
 		out["exchange"] = ex if ex is String and ex in EXCHANGES else "handoff"
+		var c = d.get("carrier", RB_SLOT)
+		out["carrier"] = c if c is int and c in RECEIVER_SLOTS else RB_SLOT
+		var sd = d.get("side", "")
+		if sd is String and sd in ["left", "right"]:
+			out["side"] = sd
+	var m := _sanitize_motion(d.get("motion"))
+	if not m.is_empty():
+		out["motion"] = m
 	var blocks = d.get("blocks", {})
 	if blocks is Dictionary:
 		for slot in blocks:
@@ -136,6 +156,29 @@ static func _points(v):
 		if out.size() < MAX_POINTS:
 			out.append(p.clamp(Vector2(-COORD_LIMIT, -COORD_LIMIT), Vector2(COORD_LIMIT, COORD_LIMIT)))
 	return out
+
+## Pre-snap motion (#555): a receiver slot, a drawn path that never moves toward the line, and
+## how much of it he runs before the snap. {} = no motion.
+static func _sanitize_motion(m) -> Dictionary:
+	if not m is Dictionary:
+		return {}
+	var slot = m.get("slot")
+	var path = _points(m.get("path"))
+	var snap = m.get("snap", 1.0)
+	if not slot is int or slot not in RECEIVER_SLOTS or path == null or path.is_empty():
+		return {}
+	for i in path.size():
+		path[i] = Vector2(path[i].x, minf(path[i].y, 0.0))
+	var cue := clampf(float(snap), 0.25, 1.0) if (snap is float or snap is int) and is_finite(float(snap)) else 1.0
+	return {"slot": slot, "path": path, "snap": cue}
+
+## The run's ball carrier slot (#555): the RB unless the play hands it to a WR.
+static func carrier(play: Dictionary) -> int:
+	return play.get("carrier", RB_SLOT)
+
+## Flip play mirrors a play across the formation: WR L and WR R trade jobs.
+static func flip_slot(slot: int, flipped: bool) -> int:
+	return {1: 2, 2: 1}.get(slot, slot) if flipped else slot
 
 static func _sanitize_assign(a) -> Dictionary:
 	if not a is Dictionary or not a.get("kind") is String or a["kind"] not in DEF_KINDS:

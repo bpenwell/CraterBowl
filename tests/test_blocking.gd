@@ -3,6 +3,7 @@ extends "res://tests/test_case.gd"
 const World := preload("res://src/sim/world.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const AI := preload("res://src/sim/ai.gd")
+const LinePlay := preload("res://src/sim/line_play.gd")
 const T := preload("res://src/sim/tuning.gd")
 const DT := 1.0 / 60.0
 
@@ -62,7 +63,7 @@ func test_block_sheds_then_immunity() -> void:
 	ol.facing = Vector2(0, 1)
 	_run(w, {}, 0.05)
 	assert_eq(dl.engaged_with, ol.id, "engaged")
-	_run(w, {}, T.BLOCK_HOLD)
+	_run(w, {}, LinePlay.hold(w.block_mode()))   # the pass call's ANCHOR hold (#520)
 	assert_true(events.has("shed"), "shed after hold")
 	assert_true(dl.engaged_with < 0 or dl.engage_t < 0.2, "released")
 	assert_true(dl.immune_t > 0.0 or dl.engaged_with < 0, "immune window")
@@ -105,7 +106,7 @@ func test_beaten_blocker_cooldown() -> void:
 	var w := _setup([[0, Athlete.Role.OL, Vector2(40, 24.6)], [1, Athlete.Role.DL, Vector2(40, 25.5)]])
 	var ol: Athlete = w.athletes[2]
 	ol.facing = Vector2(0, 1)
-	_run(w, {}, T.BLOCK_HOLD + 0.1)
+	_run(w, {}, LinePlay.hold(w.block_mode()) + 0.1)
 	assert_true(events.has("shed"), "shed")
 	_run(w, {}, T.BLOCK_IMMUNITY + 0.1)  # defender immunity over, blocker still beaten
 	assert_eq(ol.engaged_with, -1, "beaten blocker can't immediately re-engage")

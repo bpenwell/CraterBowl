@@ -1,6 +1,7 @@
 extends RefCounted
 ## Game and play clocks, warning and team timeouts. Pure.
 ## #130: every match plays four quarters (Q1-Q4); there is no halves format.
+## #16: a game tied after Q4 plays one sudden-death overtime period (quarter 5, "OT").
 
 const QUARTER_LENGTH := 150.0   # 4 x 2:30 = the 10 minutes the old two 5:00 halves ran
 const HALVES := 2
@@ -8,6 +9,7 @@ const PLAY_CLOCK := 20.0
 const WARNING_TIME := 60.0
 const TIMEOUTS_PER_HALF := 3
 const SMALL_MATCH_TIMEOUTS := 2
+const OVERTIME_QUARTER := 5     # #16: synced through the snapshot's existing quarter field
 
 ## Derived from `quarter` (Q1-Q2 = 1st half, Q3-Q4 = 2nd), so the two can't disagree.
 ## Setting it (an old halves-format snapshot) moves to the first quarter of that half.
@@ -45,7 +47,7 @@ func _reset_period() -> void:
 	running_between_plays = false
 
 func advance_midhalf_quarter() -> bool:
-	if quarter % 2 == 0:
+	if quarter % 2 == 0 or overtime():
 		return false
 	quarter += 1
 	_reset_period()
@@ -58,7 +60,16 @@ func period() -> int:
 ## Seconds left in the half: the end-of-half situation (prevent defense) is the end of Q2/Q4,
 ## not of every quarter (#130).
 func half_remaining() -> float:
-	return remaining + (0.0 if quarter % 2 == 0 else quarter_length)
+	return remaining + (0.0 if quarter % 2 == 0 or overtime() else quarter_length)
+
+## #16: the sudden-death period after a tied Q4.
+func overtime() -> bool:
+	return quarter >= OVERTIME_QUARTER
+
+## #16: one overtime period, same length as a quarter, with a fresh set of timeouts.
+func start_overtime() -> void:
+	quarter = OVERTIME_QUARTER
+	_reset_half()
 
 func expired() -> bool:
 	return remaining <= 0.0
@@ -105,6 +116,8 @@ func start_next_half() -> void:
 
 func label() -> String:
 	if final:
-		return "FINAL"
+		return "FINAL/OT" if overtime() else "FINAL"
 	var s := int(ceil(remaining))
+	if overtime():
+		return "OT %d:%02d" % [s / 60, s % 60]
 	return "Q%d %d:%02d" % [clampi(quarter, 1, 4), s / 60, s % 60]

@@ -92,7 +92,9 @@ func set_setting(by: int, key: String, value) -> bool:
 	return true
 
 func all_ready() -> bool:
-	if players.size() < maxi(2, expected):
+	# A plain lobby needs 2 players; a queue match starts at the size the matchmaker formed,
+	# which for co-op vs bots can be the host alone (#263).
+	if players.size() < (expected if expected > 0 else 2):
 		return false
 	for id in players:
 		if not players[id]["ready"]:

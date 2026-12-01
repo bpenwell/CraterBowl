@@ -23,12 +23,33 @@ Three portals stand across midfield:
 
 | Portal | Station | What you do |
 |---|---|---|
-| orange | **Blocking** | You play center. The ball auto-snaps to a bot QB. Keep him clean for the pocket clock (`POCKET_TIME` 3.0 / 3.4 / 3.8 s by level). A sack fails the rep. |
+| orange | **Blocking** | You play center. The ball auto-snaps to a bot QB. Keep him clean for the pocket clock (`POCKET_TIME` 3.0 / 3.4 / 3.8 s by level). A sack fails the rep. The rusher on you drills Line Play 2.0 reads and mirrors (below). |
 | green | **Practice field** | Throw at rings worth 1 / 2 / 3 points (+1 inside the `BULLSEYE` 1.2 yd), and run the timed 40-yard dash lane on the right side of the field. |
 | cyan | **Catching** | Jugs drill. A bot QB throws a new route each rep (slant, curl, out, in, post, corner, go), and a live corner covers you. Race to 15 catches (`CATCH_RACE`). |
 
 - Blocking and catching snap automatically after `SNAP_DELAY` (1.8 s); Space snaps sooner.
 - Leave a station with **Backspace** (offline only) or by walking into the small purple portal near the left sideline. Both return to the hub.
+
+### Blocking station: reads and mirrors (#523)
+The rusher lined up on you is scripted by the drill (`src/sim/blocking_coach.gd` `BlockingCoach.steer`, over the bot AI's input):
+- **At contact** (within `RUSH_READ_RANGE`, 2 yd) he commits to this rep's move from his level's list
+  (`RUSH_MOVES`): level 1 **bull** (his natural rush); level 2 adds **rip left / rip right** (a hard cut to one side
+  of you: mirror that side); level 3 adds the **dip** (Low, straight in: a MID grab loses to it, a
+  jump (Space) beats it). The pick rotates per rep, so every level-3 move comes up within 8 reps.
+- **Pass pro**: you protect a QB on a pass set, so the station blocks in `ANCHOR` mode (#520,
+  [line-play.md](line-play.md#run--pass-block-modes-520)): your Low reads as MID, there is no chop, and the coaching
+  never suggests one. Chops are a run-block move (DRIVE, run calls only).
+- **Once you grab him** he jukes side to side every `JUKE_EVERY` (0.5 / 0.4 / 0.3 s by level). Mirror each juke
+  with your move stick inside the 0.2 s window to fill the leverage bar and pancake him; let them through and he
+  sheds.
+- **Outcome shown**: the contact cue and the leverage bar pop over the pair as in a game
+  ([line-play.md](line-play.md#feedback-leverage-bar-and-contact-cue-523)). The status line adds a coaching line
+  after the read (`BEAT · HE RIPPED TO YOUR RIGHT · MIRROR HIS SIDE`), the rep's result banner ends with
+  `READ TIE · MIRRORED 3/4`, PANCAKE and SHED get their own banners, and the coaching card keeps the session record
+  (`READS 2 WON · 5 EVEN · 1 LOST · MIRRORED 9/12`). Mirrors are counted from the bar's steps (+`MIRROR_GAIN` /
+  -`JUKE_GAIN`), so the drill needs no extra sim state.
+- Scripted numbers per level are in [line-play.md](line-play.md) "Playtest numbers"; levels 2-3 are too hard for a
+  Grab blocker today (#534).
 
 ### Classic drills
 | Drill | Setup | Success |
@@ -45,8 +66,8 @@ Reps pause `REP_PAUSE` (1.2 s) after the result, then reset at the drill line (`
   - Catching tightens the corner's cushion (`CB_CUSHION`) from 10 yd to 6 yd to press at 2 yd.
 - **Personal bests** are saved to `user://training.json` (tests pass `--training-file`): best blocking and catching
   streaks, the 15-catch race time, the 40-yard dash and practice-field points.
-- **Overlay:** the coaching card shows the objective, your current route and your bests. The status line shows the snap
-  countdown, the pocket clock and the live dash timer. Banners call out clean pocket, sacks, level-ups, target hits and new bests.
+- **Overlay:** the coaching card shows the objective, your current route and your bests (blocking: your read and mirror record). The status line shows the snap
+  countdown, the pocket clock (blocking: plus the last read's coaching line) and the live dash timer. Banners call out clean pocket, sacks, level-ups, target hits and new bests.
 
 ### Queue waiting lobby
 `--queue=...` (Quick match / Ranked / party / Chaosball) spawns you on the training ground instead of a frozen
@@ -62,13 +83,15 @@ pairs you, `main._end_warmup()` rebuilds the queued match's world and the normal
 
 ## Code and tests
 - `src/sim/drills.gd` — all drill rules (pure), station geometry, levels, bests persistence, HUD/card text.
+- `src/sim/blocking_coach.gd` — the blocking station's scripted rusher, read and mirror counts, coaching text (#523).
 - `src/game/art/training_art.gd` — portal, target, lane and pocket visuals (view only).
 - `src/game/main.gd` — `start_practice`, portal switching, Backspace, `override_inputs` hook (benched bots stand still,
   the blocking QB doesn't scramble), queue warm-up (`_end_warmup`).
 - `src/game/overlay.gd` — training title, card, status, hints and banners. `src/ui/main_menu.gd` — Training screen.
-- Tests: `tests/test_training.gd` and `tests/test_drills.gd` (unit); `tests/game_flow.gd` steps 4700–5300 (classic drills)
+- Tests: `tests/test_training.gd` (incl. the #523 rush moves, reads, mirrors, pancake and shed) and `tests/test_drills.gd` (unit); `tests/game_flow.gd` steps 4700–5300 (classic drills)
   and 8600–9200 (training ground, real keys); `scripts/mm_test.sh` asserts both queued clients warm up and leave the training ground when matched.
 
 ## Open issues
+- #534 blocking station levels 2-3 near-unwinnable for a Grab blocker
 - #23 C17 1v1 Catching mode
 - #24 C18 Guided tutorial

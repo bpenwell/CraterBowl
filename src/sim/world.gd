@@ -14,7 +14,9 @@ const Emotes := preload("res://src/sim/emotes.gd")
 const DefensivePlaybook := preload("res://src/sim/defensive_playbook.gd")
 const Playbook := preload("res://src/sim/playbook.gd")
 const Huddle := preload("res://src/sim/huddle.gd")
+const Motion := preload("res://src/sim/motion.gd")
 const Penalties := preload("res://src/sim/penalties.gd")
+const LinePlay := preload("res://src/sim/line_play.gd")
 
 enum Phase { PRESNAP, LIVE, DEAD }
 enum Formation { BALANCED, TWINS_RIGHT }
@@ -33,6 +35,8 @@ var _snap_from := Vector3.ZERO
 var _snap_to_id := -1
 var _snap_dur := T.SNAP_TIME       # flight time of the snap, or of a pitch to the back (playbooks)
 var _pitch_by := -1      # QB who pitched while a pitch is in the air, else -1
+var motion_t := -1.0     # pre-snap motion (#555, src/sim/motion.gd): seconds he has moved, -1 = not moving
+var motion_pts: Array = []   # his path in field points (host only)
 var forward_pass_thrown := false
 var last_thrower_id := -1
 var throw_origin := Vector2.ZERO
@@ -65,6 +69,8 @@ var defense_picks := false # #542: a human calls the defense, so it keeps its hu
 var last_offensive_calls := ["", ""]
 var last_defensive_calls := ["", ""]
 var route_of := {}      # athlete_id -> route name (eligible offense receivers)
+var hot_route_id := -1  # receiver the QB hot-routed this play, -1 = none (#347)
+var _hot_base := ""     # host-only: that receiver's route before the hot route
 var route_paths := {}   # athlete_id -> Array[Vector2] absolute, set at snap
 var ruleset := "classic"
 var rules := {"gravity": 1.0, "anyone_throws": false, "self_catch": false, "max_bounces": 0, "walls": false}
@@ -172,6 +178,7 @@ func setup_formation(los: float) -> void:
 	route_paths = {}
 	run_blocks = {}
 	handoff_cooldown = 0.0
+	motion_t = -1.0
 	last_possession = offense_team
 	streak = 0
 	hold_t = 0.0
@@ -465,12 +472,17 @@ func available_plays() -> Array:
 func is_run_play() -> bool:
 	return custom_play.get("kind") == "run" if not custom_play.is_empty() else Routes.RUN_PLAYS.has(play_name)
 
+## Run (DRIVE) or pass (ANCHOR) blocking from the play call (#520); kicks, returns, Chaosball: ANCHOR.
+func block_mode() -> int:
+	return LinePlay.mode_for(is_run_play() and kick_play.is_empty() and not is_chaos() and possession_team() == offense_team)
+
 func call_play(name: String) -> bool:
-	if not available_plays().has(name):
+	if not available_plays().has(name) or motion_t >= 0.0:   # no audible once a man is in motion
 		return false
 	play_name = name
 	custom_play = {}
 	route_of = {}
+	hot_route_id = -1
 	run_flipped = false
 	if not is_run_play():
 		var recv := receivers_in_order()
@@ -483,11 +495,13 @@ func call_play(name: String) -> bool:
 ## offense up in the play's formation and hands each receiver his drawn route.
 func call_custom_play(def) -> bool:
 	var play := Playbook.sanitize_play(def, "offense")
-	if phase != Phase.PRESNAP or is_chaos() or play.is_empty() or (play.kind == "run" and not has_run_back()):
+	if phase != Phase.PRESNAP or is_chaos() or play.is_empty() or motion_t >= 0.0 \
+			or (play.kind == "run" and athlete_at_slot(offense_team, Playbook.carrier(play)) == null):
 		return false
 	play_name = play.name
 	custom_play = play
 	route_of = {}
+	hot_route_id = -1
 	run_flipped = false
 	if kick_play.is_empty() and play.has("spots"):
 		_apply_formation(Formation.BALANCED)   # unplaced slots on their usual spots
@@ -501,8 +515,18 @@ func call_custom_play(def) -> bool:
 	emit_custom_call("o")
 	return true
 
+## The carrier's path after the exchange, field points ([] = a custom run with none drawn).
 func run_path() -> Array:
 	return Routes.run_path(custom_play.run if not custom_play.is_empty() else play_name, los_y, field.width, run_flipped)
+
+## Where the run hits the line (blocking and pulls aim at it): his path's first point, or with
+## no path drawn the line in front of where he lined up.
+func run_lane() -> Vector2:
+	var path := run_path()
+	if not path.is_empty():
+		return path[0]
+	var c := run_carrier()
+	return Vector2(spot(c).x if c else field.width * 0.5, los_y + 1.0)
 
 ## A lineman's custom blocking job (Playbook.BLOCKS), mirrored by Flip play. "" = built-in rules.
 func block_of(a: Athlete) -> String:
@@ -518,18 +542,48 @@ func block_of(a: Athlete) -> String:
 func pull_path(a: Athlete) -> Array:
 	var side := -1.0 if block_of(a) == "pull_left" else 1.0
 	var hole := spot(a).x + side * 6.0
-	if is_run_play() and signf(run_path()[0].x - spot(a).x) == side:
-		hole = run_path()[0].x
+	if is_run_play() and signf(run_lane().x - spot(a).x) == side:
+		hole = run_lane().x
 	return Playbook.pull_points(spot(a), side, hole, los_y, field.width)
 
+## A toss exchange: a pitch call, or an option (the QB keeps it or pitches it, #555).
 func is_pitch() -> bool:
-	return is_run_play() and custom_play.get("exchange", "") == "pitch"
+	return is_run_play() and custom_play.get("exchange", "") in ["pitch", "option"]
+
+func is_option() -> bool:
+	return is_run_play() and custom_play.get("exchange", "") == "option"
+
+## Who carries the run (#555): the RB, or the WR a custom play names (an end around).
+func run_carrier() -> Athlete:
+	if custom_play.is_empty():
+		return find_role(offense_team, Athlete.Role.RB)
+	return athlete_at_slot(offense_team, Playbook.flip_slot(Playbook.carrier(custom_play), run_flipped))
+
+## Where a handoff called to a side (#555) meets the QB: beside him, else at him.
+func mesh_point(qb: Athlete) -> Vector2:
+	var side: float = {"left": -1.0, "right": 1.0}.get(custom_play.get("side", ""), 0.0) * (-1.0 if run_flipped else 1.0)
+	return qb.position + Vector2(side * T.MESH_SIDE, 0.0)
+
+## An option QB's path (#555): the pitch man's, OPTION_WIDTH inside it, so he attacks the edge
+## with the pitch man outside and behind him.
+func option_path() -> Array:
+	var path := run_path()
+	if path.is_empty():
+		path = [run_lane(), run_lane() + Vector2(0.0, 10.0)]
+	var qb := find_role(offense_team, Athlete.Role.QB)
+	var out := []
+	if qb == null:
+		return out
+	var side := 1.0 if path[-1].x >= qb.position.x else -1.0
+	for p in path:
+		out.append(p - Vector2(side * T.OPTION_WIDTH, 0.0))
+	return out
 
 ## Match each lineman to a reachable defender, shading toward the called lane. On custom
 ## plays, "drive" jobs block the defender over them (or to one side) and pass/pull jobs get none.
 func run_block_assignments() -> Dictionary:
 	var assignments := {}
-	var lane: Vector2 = run_path()[0] if is_run_play() else Vector2.ZERO
+	var lane: Vector2 = run_lane() if is_run_play() else Vector2.ZERO
 	for b in athletes:
 		if b.team != offense_team or b.role not in [Athlete.Role.C, Athlete.Role.OL]:
 			continue
@@ -705,9 +759,10 @@ func recall_call(team: int) -> bool:
 		return call_custom_play(last) if team == offense_team else call_custom_defense(last)
 	return call_play(last) if team == offense_team else call_defense(last)
 
-## Mirror the play across the formation. Drawn (custom) routes are mirrored point by point.
+## Mirror the play across the formation. Drawn (custom) routes are mirrored point by point; a WR
+## carrier or WR in motion moves to the other WR (#555).
 func flip_play() -> bool:
-	if phase != Phase.PRESNAP:
+	if phase != Phase.PRESNAP or motion_t >= 0.0:
 		return false
 	if is_run_play():
 		run_flipped = not run_flipped
@@ -722,9 +777,12 @@ func flip_play() -> bool:
 	var route = route_of[left]
 	route_of[left] = _mirror(route_of[right])
 	route_of[right] = _mirror(route)
+	if hot_route_id == left or hot_route_id == right:   # the hot tag follows its route (#347)
+		hot_route_id = right if hot_route_id == left else left
 	for r in receivers.slice(2):
 		if route_of.has(r.id):
 			route_of[r.id] = _mirror(route_of[r.id])
+	run_flipped = not run_flipped   # custom left/right blocks and a man in motion mirror with the routes (#555)
 	if not custom_play.is_empty():
 		emit_custom_call("o")
 	return true
@@ -745,9 +803,25 @@ func set_route(id: int, route: String) -> bool:
 	var a := get_athlete(id)
 	if a == null or a.team != offense_team or not is_eligible_receiver(a) or a.role == Athlete.Role.QB:
 		return false
-	if is_run_play() or not Routes.ROUTES.has(route):
-		return false
+	if is_run_play() or not Routes.ROUTES.has(route) or id == hot_route_id:
+		return false   # the QB's hot route wins until the next call (#347)
 	route_of[id] = route
+	return true
+
+## #347: the offense's QB may hot-route one receiver before a Classic pass-play snap.
+func can_hot_route(by: Athlete) -> bool:   # named plays only: a custom play's routes are drawn by hand (#544)
+	return can_choose_formation(by) and not is_run_play() and custom_play.is_empty()
+
+## One hot route per play: moving it to another receiver restores the first one's route.
+func hot_route(by: Athlete, target: int, route: String) -> bool:
+	if not can_hot_route(by) or not route_of.has(target) or not (route_of[target] is String) or not Routes.ROUTES.has(route):
+		return false
+	if hot_route_id != target:
+		if route_of.has(hot_route_id):
+			route_of[hot_route_id] = _hot_base
+		_hot_base = route_of[target]
+		hot_route_id = target
+	route_of[target] = route
 	return true
 
 ## A set defender who may stand up and roam: pre-snap, non-DL, still locked.
@@ -834,6 +908,8 @@ func snap() -> bool:
 	if kick_play == "kickoff":
 		var k := kicker()
 		return k != null and kick(k.id, Vector2(field.width / 2.0, field.length), T.KICKOFF_DEFAULT_POWER)
+	if Motion.start(self):
+		return true   # a motion play: the first snap sends him in motion, the cue snaps (#555)
 	var c := find_role(offense_team, Athlete.Role.C)
 	var qb := find_role(offense_team, Athlete.Role.QB)
 	if qb == null:
@@ -872,49 +948,88 @@ func _prepare_assignments() -> void:
 			if a.team == offense_team and block_of(a).begins_with("pull"):
 				route_paths[a.id] = pull_path(a)
 	if is_run_play():
-		var back := find_role(offense_team, Athlete.Role.RB)
+		var back := run_carrier()
 		if back:
-			route_paths[back.id] = run_path()
+			if not run_path().is_empty():   # no path drawn: a bot carrier runs free (ai_steer run_ball)
+				route_paths[back.id] = run_path()
 			if custom_play.is_empty():
 				run_blocks = run_block_assignments()
+		if is_option():
+			route_paths[find_role(offense_team, Athlete.Role.QB).id] = option_path()
 		return
 	for id in route_of:
 		var a := get_athlete(id)
 		route_paths[id] = Routes.path_for(route_of[id], a.position, field.width)
 
-## The back the QB can give the ball to now: within HANDOFF_REACH, or on a pitch call within
-## PITCH_REACH and level with or behind the QB (a pitch is a backward toss, never a forward pass).
-func handoff_receiver(id: int) -> Athlete:
+## The QB `id` if he may hand off or pitch now (live, holding it, no pass yet), else null. A
+## handoff happens at or behind the line; a pitch (a backward toss) from anywhere (#555: the option).
+func _exchanger(id: int, pitching := false) -> Athlete:
 	if phase != Phase.LIVE or is_chaos() or handoff_cooldown > 0.0 or forward_pass_thrown or not ball.is_held_by(id):
 		return null
 	var qb := get_athlete(id)
-	if qb == null or qb.team != offense_team or qb.role != Athlete.Role.QB or not qb.can_act() or qb.is_jumping() or qb.position.y > los_y:
+	if qb == null or qb.team != offense_team or qb.role != Athlete.Role.QB or not qb.can_act() or qb.is_jumping() \
+			or (qb.position.y > los_y and not pitching):
 		return null
-	var back := find_role(offense_team, Athlete.Role.RB)
-	var reach := T.PITCH_REACH if is_pitch() else T.HANDOFF_REACH
-	if back == null or not back.can_act() or back.position.y > los_y or back.position.distance_to(qb.position) > reach:
-		return null
-	if is_pitch() and back.position.y > qb.position.y + 0.5:
+	return qb
+
+## The back the QB can give the ball to now: the RB within HANDOFF_REACH, or on a pitch call
+## whoever pitch_receiver picks.
+func handoff_receiver(id: int) -> Athlete:
+	if is_pitch():
+		return pitch_receiver(id)
+	var qb := _exchanger(id)
+	var back := run_carrier() if qb and is_run_play() else (find_role(offense_team, Athlete.Role.RB) if qb else null)
+	if back == null or not back.can_act() or back.position.y > los_y or back.position.distance_to(qb.position) > T.HANDOFF_REACH:
 		return null
 	return back
 
+## Who a pitch goes to now (#556): the run's carrier (else the RB) if he can take it, else the
+## nearest back or receiver. Within PITCH_REACH and level with or behind the QB (a pitch is a
+## backward toss, never a forward pass), even once the QB is past the line (#555: the option).
+func pitch_receiver(id: int) -> Athlete:
+	var qb := _exchanger(id, true)
+	if qb == null:
+		return null
+	var first := run_carrier() if is_run_play() else find_role(offense_team, Athlete.Role.RB)
+	var best: Athlete = null
+	var best_d := INF
+	for a in athletes:
+		if a.team != qb.team or a.role not in [Athlete.Role.RB, Athlete.Role.WR] or not a.can_act() \
+				or a.position.y > qb.position.y + 0.5:
+			continue
+		var d: float = a.position.distance_to(qb.position)
+		var score: float = d + (0.0 if a == first else T.PITCH_REACH)   # the carrier first
+		if d <= T.PITCH_REACH and score < best_d:
+			best = a
+			best_d = score
+	return best
+
+## Toss it to pitch_receiver on any call (H). The toss flies like the snap (_step_snap), leading
+## the runner, and lands in his hands; the "handoff" event fires on the catch so stats credit
+## the carry from there.
+func pitch(id: int) -> bool:
+	var to := pitch_receiver(id)
+	if to == null:
+		return false
+	handoff_cooldown = T.HANDOFF_COOLDOWN
+	ball.state = Ball.State.IN_FLIGHT
+	ball.holder_id = -1
+	_snap_t = 0.0
+	_snap_dur = T.PITCH_TIME
+	_pitch_by = id
+	_snap_from = ball.position
+	_snap_to_id = to.id
+	event.emit("pitch", {"by": id, "to": to.id})
+	return true
+
+## G: the call's exchange. A handoff to the RB, or on a pitch call the pitch.
 func handoff(id: int) -> bool:
+	if is_pitch():
+		return pitch(id)
 	var back := handoff_receiver(id)
 	if back == null:
 		return false
 	handoff_cooldown = T.HANDOFF_COOLDOWN
-	if is_pitch():
-		# The toss flies like the snap (_step_snap) and lands in the back's hands; the
-		# "handoff" event fires on the catch so stats credit the carry from there.
-		ball.state = Ball.State.IN_FLIGHT
-		ball.holder_id = -1
-		_snap_t = 0.0
-		_snap_dur = T.PITCH_TIME
-		_pitch_by = id
-		_snap_from = ball.position
-		_snap_to_id = back.id
-		event.emit("pitch", {"by": id, "to": back.id})
-		return true
 	ball.hold(back.id)
 	_sync_ball()
 	event.emit("handoff", {"by": id, "to": back.id})
@@ -1029,7 +1144,7 @@ func carrier() -> Athlete:
 
 ## Input key that marks an athlete as human-controlled (#62). Callers set it on
 ## every human input (main.gd: local player and each remote peer); `ai.think`
-## never does. Humans block only while holding the shield and release when they
+## never does. Humans block only while holding Grab (`block`) and release when they
 ## let go; bots auto-engage. The flag is explicit so a `block` key on a bot
 ## input can't silently flip it to human rules.
 const HUMAN := "human"
@@ -1066,6 +1181,7 @@ func step(inputs: Dictionary, dt: float) -> void:
 			Huddle.step(self, dt)   # breaking the huddle: jog to the line (and the defense's call clock)
 		for a in athletes:
 			enforce_neutral_zone(a)
+		Motion.step(self, dt)   # a man in motion; snaps on the play's cue (#555)
 	_step_snap(dt)
 	_step_flight(dt)
 	if phase == Phase.LIVE:
@@ -1159,6 +1275,7 @@ func _can_be_blocked(d: Athlete) -> bool:
 func _step_blocks(prev: Array, inputs: Dictionary, dt: float) -> void:
 	for a in athletes:
 		a.immune_t = maxf(0.0, a.immune_t - dt)
+	var mode := block_mode()   # run / pass blocking (#520)
 	# Form new engagements
 	for b in athletes:
 		if not _can_block(b) or (is_human_input(inputs.get(b.id, {})) and not b.blocking):
@@ -1174,6 +1291,11 @@ func _step_blocks(prev: Array, inputs: Dictionary, dt: float) -> void:
 			var d_spd: float = d.velocity.length()
 			var heading_in: bool = d_spd < T.ENGAGE_FOE_MOVING or d.velocity.dot(-dir) >= T.ENGAGE_FOE_HEADING_DOT * d_spd
 			if to.length() <= T.ENGAGE_DIST and b.facing.dot(dir) >= T.ENGAGE_FACING_DOT and heading_in:
+				# Contact read (#518): only a won or tied read grabs; the rest hit and part.
+				var read := LinePlay.read_pair(b, d, inputs.get(b.id, {}), inputs.get(d.id, {}), mode)
+				event.emit("read", {"blocker": b.id, "defender": d.id, "outcome": read})
+				if not LinePlay.apply(read, b, d):
+					break
 				b.engaged_with = d.id
 				d.engaged_with = b.id
 				b.engage_t = 0.0
@@ -1187,16 +1309,25 @@ func _step_blocks(prev: Array, inputs: Dictionary, dt: float) -> void:
 			continue
 		var b := get_athlete(d.engaged_with)
 		d.engage_t += dt
-		if d.engage_t >= T.BLOCK_HOLD or b == null or not b.can_act() or ball.is_held_by(b.id):
+		if d.engage_t >= LinePlay.hold(mode) or b == null or not b.can_act() or ball.is_held_by(b.id):
 			_release_block(d, b)
 			continue
 		if b.blocking and prev[b.id].distance_to(d.position) > T.ENGAGE_DIST + 0.12:
 			_release_block(d, b)
 			continue
+		var bar := LinePlay.struggle(b, d, inputs.get(b.id, {}), inputs.get(d.id, {}), dt, LinePlay.bar_bias(mode))   # leverage bar (#519)
+		if bar != LinePlay.Bar.HOLD:
+			if bar == LinePlay.Bar.SHED:
+				_release_block(d, b)
+			LinePlay.finish(bar, b, d)
+			event.emit("pancake" if bar == LinePlay.Bar.PANCAKE else "leverage_shed", {"blocker": b.id, "defender": d.id})
+			continue
 		var d_delta: Vector2 = d.position - prev[d.id]
 		var b_delta: Vector2 = b.position - prev[b.id]
-		d.position = field.clamp_playable(prev[d.id] + d_delta.lerp(b_delta, T.BLOCK_DRIVE))
-		d.velocity = d.velocity.lerp(b.velocity, T.BLOCK_DRIVE)
+		var slide := LinePlay.slide(b, d, inputs.get(d.id, {}), mode, dt)
+		d.position = field.clamp_playable(prev[d.id] + d_delta.lerp(b_delta, LinePlay.drive(mode)) + slide)
+		b.position = field.clamp_playable(b.position + slide)
+		d.velocity = d.velocity.lerp(b.velocity, LinePlay.drive(mode))
 
 func _release_block(d: Athlete, b: Athlete) -> void:
 	d.engaged_with = -1
@@ -1674,8 +1805,11 @@ func _step_snap(dt: float) -> void:
 		return
 	_snap_t += dt
 	var qb := get_athlete(_snap_to_id)
-	var to := Vector3(qb.position.x, qb.position.y, T.BALL_CARRY_HEIGHT)
 	var k := clampf(_snap_t / maxf(_snap_dur, 0.01), 0.0, 1.0)
+	# A pitch leads the runner (#556): it heads for where he'll be when it lands, so it flies
+	# straight at a running back instead of curving after him. The snap homes (the QB stands).
+	var at := qb.position + (qb.velocity * _snap_dur * (1.0 - k) if _pitch_by >= 0 else Vector2.ZERO)
+	var to := Vector3(at.x, at.y, T.BALL_CARRY_HEIGHT)
 	ball.position = _snap_from.lerp(to, k)
 	if k >= 1.0:
 		ball.hold(_snap_to_id)

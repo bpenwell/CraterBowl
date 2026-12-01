@@ -1,7 +1,7 @@
 extends "res://tests/visual/harness.gd"
 ## #432: a real loopback joiner sees a remote block engage: both athletes get their partner from
 ## the snapshot, and the defender's view leans into the push layer like on the host (the
-## shielding blocker plays Idle_Shield).
+## grabbing blocker pushes too; Idle_Shield is gone since #517).
 ## Positions and facings are set on the host; frames are counted in sim ticks.
 
 const NetSession := preload("res://src/net/net_session.gd")

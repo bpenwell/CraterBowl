@@ -31,6 +31,13 @@ var set_lock := false    # pre-snap: held in stance until break_stance (defense)
 var stumble_t := 0.0       # s left of a stumble (#389): speed eases back to full as it runs out
 var stumble_tier := 0      # Stumble tier while stumble_t > 0
 var trip_immune_t := 0.0   # s after a trip in which no new one starts (host-only, not on the wire)
+# Line Play 2.0 (#518, src/sim/line_play.gd)
+var leverage := 0.0        # engaged pair's bar on the defender: -1 rusher sheds .. +1 blocker pancakes
+var last_read := 0         # LinePlay.Outcome of this athlete's last contact read (both sides; 0 = none)
+var burst_t := 0.0         # s left of the SHED_BURST speed after beating a block
+var juke_side := -1        # #519, on the defender, host-only: his stick side last tick (-1 = not read yet)
+var mirror_t := 0.0        # s left of the open mirror window (0 = none)
+var mirror_side := 0       # LinePlay.Side the open window wants the blocker on
 
 func _init(p_id: int = 0, p_team: int = 0, p_role: Role = Role.WR, start: Vector2 = Vector2.ZERO, f = null) -> void:
 	super(start, f)
@@ -150,6 +157,11 @@ func reset_state() -> void:
 	stumble_t = 0.0
 	stumble_tier = Stumble.NONE
 	trip_immune_t = 0.0
+	leverage = 0.0
+	last_read = 0
+	burst_t = 0.0
+	juke_side = -1
+	mirror_t = 0.0
 	velocity = Vector2.ZERO
 
 ## A dive and the time down after it run out without moving him (the dead ball's holder,
@@ -166,6 +178,8 @@ func step(input: Vector2, wants_sprint: bool, dt: float, wants_block := false, s
 	blocking = wants_block and can_act() and move_t <= 0.0 and not is_jumping()
 	emote_cd = maxf(0.0, emote_cd - dt)
 	jump_chain_t = maxf(0.0, jump_chain_t - dt)
+	var burst := T.SHED_BURST if burst_t > 0.0 else 1.0   # beat a block (#518): this tick still bursts
+	burst_t = maxf(0.0, burst_t - dt)
 	# Stumble (#389): this tick runs at the multiplier from before the countdown, so the first
 	# tick after a trip is at the tier's floor and the last one lands back on full speed.
 	var stumble_scale := stumble_mult()
@@ -206,4 +220,4 @@ func step(input: Vector2, wants_sprint: bool, dt: float, wants_block := false, s
 		move_t = maxf(0.0, move_t - dt)
 		last_sprinting = false
 		return
-	super.step(input, wants_sprint, dt, blocking, speed_scale * stumble_scale)
+	super.step(input, wants_sprint, dt, blocking, speed_scale * stumble_scale * burst)

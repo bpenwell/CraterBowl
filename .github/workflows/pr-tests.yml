@@ -11,15 +11,51 @@ on:
 permissions:
   contents: read
 
+# The rendered suite (15-26 min on its own) and the full gate (~3.5 min) used to share one 30-minute
+# job and got cancelled on slow runners (#430, #533). They now run side by side: the rendered suite
+# in two shards, the gate in its own job. `test` is still the one check that reports the result.
 jobs:
-  test:
+  visual:
+    name: visual (${{ matrix.shard }}/2)
     runs-on: ubuntu-24.04
-    # Rendering plus the full gate can exceed 20 minutes on busy runners (#430).
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot 4.3 and software renderer
+        run: |
+          bash scripts/install_ci_renderer.sh
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v4.3-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Run rendered integration tests
+        env:
+          VISUAL_OUTPUT: ${{ runner.temp }}/craterbowl-visual
+          VISUAL_SHARD: ${{ matrix.shard }}/2
+        run: ./scripts/visual_test.sh
+      - name: Upload test screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-test-evidence-${{ matrix.shard }}
+          path: ${{ runner.temp }}/craterbowl-visual/
+          if-no-files-found: error
+
+  check:
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Run CI setup regression tests
         run: bash tests/ci_setup_test.sh
+      - name: Check PR evidence publishing (#256)
+        run: bash tests/pr_evidence_test.sh
+      - name: Check visual test case filter and shards
+        run: bash tests/visual_test_filter_test.sh
       - name: Install Godot 4.3 and software renderer
         run: |
           bash scripts/install_ci_renderer.sh
@@ -31,21 +67,36 @@ jobs:
         env:
           BEFORE_AFTER_COMPARE_TEST_OUTPUT: ${{ runner.temp }}/craterbowl-visual/before-after-comparison
         run: bash tests/before_after_compare_test.sh
-      - name: Run rendered integration tests
-        env:
-          VISUAL_OUTPUT: ${{ runner.temp }}/craterbowl-visual
-        run: ./scripts/visual_test.sh
       - name: Check before/after failure reporting
         env:
           BEFORE_AFTER_TEST_OUTPUT: ${{ runner.temp }}/craterbowl-visual/before-after-status
         run: bash tests/before_after_test.sh
-      - name: Upload test screenshots
+      - name: Upload before/after test output
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: visual-test-evidence
+          name: visual-test-evidence-check
           path: ${{ runner.temp }}/craterbowl-visual/
-          if-no-files-found: error
+          if-no-files-found: ignore
       - name: Run full check
         if: success() || failure()
         run: ./scripts/check.sh
+
+  test:
+    # One artifact (visual-test-evidence, what docs and `gh run download -n` use) and one pass/fail.
+    needs: [visual, check]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Merge screenshots into visual-test-evidence
+        uses: actions/upload-artifact/merge@v4
+        with:
+          name: visual-test-evidence
+          pattern: visual-test-evidence-*
+          delete-merged: true
+      - name: Every job passed
+        if: always()
+        run: |
+          echo "visual: ${{ needs.visual.result }}, check: ${{ needs.check.result }}"
+          [ "${{ needs.visual.result }}" = success ] && [ "${{ needs.check.result }}" = success ]

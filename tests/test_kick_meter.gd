@@ -68,3 +68,27 @@ func test_ball_on_tee_only_before_a_kickoff() -> void:
 	assert_true(KickArt.ball_on_tee(w), "kickoff presnap: ball on the tee")
 	assert_true(w.kick(w.kicker().id, Vector2(w.field.width / 2.0, 90.0), 0.8), "kick it")
 	assert_true(not KickArt.ball_on_tee(w), "kicked: off the tee")
+
+## #469: the kicked ball's drawn launch starts on the kicker's right instep (or the tee) and
+## eases onto the sim's flight. The scene-level check against the punter's bones is
+## tests/visual/punt_launch_test.gd.
+func test_launch_starts_at_the_foot_and_joins_the_sim() -> void:
+	var feet := Vector3(20.0, 0.0, -30.0)
+	var foot := KickArt.foot_point(feet, 0.0)   # facing -z, downfield
+	assert_near(foot.z, -30.0 - KickArt.FOOT_AHEAD, 0.001, "contact is ahead of his feet")
+	assert_near(foot.x, 20.0 + KickArt.FOOT_SIDE, 0.001, "on his right (kicking) side")
+	assert_near(foot.y, KickArt.FOOT_HEIGHT, 0.001, "at instep height")
+	assert_near(KickArt.foot_point(feet, PI * 0.5).x, 20.0 - KickArt.FOOT_AHEAD, 0.001, "ahead follows his facing (-x)")
+	var art = KickArt.new()
+	art.launch_from = foot
+	var sim := Vector3(20.0, 0.3, -30.0)   # world.kick: his own spot at KICK_HEIGHT
+	art.launch_t = 0.0
+	assert_true(art.launch_point(sim).is_equal_approx(foot), "first frame: on the foot, not inside him")
+	var prev: float = art.launch_point(sim).distance_to(sim)
+	for i in range(1, 16):
+		art.launch_t = KickArt.LAUNCH_BLEND * i / 15.0
+		var d: float = art.launch_point(sim).distance_to(sim)
+		assert_true(d <= prev + 0.0001, "eases monotonically onto the sim ball (step %d)" % i)
+		prev = d
+	assert_true(art.launch_point(sim).is_equal_approx(sim), "blend over: drawn where the sim has it")
+	_free(art)

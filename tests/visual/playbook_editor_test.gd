@@ -77,6 +77,8 @@ func _run() -> void:
 	ed.exchange_select.item_selected.emit(1)
 	await _frames(2)
 	check(ed._play().kind == "run" and ed._play().exchange == "pitch", "a pitch run")
+	menu.content_scroll.ensure_control_visible(ed.board)   # #555: the run options row moved the board down
+	await _frames(2)
 	await capture("playbook-editor-pitch")
 
 	_press(ed.find_child("NewDefense", true, false))

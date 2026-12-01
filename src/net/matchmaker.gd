@@ -3,10 +3,13 @@ extends RefCounted
 
 const CASUAL_WAIT := 8.0
 const COMP_WAIT := 15.0
+## #263: co-op vs bots. Nobody waits for opponents, so a short gather window for friends
+## (and other coop queuers) is enough; then whoever is there plays, even alone.
+const COOP_WAIT := 5.0
 const BASE_WINDOW := 100.0
 const WINDOW_GROWTH := 25.0   # rating points per second waited
 const MAX_WINDOW := 600.0
-const MODES := ["casual", "competitive"]
+const MODES := ["casual", "competitive", "coop"]
 const GAMES := ["classic", "chaosball"]
 
 var queue: Array = []
@@ -32,6 +35,11 @@ func dequeue(id: int) -> void:
 	for i in range(queue.size() - 1, -1, -1):
 		if queue[i]["id"] == id:
 			queue.remove_at(i)
+
+## The one rule for which queue matches change ratings. Only competitive ranks; casual and
+## co-op vs bots (#263) never submit ranked results.
+static func is_ranked(mode: String) -> bool:
+	return mode == "competitive"
 
 static func window_for(waited: float) -> float:
 	return minf(BASE_WINDOW + WINDOW_GROWTH * waited, MAX_WINDOW)
@@ -87,7 +95,8 @@ func _try_form(mode: String, size: int, now: float, game: String = "classic") ->
 	var units := _units(mode, size, game)
 	if units.is_empty():
 		return {}
-	var full := size * 2
+	var coop := mode == "coop"
+	var full := size if coop else size * 2   # coop: humans fill one side, bots the other
 	var oldest: Dictionary = units[0]
 	var waited: float = now - oldest["since"]
 	var pool := units
@@ -101,8 +110,8 @@ func _try_form(mode: String, size: int, now: float, game: String = "classic") ->
 		if count + u["members"].size() <= full:
 			picked.append(u)
 			count += u["members"].size()
-	var wait_needed := CASUAL_WAIT if mode == "casual" else COMP_WAIT
-	if count < full and not (waited >= wait_needed and count >= 2):
+	var wait_needed := COOP_WAIT if coop else (CASUAL_WAIT if mode == "casual" else COMP_WAIT)
+	if count < full and not (waited >= wait_needed and count >= (1 if coop else 2)):
 		return {}
 	var ids := []
 	var entries := []   # the queue entries, so a failed host's match can re-queue them (#303)
@@ -112,7 +121,7 @@ func _try_form(mode: String, size: int, now: float, game: String = "classic") ->
 			ids.append(m["id"])
 			entries.append(m)
 	host = oldest["members"][0]["id"]
-	var teams := unit_teams(picked, size)
+	var teams := coop_teams(picked) if coop else unit_teams(picked, size)
 	# team_seats: seat token -> team (what the host seats by). team_names: name -> team, kept for
 	# older hosts and seat-less clients; a name two players share is left out (ambiguous).
 	var team_seats := {}
@@ -156,6 +165,14 @@ static func drafted_team(seat: String, name: String, seats: Dictionary, names: D
 	if names.has(name):
 		return int(names[name])
 	return -1
+
+## #263 co-op vs bots: every matched human on team 0; the host leaves team 1 to AI athletes.
+static func coop_teams(units: Array) -> Dictionary:
+	var teams := {}
+	for u in units:
+		for m in u["members"]:
+			teams[m["id"]] = 0
+	return teams
 
 ## Team split that keeps parties together: biggest units first, each onto the team
 ## with fewer players (tie: lower rating total), never over `size`.

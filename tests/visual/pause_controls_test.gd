@@ -24,18 +24,18 @@ func _run() -> void:
 	for i in 3:
 		await process_frame
 
-	# No pad: Keyboard & mouse tab, Move / Ball / Game sections, Gridiron default keys.
+	# No pad: Keyboard & mouse tab, Move / Ball / Line / Game sections, Gridiron default keys.
 	var help = await _open()
 	check(help.current_tab() == "keyboard", "no pad: keyboard tab opens (%s)" % help.current_tab())
 	check(not help.pages["gamepad"].visible, "no pad: gamepad section hidden")
 	var kb: Node = help.pages["keyboard"]
-	for s in ["Move", "Ball", "Game"]:
+	for s in ["Move", "Ball", "Line", "Game"]:
 		check(kb.get_node_or_null("Section_" + s) != null, "section %s present" % s)
 	var shown: Dictionary = help.rows("keyboard")
-	var want := {"Dash": ["R"], "Timeout": ["T"], "Taunt": ["C"], "Next play": ["ENTER"], "Spin": ["Q", "E"],
+	var want := {"Dash": ["R"], "Timeout": ["T"], "Taunt": ["X"], "Low": ["C"], "Next play": ["ENTER"], "Spin": ["Q", "E"],
 		"Dive / tackle": ["F"], "Handoff": ["G"], "Move": ["W", "A", "S", "D"], "Sprint": ["SHIFT"],
 		"Snap": ["SPACE"], "Scoreboard": ["TAB"], "Replay": ["V"],
-		"Throw": ["L-CLICK", "J"], "Block": ["R-CLICK"], "Aim / look": ["MOUSE"], "Jump": ["SPACE"], "Zoom": ["WHEEL"]}
+		"Throw": ["L-CLICK", "J"], "Grab": ["R-CLICK"], "Aim / look": ["MOUSE"], "Jump": ["SPACE"], "Zoom": ["WHEEL"]}
 	for label in want:
 		check(shown.get(label, []) == want[label], "%s shows %s (%s)" % [label, want[label], shown.get(label, "missing")])
 	for label in shown:
@@ -63,7 +63,7 @@ func _run() -> void:
 	help = await _open()
 	check(help.current_tab() == "gamepad" and help.pages["gamepad"].visible, "pad: gamepad section shown by default")
 	var pad: Dictionary = help.rows("gamepad")
-	check(pad.get("Throw", []) == ["RT"] and pad.get("Snap", []) == ["A"] and pad.get("Sprint", []) == ["LT", "L3"],
+	check(pad.get("Throw", []) == ["RT"] and pad.get("Snap", []) == ["A"] and pad.get("Sprint", []) == ["L3"] and pad.get("Grab", []) == ["LT"] and pad.get("Low", []) == ["LB"],
 		"gamepad rows name pad inputs (%s)" % str(pad))
 	_fits(help, "gamepad")
 	await capture("pause-controls-gamepad")

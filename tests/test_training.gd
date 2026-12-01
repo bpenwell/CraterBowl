@@ -9,6 +9,8 @@ const Steer := preload("res://src/sim/ai_steer.gd")
 const MatchConfig := preload("res://src/sim/match_config.gd")
 const DT := 1.0 / 60.0
 const R := Athlete.Role
+const LinePlay := preload("res://src/sim/line_play.gd")
+const BlockingCoach := preload("res://src/sim/blocking_coach.gd")
 
 func _drill(kind: String) -> Array:
 	var w := World.new()
@@ -237,3 +239,99 @@ func test_bests_persist() -> void:
 	d2.load_bests(path)
 	assert_near(float(d2.bests["dash_40"]), 4.5, 0.001)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+# ---- #523: the blocking station drills Line Play 2.0 reads and mirrors ----
+
+## You hold Grab (a human block) and protect the QB like the bot does. Near contact you take
+## `contact_side` (+1 your right, -1 your left, 0 straight); engaged, you mirror his jukes
+## when `mirror`, else stand square.
+func _grabber(contact_side: float, mirror: bool) -> Callable:
+	return func(wo, dr):
+		var a = wo.get_athlete(dr.me)
+		var r = wo.get_athlete(dr._rushers[0])
+		var inp: Dictionary = Steer.protect(wo, a, wo.get_athlete(dr._qb))
+		inp["block"] = true
+		inp[World.HUMAN] = true
+		var axis: Vector2 = (r.position - a.position).normalized()
+		var right := Vector2(axis.y, -axis.x)
+		if a.engaged_with == r.id:
+			inp["dir"] = right * dr.coach.juke_sign(wo) if mirror else Vector2.ZERO
+		elif a.position.distance_to(r.position) <= BlockingCoach.RUSH_READ_RANGE + 0.5:
+			inp["dir"] = (axis * 0.6 + right * 0.8 * contact_side).normalized()
+		return inp
+
+func _blocking_rep(level: int, move: String, policy: Callable) -> Array:
+	var r := _drill("blocking")
+	var w: World = r[0]
+	var d: Drills = r[1]
+	d.level = level
+	d.start_rep(w)   # re-place for the level
+	d.coach.rush_move = move
+	var events := []
+	w.event.connect(func(n, data): events.append([n, data]))
+	_run(w, d, AI.new(), policy)
+	return [w, d, events]
+
+## Your reads (you as the blocker) from a `_blocking_rep` result; the bot linemate's are left out.
+func _reads(rep: Array) -> Array:
+	var me: int = rep[1].me
+	return rep[2].filter(func(e): return e[0] == "read" and e[1]["blocker"] == me).map(func(e): return e[1]["outcome"])
+
+func test_blocking_rush_moves_by_level() -> void:
+	assert_eq(BlockingCoach.RUSH_MOVES[0], ["bull"], "level 1: he only bulls")
+	assert_true("rip_l" in BlockingCoach.RUSH_MOVES[1] and "rip_r" in BlockingCoach.RUSH_MOVES[1], "level 2 adds rips")
+	assert_true("dip" in BlockingCoach.RUSH_MOVES[2], "level 3 adds the dip")
+	var r := _drill("blocking")
+	var d: Drills = r[1]
+	d.level = 3
+	var seen := {}
+	for i in 8:
+		d.start_rep(r[0])
+		seen[d.coach.rush_move] = true
+	assert_eq(seen.size(), 4, "every level-3 move comes up within 8 reps (%s)" % [seen.keys()])
+
+func test_blocking_read_beaten_by_a_rip_then_mirrored() -> void:
+	var r := _blocking_rep(2, "rip_r", _grabber(0.0, false))
+	var d: Drills = r[1]
+	var reads := _reads(r)
+	assert_true(not reads.is_empty() and reads[0] == LinePlay.Outcome.SLIP, "square vs a rip: beaten (%s)" % [reads])
+	assert_eq(d.coach.rep_read, "BEAT", "the rep remembers the read")
+	assert_true(d.coach.tip.begins_with("BEAT") and "RIPPED TO YOUR RIGHT" in d.coach.tip and "MIRROR HIS SIDE" in d.coach.tip, "coach line: %s" % d.coach.tip)
+	assert_eq(d.coach.read_record()["lost"], reads.filter(func(o): return o == LinePlay.Outcome.SLIP).size(), "counted as lost")
+	r = _blocking_rep(2, "rip_r", _grabber(1.0, false))
+	reads = _reads(r)
+	assert_true(not reads.is_empty() and reads[0] == LinePlay.Outcome.TIE, "matching his side ties (%s)" % [reads])
+	assert_true("READ TIE" in r[1].banners[-1][1], "the result banner shows the read: %s" % [r[1].banners[-1]])
+
+## The station is pass pro (#520 ANCHOR: the QB holds the ball, no run call), so Low reads as
+## MID and there is no chop here: it ties a bull. A dip still beats a MID grab.
+func test_blocking_pass_pro_no_chop_and_dip() -> void:
+	var low := func(wo, dr):
+		var inp: Dictionary = _grabber(0.0, false).call(wo, dr)
+		inp["low"] = true
+		return inp
+	var r := _blocking_rep(2, "bull", low)
+	assert_eq(r[0].block_mode(), LinePlay.Mode.ANCHOR, "the station blocks in pass pro")
+	var reads := _reads(r)
+	assert_true(not reads.is_empty() and reads[0] == LinePlay.Outcome.TIE and not reads.has(LinePlay.Outcome.CHOP), "Low into a bull in pass pro: a tie, no chop (%s)" % [reads])
+	r = _blocking_rep(3, "dip", _grabber(0.0, false))
+	reads = _reads(r)
+	assert_true(not reads.is_empty() and reads[0] == LinePlay.Outcome.SLIP, "a MID grab vs a dip is beaten (%s)" % [reads])
+	assert_true("JUMP" in r[1].coach.tip, "coach says jump: %s" % r[1].coach.tip)
+
+func test_blocking_mirrors_fill_the_bar() -> void:
+	var r := _blocking_rep(3, "bull", _grabber(0.0, true))
+	var d: Drills = r[1]
+	var names: Array = r[2].map(func(e): return e[0])
+	assert_true(names.has("pancake"), "mirroring every juke pancakes him (%s)" % [names.filter(func(n): return n in ["read", "pancake", "leverage_shed", "shed"])])
+	assert_eq(d.coach.pancakes, 1, "pancake counted")
+	assert_true(d.coach.mirrors >= 3 and d.coach.mirrors == d.coach.jukes, "every juke mirrored (%d/%d)" % [d.coach.mirrors, d.coach.jukes])
+	assert_true(d.banners.any(func(b): return b[0] == "PANCAKE"), "pancake banner")
+
+func test_blocking_unmatched_jukes_shed() -> void:
+	var r := _blocking_rep(3, "bull", _grabber(0.0, false))
+	var d: Drills = r[1]
+	assert_true(d.coach.sheds >= 1, "level-3 jukes empty the bar on a square blocker (sheds %d)" % d.coach.sheds)
+	assert_true(d.coach.jukes >= 4 and d.coach.mirrors == 0, "jukes counted, none mirrored (%d/%d)" % [d.coach.mirrors, d.coach.jukes])
+	assert_true(d.banners.any(func(b): return b[0] == "SHED"), "shed banner")
+	assert_true("MIRRORED 0/" in d.card()[1], "the card keeps the session record: %s" % d.card()[1])

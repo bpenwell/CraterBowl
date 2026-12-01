@@ -465,7 +465,7 @@ func refresh(main, delta: float) -> void:
 		(poss[t] as Label).modulate.a = 1.0 if w.possession_team() == t and not final else 0.0
 		timeout_meters[t].visible = main.drill == null
 		timeout_meters[t].set_state(s.clock.timeouts[t], s.clock.timeout_limit, main.TEAM_COLORS[t])
-	clock_l.text = "FINAL" if final else ("" if main.drill != null else s.clock.label())
+	clock_l.text = s.clock.label() if final else ("" if main.drill != null else s.clock.label())
 	down_l.text = _down_text(main)
 	var pc: int = s.play_clock_shown()   # #136: the value the snap obeys, or -1 = hidden
 	var clock_up: bool = pc >= 0 and main.drill == null
@@ -517,6 +517,8 @@ func _down_text(main, board := false) -> String:
 	var s = main.series
 	if main.drill != null:
 		return main.drill.label()
+	if s.is_final():   # #485: the clock cell says FINAL; no stale down & distance beside it
+		return "GAME OVER" if board else ""
 	if int(s.state) == 1:
 		return "TRY FOR %d" % s.try_points
 	if int(s.state) == 2:

@@ -16,8 +16,16 @@ client_profile="$godot_profile_dir/client.json"
 . scripts/wait_lib.sh   # wait_for / log_has / show_logs: deadline polls, never fixed counts (#283)
 # host_up PID PORT LOG: wait for the host's "NET host on PORT: ..." line; true only if it says OK.
 host_up() { wait_for "$WAIT_SECS" "$1" log_has "NET host on $2: " "$3" && log_has "NET host on $2: OK" "$3"; }
+# kill_tree PID: SIGKILL what runs under PID (the godot under `timeout`; SIGKILL on timeout itself
+# would orphan it). Git Bash has no pkill, so there it taskkills timeout's Windows process tree (#248).
+kill_tree() {
+  case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*) taskkill //F //T //PID "$(cat "/proc/$1/winpid")" >/dev/null 2>&1 ;;
+    *) pkill -9 -P "$1" 2>/dev/null ;;
+  esac
+}
 "$GODOT" --headless --path . --import >/dev/null 2>&1 || true
-timeout $((40 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_host.gd -- --host --port="$PORT" --playclock=4 --no-kickoff --size=5 --start-when-ready --advertise=127.0.0.1 --name=Ann --profile-file="$host_profile" --leaderboard-file=user://test_net_lb.json --ranked-file=user://test_net_ranked.json --replay-dir=user://test_flow_replays > .net-host.log 2>&1 &
+timeout $((40 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_host.gd -- --host --port="$PORT" --playclock=4 --no-kickoff --size=5 --start-when-ready --advertise=127.0.0.1 --name=Ann --profile-file="$host_profile" --leaderboard-file=user://test_net_lb.json --ranked-file=user://test_net_ranked.json --replay-dir=user://test_net_replays > .net-host.log 2>&1 &
 HOST=$!
 # Join the private lobby by its invite code (printed by the host).
 CODE_RE="invite code: [0-9A-Z]{5}-[0-9A-Z]{5}"
@@ -51,14 +59,14 @@ PORT2=$((PORT + 1000))
 timeout $((80 + WAIT_SECS)) "$GODOT" --headless --path . -- --host --port="$PORT2" --no-lobby --no-kickoff --profile-file="$host_profile" --leaderboard-file=user://test_net_lb.json --ranked-file=user://test_net_ranked.json > .net-host2.log 2>&1 &
 HOST=$!
 if ! host_up "$HOST" "$PORT2" .net-host2.log; then
-  pkill -9 -P "$HOST" 2>/dev/null; wait "$HOST" 2>/dev/null
+  kill_tree "$HOST"; wait "$HOST" 2>/dev/null
   echo "NET TEST FAIL (host loss): host never listened on $PORT2 after ${WAITED}s"; show_logs .net-host2.log; exit 1
 fi
 ARMED="$(mktemp -u)"
 timeout $((70 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_client.gd -- --join=127.0.0.1 --port="$PORT2" --host-loss --armed-file="$ARMED" --settings-file=user://test_net_hostloss_settings.cfg --profile-file="$client_profile" > .net-hostloss.log 2>&1 &
 CLIENT=$!
 wait_for "$WAIT_SECS" "$CLIENT" test -f "$ARMED" || echo "NET client never armed for the host loss after ${WAITED}s; killing the host anyway"
-pkill -9 -P "$HOST" 2>/dev/null   # the godot under `timeout` (SIGKILL on timeout itself would orphan it)
+kill_tree "$HOST"   # SIGKILL the host godot: no goodbye packet
 wait "$HOST" 2>/dev/null
 wait "$CLIENT"; status=$?
 rm -f "$ARMED"

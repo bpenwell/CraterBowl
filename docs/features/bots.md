@@ -5,7 +5,7 @@ Feature-level doc: how this works for players **today** on `main`. Open work: Gi
 ## Summary
 Every athlete without a human owner is a bot, in every mode: offline vs bots, private matches, queues,
 Chaosball and the scrimmage drill. Bots follow the same rules as humans (no extra speed, same fumble and
-catch rules). There is one difficulty level. A player who disconnects frees their slot and a bot takes over.
+catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player who disconnects frees their slot and a bot takes over.
 
 ## How it plays
 
@@ -13,6 +13,8 @@ catch rules). There is one difficulty level. A player who disconnects frees thei
 - Slots are filled by humans first (`Roster.auto_assign`: the team with fewer humans, best free slot in
   priority order QB/LB, WR/CB, WR/CB, RB/S, C/DL, OL/DL, OL/S). Every unowned slot is driven by `src/sim/ai.gd`.
 - Online, the host runs all bots. On disconnect the host releases the slot and the bot resumes control.
+- **Co-op vs bots queue (#263):** the Online tab's *Co-op vs bots* matchmaking puts every matched human (1 up to a
+  full side) on one team and leaves the whole other team to bots. It is never rated. Queue rules: [online.md](online.md#queues-srcnetmatchmakergd).
 
 ### Pre-snap and play calling
 - Bots don't move pre-snap; bot defenders stay set (they never break stance).
@@ -65,6 +67,31 @@ catch rules). There is one difficulty level. A player who disconnects frees thei
   over a receiver is meant for someone deeper. No jumps for kicks (their catch ignores the jump), in Chaosball (walls
   bend the ball's path), or before the ball is catchable (`MIN_PASS_TRAVEL` from the throw).
 
+### Difficulty (#264)
+- **Where:** a **Bot level** row (Easy / Normal / Hard) on the menu's *Vs bots* screen and under *Private match*
+  on the *Online* screen (`src/ui/difficulty_picker.gd`). The pick is saved (`bot_difficulty` in settings), the home
+  PLAY button uses it for vs-bots modes, and it reaches the match as the `difficulty` launch option, also a CLI flag:
+  `--difficulty=easy|normal|hard`. `main.configure` hands it to `AI.set_difficulty`. Queue (matchmade) matches stay Normal.
+- **Host-side only.** Bots run on the host, so clients never see the level and the wire is unchanged (no `Protocol.VERSION` bump).
+  Every bot in the match plays at the level, teammates of humans included.
+- **Normal is the pre-#264 bots, bit for bit** (every knob reads the old constant). `AI.profiles` holds one profile per team,
+  so tests can put two levels on the field. Profiles live in `src/sim/bot_difficulty.gd`:
+
+| Knob | Easy | Normal | Hard | What it changes |
+|---|---|---|---|---|
+| `read_delay` (decision timing) | +0.5 s | 0 | −0.3 s | QB read time and `AI_QB_MAX_HOLD` |
+| `throw_miss` (accuracy) | up to 2.5 yd | 0 | 0 | deterministic miss on the QB's lead spot (hashed from LOS + release time) |
+| `pass_power` (accuracy) | 0.65 | 0.65 | 0.75 | bot pass velocity: less time for the defense to close |
+| `cover_reaction` / `cover_trail` (coverage) | 0.5 s / 1.8 yd | 0.25 / 0.8 | 0.1 / 0.3 | man coverage lag and cushion |
+| `zone_squeeze` (coverage) | 0 | 0 | 0.2 | zone landmark shaded 20 % toward the nearest receiver within 8 yd |
+| `chasers` (coverage) | 1 | 2 | 2 | defenders per side who break on a thrown ball |
+
+- **Measured** (`tests/test_bot_difficulty.gd`, 7v7 drive shootouts from 8 spots between midfield and the opponent 22,
+  each side driving once per spot; 2026-11-29): Hard v Easy 6-1 (+18 pts), Hard v Normal 3-0 (+9), Normal v Easy 3-0 (+9).
+  A per-snap probe while tuning (60 pass snaps each, value = yards, TD 25, turnover −15) had Normal v Normal at 1.9,
+  Easy offense v Normal about 0.7 (9 INTs), Normal offense v Easy defense about 5, Normal offense v Hard defense about 1.
+- Hard's edge comes mostly from offense at 5v5 and 3v3: `zone_squeeze` barely moves those fields (#490 notes a 3v3 bot INT problem).
+
 ### Chaosball
 - A carrier passes to the most open teammate when an opponent is within `AI_CHAOS_PRESSURE` (3.5 yd) or the pass clock
   has less than `AI_PASS_CLOCK_MARGIN` (1.2 s) left. See [chaosball.md](chaosball.md).
@@ -75,6 +102,16 @@ catch rules). There is one difficulty level. A player who disconnects frees thei
 - Bot simulations found rule bugs: rushers batted every throw at release (fixed with `MIN_PASS_TRAVEL`), interceptions
   were too easy (now `INT_RADIUS` at closest approach), and man defenders walked through unreleased receivers.
 - Play choice is deterministic (rotating `variant`), so bot games are reproducible.
+- Difficulty (#264) changes how bots read and react, never their speed or the rules, and Normal stays exactly the old bots,
+  so balance and every existing bot test are untouched. Per-team profiles (not one global setting) let a test play Hard v Easy.
+- Difficulty: what didn't work. A faster QB read alone barely helped the offense and −0.4 s hurt it in the
+  per-snap probe: it throws before routes open, so Hard pairs a modest −0.3 s with more pass velocity. The man-coverage knobs do
+  nothing against bot offenses on their own, because `DefensivePlaybook.suggest` only calls zones (they still matter on
+  human-called man coverage), hence the zone knobs. `zone_squeeze` 0.3+ turned Hard into an interception machine
+  (17 of 60 throws picked) and −0.3 for Easy made the defense better, not worse; `chasers` 3 and a shorter
+  `AI_DIVE_RANGE` changed nothing measurable; a QB that weights depth less (0.1) or waits for more separation was noise.
+  Whole timed games (150 s from the opening snap) were too noisy to order the levels in 8 games, so the test plays drive
+  shootouts from fixed spots instead.
 - Zone calls were added partly because deep passing was too easy against man-only bots.
 - Bot offense jumps were tried in #435 and dropped: receivers under a deep ball jumped and caught throws meant for the
   deeper receiver, which turned `test_base_zone_reduces_deep_completions_per_snap` red (Cover 2 3 vs legacy 1).
@@ -87,8 +124,11 @@ catch rules). There is one difficulty level. A player who disconnects frees thei
 - `src/sim/defensive_playbook.gd` — call catalog and `suggest`.
 - `src/sim/world.gd` — `man_assignments`, `defense_assignment`, `protection_target`, `run_block_assignments`.
 - `src/sim/roster.gd` — slot ownership; `src/game/main.gd` — `_step_authoritative` (snap delay, AI tick).
+- `src/sim/bot_difficulty.gd` — difficulty profiles; `src/ui/difficulty_picker.gd` — the menu's Bot level row.
 - `tools/bot_stats.gd`, `tools/play_stats.gd` — all-bot outcome stats.
-- Tests: `tests/test_bots.gd` (incl. a full all-bot game; `test_bot_jumps_to_contest_a_high_pass`,
+- Tests: `tests/test_bot_difficulty.gd` (profiles, Normal bit-identical, win-rate ordering),
+  `tests/flow/segments/bot_difficulty.gd` (menu pick → launch → Hard bots in a real match), `tests/visual/bot_difficulty_test.gd`
+  (`bots-difficulty-hard`, `host-difficulty-hard`), `tests/test_bots.gd` (incl. a full all-bot game; `test_bot_jumps_to_contest_a_high_pass`,
   `test_bot_skips_jumps_it_does_not_need`), `tests/visual/bot_jump_contest_test.gd` (`bot-jump-contest`), `tests/test_defensive_playbook.gd`, `tests/test_run_game.gd`,
   `tests/test_chaos_scoring.gd` (`test_ai_passes_before_clock`), `tests/test_match_sizes.gd` (3v3/5v5 bot games).
 

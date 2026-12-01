@@ -4,8 +4,10 @@ Feature-level doc: how this works for players **today** on `main`. Design/implem
 
 ## Summary
 Blocking is a sim of body circles plus engagement pairs. A blocker who meets a defender face-on holds him for up to
-1.5 s, dragging most of his movement along. Bot linemen pass-protect or run-block automatically. Humans block by
-holding right mouse (a "shield"). Rushers beat blocks by waiting out the hold or with a spin or dash.
+1.2 s on a run call or 1.8 s on a pass call (#520), dragging most of his movement along. Bot linemen pass-protect or run-block automatically. Humans block by
+holding **Grab** (right mouse; it was called the shield until #517). Rushers beat blocks by waiting out the hold or
+with a spin or dash. Line Play 2.0 (umbrella #15, design `docs/design/line-play-v2.md` from #516) is replacing the
+timed hold with a contact read and a leverage bar; this page says which parts have shipped.
 
 ## How it plays
 
@@ -26,23 +28,201 @@ holding right mouse (a "shield"). Rushers beat blocks by waiting out the hold or
   pairs 12 to 1, from behind 5 to 0; sacks 25 to 29, yards/play -0.69 to -2.01 (single sample, noisy). At 0.0 (beside
   allowed): same-direction pairs 14, yards/play -0.08. The owner play-tested 0.2 and kept it (2026-11-27). `tests/test_blocking.gd`
   `test_no_block_from_behind_or_running_alongside`.
-- While engaged the defender's movement each step is 70% the blocker's and 30% his own (`BLOCK_DRIVE`).
-- The block ends after `BLOCK_HOLD` (1.5 s), when the blocker can't act or gets the ball, or when either player
+- When those rules say a block forms, the **contact read** (below) decides the hit; only a won or tied read engages.
+- While engaged the defender's movement each step is 70% the blocker's and 30% his own (`BLOCK_DRIVE`; 80/20 on a
+  run call, see [Run / pass block modes](#run--pass-block-modes-520)).
+- The block ends after the mode's hold (1.2 s run, 1.8 s pass), when the blocker can't act or gets the ball, or when either player
   dashes or spins. The defender is then immune for `BLOCK_IMMUNITY` (0.75 s) and the blocker can't re-engage for
   `BLOCKER_BEATEN` (1.5 s).
 - All active blocks end when the ball goes dead. Both players leave the push animation during the dead-ball interval.
 - Online, each snapshot carries every athlete's block partner, so joiners see engaged pairs push like the host does
   (#432, `tests/visual/remote_block_push_test.gd`).
 - Who may block: C and OL any time; skill players only downfield (after a catch or once the carrier is past the LOS);
-  after a takeaway anyone on the returning team. A human holding the shield can block from any position.
+  after a takeaway anyone on the returning team. A human holding Grab can block from any position.
 
-### Human blocking (shield)
+### Contact read (#518)
+The opening hit is a read of both athletes at the engage tick (`LinePlay.read_pair`, `src/sim/line_play.gd`).
+- **Height**: in the air (`is_jumping()`) is HIGH, holding **Low** is LOW, else MID. LOW beats MID, MID beats HIGH,
+  HIGH beats LOW. Airborne wins over Low held: you can't chop mid-jump.
+- **Side**: the athlete's move input across the blocker->rusher axis, in the blocker's frame; under
+  `READ_SIDE_DEADZONE` (0.35) it is MIDDLE. A rusher slower than `ENGAGE_FOE_MOVING` (1 yd/s) is always MIDDLE.
+- On equal height the rusher wins only by going to a side the blocker isn't on (a set blocker, MIDDLE, loses to a
+  rusher who commits to a side); MIDDLE or a mirrored side is a tie.
+
+| Read | Result |
+|---|---|
+| Blocker wins, rusher HIGH | **Flip**: rusher down `FLIP_DOWN` (1.5 s), no block |
+| Blocker wins with LOW | **Chop**: rusher down `CHOP_DOWN` (1.0 s), no block |
+| Blocker wins otherwise (HIGH vs a dip) | **Grab**, leverage starts at `READ_WIN_LEVERAGE` (+0.4) |
+| Tie | **Grab**, leverage 0 |
+| Rusher HIGH over a LOW blocker | **Hurdle**: rusher free with `SHED_BURST` (1.25x speed for 0.5 s) and immunity; blocker down `CHOP_MISS_DOWN` (0.75 s) |
+| Rusher wins otherwise | **Slip** (cue "BEAT"): rusher free with the burst and `BLOCK_IMMUNITY`; blocker can't re-block for `BLOCKER_BEATEN` |
+
+- Bots and humans use the same read from their inputs. Bots don't pick heights or sides yet (#521): in a
+  72 000-tick all-bot 7v7 (classic, 2026-11-29) 373 reads tied and 26 slipped, nothing else, so bot line play
+  still looks like it did.
+- The read takes the play call's block mode (#520): on everything but a run call (`ANCHOR`) a LOW blocker reads as
+  MID, so chops only happen on run calls.
+- The world emits a `read` event (`blocker`, `defender`, `outcome`) and both athletes keep `last_read`
+  (`LinePlay.Outcome`), which rides the snapshot in 3 spare athlete-flag bits; the burst timer rides 5 spare bits of
+  the team int, so prediction keeps the burst. Neither adds snapshot bytes (#193); `Protocol.VERSION` 18.
+- The read sets where the leverage bar starts; the bar is below.
+
+### Leverage bar (#519)
+An engaged pair carries `leverage` in [-1, +1] on the defender (`LinePlay.struggle`, every tick of the engagement):
+-1 = the rusher sheds, +1 = the blocker pancakes him.
+- **Juke**: the rusher's move stick reaches a side of the blocker axis it wasn't on last tick (from the other side or
+  from neutral), pushing at least `JUKE_MIN` (0.6) across it. Each juke opens a `MIRROR_WINDOW` (0.2 s).
+- **Mirror**: the blocker's stick on the same side (his frame, at least `JUKE_MIN` across) inside the window:
+  `+MIRROR_GAIN` (0.25). The window running out unmatched: `-JUKE_GAIN` (0.3). A new juke while a window is still open
+  settles the old one as missed first, so flicking faster than the blocker can follow pays.
+- **-1, shed**: the usual release (`BLOCK_IMMUNITY` for him, `BLOCKER_BEATEN` for the blocker) plus `SHED_BURST`
+  (1.25x speed for 0.5 s). Events `shed` and `leverage_shed`.
+- **+1, pancake**: the rusher goes down for `PANCAKE_DOWN_MAX` (2.25 s) if the bar filled within `PANCAKE_FAST_FILL`
+  (0.5 s) of the grab, easing to `PANCAKE_DOWN_MIN` (0.75 s) for one that took the whole hold. The block ends and the
+  blocker pays no `BLOCKER_BEATEN`: he can pick up the next man. Event `pancake`.
+- **Hold timeout** (the mode's hold: 1.2 s run, 1.8 s pass) with neither: a neutral release, as before (no burst). Spin and dash still
+  shed at once for a move charge.
+- A rusher who never jukes can't be pancaked or shed by the bar; he waits out the hold. Jukes are his risk to take.
+  On a run call the bar also drifts +0.15/s toward the pancake (#520), so a run block that just holds on ends at
+  +0.18 when the 1.2 s hold runs out; it never pancakes by drift alone.
+- Online the host judges the window on its own tick from the inputs it has (host-authoritative). `MIRROR_WINDOW` is
+  to be tuned in playtest for ~100 ms RTT. The bar rides the snapshot quantised to 5 bits of the team int
+  (`LinePlay.quantize_leverage`, 30 even steps so 0 and +0.4 are exact) for the HUD (#523); the juke and window state
+  stay on the host. `Protocol.VERSION` 19.
+- Bots don't juke or mirror on purpose yet (#521). In a 72 000-tick all-bot 7v7 (classic, 2026-11-29) 358 grabs gave
+  7 pancakes (bot blockers that happened to follow a rusher's cut) and no bar sheds.
+
+### Run / pass block modes (#520)
+`World.block_mode()` reads the play call: `DRIVE` on a run call (`is_run_play()`), `ANCHOR` on a pass call and on
+kicks, returns (the defense has the ball) and Chaosball. `World._step_blocks` passes it to the read, the hold, the bar
+and the pair's movement; the numbers live in `LinePlay` (`hold`, `drive`, `bar_bias`, `slide`) and `tuning.gd`.
+
+| | DRIVE (run call) | ANCHOR (everything else) |
+|---|---|---|
+| Hold | `DRIVE_HOLD` 1.2 s | `ANCHOR_HOLD` 1.8 s |
+| Rusher's step taken from the blocker | `DRIVE_BLOCK_DRIVE` 0.8 | `BLOCK_DRIVE` 0.7 |
+| Pair slide along the blocker->rusher axis | rusher driven back `DRIVE_PUSH` 0.6 yd/s | blocker gives ground `ANCHOR_GIVE` 0.3 yd/s to a rusher pushing into him |
+| Chop (LOW) | allowed | reads as MID |
+| Bar drift | `DRIVE_BAR_BIAS` +0.15/s toward the pancake | none |
+
+- The slide moves both athletes the same amount, so the pair keeps its spacing (a human blocker standing still on a
+  run call stays inside the `ENGAGE_DIST` + 0.12 leash). In 0.5 s a run block moves the pair 0.3 yd into the
+  defense; a pass block gives up 0.15 yd to a full rush.
+- ANCHOR gives ground in proportion to the rusher's stick pushing into the blocker (`-axis . dir`, clamped to
+  [0, 1]); a rusher standing still or working sideways moves nobody. Giving ground unconditionally walked passive
+  defenders into the passing lane (the scripted lead pass in `tests/game_flow.gd` got broken up). DRIVE always pushes:
+  that is the blocker's effort, not the rusher's.
+- No wire change: the client already has the play call (`pl`) and `kick_play` (`kp`) in the snapshot, so it derives
+  the same mode.
+- Bots block the same way they did; they just get the mode's numbers. Bot reads (chop on runs) are #521.
+### Feedback: leverage bar and contact cue (#523)
+`src/game/components/line_hud.gd` (a main-scene component) draws world-space HUD over the line; the cue logic is
+`src/game/line_cues.gd`.
+- **Leverage bar**: a billboard pill over every engaged pair. Your own pair (you are the blocker or the rusher) gets
+  the full bar (1.5 yd wide, 2.75 yd up); every other pair gets a thin one. It fills from a centre notch toward whoever
+  leads the pair's `leverage`, in that side's team colour, and each end carries a dim cap in its team's colour.
+  **Your team's end is always on the right**, so "filling right" means your side is winning; a spectator sees the
+  blocker's end on the right. Shader `src/game/art/leverage_bar.gdshader`; uniforms are pushed only when the
+  (quantised) value or colours change.
+- **Contact cue**: a pop label over the pair (Teko, overshoot to 1.3x in 0.12 s, drifts up and fades over 0.9 s):
+  `WIN`, `TIE`, `BEAT` (a slip), `CHOP`, `FLIP`, `HURDLE`, `PANCAKE`, `SHED`. It takes the winner's team colour
+  (TIE is white). A hold timeout and the dead-ball release show nothing; a spin or dash out of a block shows `SHED`.
+- **Sound hook**: `main.line_hud.cue(text, at, mine, blocker_won)` fires once per cue. Nothing plays yet; audio
+  (#22) binds it and picks a sting per text (`mine` lets it play your own block louder).
+- **Online**: both the bar and the cue are read from synced state, never the host's `read` / `pancake` events, so a
+  joiner sees what the host sees. `LineCues.observe` compares each defender's `engaged_with`, `last_read`,
+  `burst_t`, `recover_t`, `leverage` and `move_t` with the last tick: a new partner is WIN/TIE (his `last_read`), a
+  partner lost with the bar at +1 and the rusher down is PANCAKE, at -1 (or mid spin/dash) SHED; a changed
+  `last_read`, or a fresh jump of the burst / knockdown timer with a partner holding the same read nearby, is
+  CHOP/FLIP/HURDLE/BEAT (so the same outcome twice in a row still cues). The first look after a configure or a
+  replay only records. `tests/test_line_hud.gd` runs every outcome on a host World and on a joiner World fed only
+  snapshots (every 2 ticks, as `main.SNAPSHOT_EVERY`) and asserts the same cues.
+- Hidden during replays and the lobby. Captures: `tests/visual/line_hud_test.gd` (`line-hud-bar`, `line-hud-cue`).
+- Training: the blocking station drills the read and the mirror with the outcome shown ([training.md](training.md)).
+
+### Playtest numbers (#523, scripted reps, 2026-11-29)
+No human playtest was possible for #523, so `tools/line_play_reps.gd` (`godot --headless --path . -s
+res://tools/line_play_reps.gd`) stands in: the "blocker" follows each juke a fixed delay later, standing in for
+reaction time plus latency. Constants are unchanged from the design.
+
+**Read mix** (all 81 height x side combinations, both sides random): DRIVE 30 SLIP, 15 TIE, 9 each of WIN, CHOP,
+FLIP, HURDLE; ANCHOR 39 SLIP, 18 FLIP, 15 TIE, 9 WIN. A blocker who always plays MID / middle against a random
+rusher: 5 SLIP, 3 FLIP, 1 TIE of 9. The rusher wins a blind read about 48% of the time (39 / 81) in DRIVE, so the
+read rewards the blocker who reads, not the one who waits.
+
+**Mirror delay sweep** (an engaged tie, the rusher flips sides every J s, the blocker mirrors D ms later):
+
+| Juke every | D 0-150 ms | D 200 ms | D 250-300 ms | D 400 ms |
+|---|---|---|---|---|
+| 0.3 s | pancake at 0.92-1.07 s (4/4 mirrored) | pancake 1.12 s | shed 1.12 s (0/4) | timeout, bar +0.15 (the delay lines up with the next juke) |
+| 0.4 s | pancake 1.27-1.37 s | timeout, bar +0.75 | timeout, bar -0.90 | timeout, bar -0.90 |
+| 0.5 s | timeout, bar +0.75 (3/3) | timeout, +0.75 | timeout, bar -0.35 | ends at 0.42 s (out of range) |
+
+- The window is a hard cliff at `MIRROR_WINDOW` (0.2 s): every mirror up to 200 ms lands, everything later misses.
+- A rusher juking every 0.5 s or slower can't be pancaked from a tie inside `BLOCK_HOLD` (3 x 0.25 = +0.75); he
+  only risks a pancake by juking faster, which is what he must do to shed. That is the intended trade.
+- Fixed blocker strategies vs 0.3 s jukes: standing square sheds at 1.18 s (0/4); holding one side ties out (2/3,
+  timeout); a blocker on his own 0.25 s rhythm happened to phase-lock and pancaked (4/4), so guessing a rhythm
+  can pay as well as reacting.
+- A blocker who stands still while the rusher jukes loses the pair by distance (`ENGAGE_DIST` + 0.12) before the
+  bar settles anything (0.42 s at 0.5 s jukes): the juke's lateral step drags the rusher out of range.
+
+**Blocking station** (12 reps per row, a Grab center protecting like the bot, scripted rusher from `blocking_coach.gd`;
+rerun 2026-11-30 after #520 landed: the station is pass pro, so ANCHOR mode, no chops, 1.8 s hold):
+level 1 square 3/12 clean (12 sheds); level 1 mirroring at 0 / 100 / 200 ms 12/12 clean, 12 pancakes, every juke
+mirrored. Levels 2-3 stay at 0-2/12 clean even with perfect mirrors: the second and third rushers beat the bot
+linemate or come free (#534). Without the scripted rusher a Grab center was clean 0-1/12 at every level, because a
+held block times out and `BLOCKER_BEATEN` keeps him from re-engaging.
+
+**Open tuning questions** (for a human playtest; see #535):
+- `MIRROR_WINDOW` at ~100 ms RTT. The window is judged on the host's tick. For a joiner blocker against a host
+  rusher the chain is roughly: snapshot wait (up to 33 ms at 30 Hz) + one-way trip (~50 ms) + `INTERP_DELAY`
+  (100 ms) + human choice reaction (~250 ms) + input trip back (~50 ms) = ~480 ms, more than twice the 0.2 s
+  window. Even offline, a visual left/right choice reaction (~250-350 ms) is past the 200 ms cliff in the sweep, so
+  pure reaction mirroring mostly misses and mirroring becomes anticipation of the rusher's rhythm. Options: widen
+  the window to ~0.35-0.45 s, judge it from the blocker's own view (lag compensation: compare against the juke as
+  the blocker saw it), or keep it as a guessing game and say so.
+- The 0.5 s-juke rusher who never risks a pancake (above), and the still blocker who loses the pair by distance.
+- The bars are world-space and shrink with distance; at the default follow camera the thin bars of far pairs are
+  a few pixels tall. Fine for "something is happening there", not for reading the value.
+
+### Animations (#522)
+Each result has its own clip on both athletes (`src/game/line_pose.gd`, called from `player.gd`). Clips are
+Quaternius UAL ones already in the project, with procedural body tweaks on top; nothing waits on the retarget
+pipeline (#388).
+
+| Result | Blocker | Rusher |
+|---|---|---|
+| Grab (win / tie) | push layer (`Push` upper body), leaning in by the bar | same; the side the bar favours leans in further (up to ~21 deg), the other is stood up |
+| Chop | head-first dive at the knees (`Roll` launch held, 0.55 m lower), up through `Crouch_Idle` | upended over him (`Roll` somersault), then prone and up (`Swim_Fwd` hold, `Crouch_Idle`) |
+| Hurdle | the same dive, then face down on the turf (prone) for `CHOP_MISS_DOWN` | knees tucked over him (`u2/NinjaJump_Start` / `NinjaJump_Idle`, leaning forward) |
+| Flip | scoop and heave (`u2/Sword_Regular_A`) | backflip about the hips, up to 0.8 m high, landing on his back (`u2/Hit_Knockback`), then `u2/LayToIdle` |
+| Pancake | drives through him (`u2/Sword_Dash`, pitched forward) | slammed flat on his back (`u2/Hit_Knockback` at 1.7x, a squash on impact), `u2/LayToIdle` up |
+| Shed / slip | knocked back on his heels (`u2/Idle_Shield_Break`) | bursts out low (`u2/Shield_Dash`, pitched forward) for the `SHED_BURST` |
+
+- The clip comes from synced state only (`LinePose.kind_of`: `last_read`, `engaged_with`, the knockdown timer,
+  `burst_t`, `leverage`, `jump_t`), never from world events, so the host, a joiner (also one who joins mid-play) and
+  a replay pick the same clip. A blocker's clip (chop, flip, pancake, beaten) shows while a rusher within 3 yd with
+  the same `last_read` shows the matching result. A pancake is a downed rusher whose `last_read` is a grab and whose
+  bar is full (+0.9 or more); a shed is a bursting one whose bar is empty.
+- Replays record the clip as 4 flag bits (`Replay.F_LINE_SHIFT`, see `replays.md`), so an instant replay or a saved
+  replay plays the same clips. The grab lean is live only: the bar isn't recorded, so a replayed grab leans evenly.
+- Slip (the read's "BEAT") and the bar's shed use the same pair of clips: both are the rusher bursting free.
+- Clips the UAL packs don't have (a real cut block, a rip/swim past the blocker, a body slam) are #537.
+
+### Human blocking (Grab)
 - Hold **right mouse** while your team has the ball and you aren't the carrier. You move at `BLOCK_SPEED`
   (2.8 yd/s), can't sprint, and keep your facing (so you can backpedal while squared up).
-- Without the shield a human never starts a block. "Human" means the athlete's input carries the explicit
+- Without Grab a human never starts a block. "Human" means the athlete's input carries the explicit
   `World.HUMAN` flag that `main.gd` sets for the local player and every joined peer (#62); bots auto-engage. Releasing it drops the block, and so does drifting more than
   about 1.12 yd (`ENGAGE_DIST` + 0.12) from the defender.
-- No gamepad binding for the shield yet.
+- Gamepad: hold **LT** to grab (#517). The sim input key is still `block`.
+- **Low** (hold **C**, gamepad **LB**, rebindable) is carried from the local player and every joined peer into the
+  World inputs as `low` (#517). It is the LOW height in the contact read (#518): chop as a blocker, dip as a rusher.
+- Look: a lineman (or set LB/CB/S before the snap) holding Grab or set in his stance crouches (`Crouch_Idle`);
+  holding Grab, his hands are up and out (the push layer), and engaged he keeps pushing. The `u2/Idle_Shield`
+  stop-sign arm (#427, #517) and the translucent blue shield disc (#526) are gone.
 
 ### Pass protection (bots)
 - Each bot C/OL targets the nearest standing defender within `PROTECTION_RANGE` (8 yd), moves to a spot 0.9 yd in
@@ -65,13 +245,18 @@ holding right mouse (a "shield"). Rushers beat blocks by waiting out the hold or
 ### Pass rush
 - DL bots (and the LB on blitz calls) sprint at the ball carrier, leading him by up to 0.6 s, and dive within
   `AI_DIVE_RANGE` (2.0 yd).
-- A human rusher can wait out the 1.5 s hold, or spend a move charge: **Q/E** spin or **R** dash both break the block,
+- A human rusher can wait out the hold (1.2 s on a run, 1.8 s on a pass), or spend a move charge: **Q/E** spin or **R** dash both break the block,
   and a spinning player can't be engaged. See [movement.md](movement.md).
 - A bot QB drifts away from any rusher within 4 yd (never past the LOS) and throws early under `AI_QB_PRESSURE` (3 yd).
 
 ## Design decisions
-- Sim circles plus engagement pairs over Godot physics (non-deterministic) or a rock-paper-scissors minigame
-  (that is #15).
+- Sim circles plus engagement pairs over Godot physics (non-deterministic).
+- **Decision reversed (#518):** this page used to pick engagement pairs "over a rock-paper-scissors minigame". Line
+  Play 2.0 keeps the pairs and adds the contact read on top. The read is resolved from live inputs at contact
+  (height from Low / jumping, side from the move stick), not a blind pre-snap pick, which was the worry; a rusher
+  standing still reads MIDDLE, so the side game needs commitment. A pre-snap 3x3 call was rejected as a blind guess.
+- The read outcome is stored on both athletes (`last_read`) rather than on the pair, because chop, flip, hurdle and
+  slip never form a pair; the cue (#523) can pop over either athlete.
 - A timed shed plus immunity makes a block buy a fixed, readable amount of time.
 - The world clears engagement pairs as it enters DEAD, so every play-ending path releases them before
   the ruling reaches the view. This cleanup does not award a shed.
@@ -79,18 +264,25 @@ holding right mouse (a "shield"). Rushers beat blocks by waiting out the hold or
 - Receivers don't auto-block during a pass play, so they run routes instead of locking onto the nearest defender.
 - Bot linemen hold the zone edge in `AI.think` after every other decision (`_respect_blocking_zone`) rather than inside
   `protect`/`approach_block`, so one clamp covers pass protection, run blocking and holding a block.
-- Human shield and spin/dash shedding came with the live-controls rework (commit `ec09b1e`); before that blocking was
+- Human Grab (then "shield") and spin/dash shedding came with the live-controls rework (commit `ec09b1e`); before that blocking was
   automatic for everyone.
 
 ## Code and tests
-- `src/sim/world.gd` — `_can_block`, `_can_be_blocked`, `_step_blocks`, `_release_block`, `_resolve_collisions`,
+- `src/sim/world.gd` — `_can_block`, `_can_be_blocked`, `_step_blocks`, `_release_block`, `block_mode` (#520), `_resolve_collisions`,
   `protection_target`, `run_block_assignments`, `evade`.
-- `src/sim/player_motion.gd` — shield speed and frozen facing. `src/sim/athlete.gd` — `blocking`, engagement fields.
+- `src/sim/player_motion.gd` — Grab speed and frozen facing. `src/sim/athlete.gd` — `blocking`, engagement fields.
+- `src/sim/line_play.gd` — contact read (`height`, `side`, `read`, `read_pair`, `apply`; #518) and leverage bar (`stick_side`, `struggle`, `finish`, `pancake_down`, `quantize_leverage`; #519), block modes (`mode_for`, `hold`, `drive`, `bar_bias`, `slide`; #520). Constants in `src/sim/tuning.gd`.
 - `src/sim/ai.gd` — `_respect_blocking_zone` (#253). `src/sim/ai_steer.gd` — `protect`, `approach_block`, `pursue`, `qb_pocket`.
-- `src/game/main.gd` — right-mouse shield input, `World.HUMAN` flag on local and peer inputs, protection/run-block art.
-- Tests: `tests/test_blocking.gd`, `tests/test_live_controls.gd` (shield, spin shed), `tests/test_run_game.gd`
+- `src/game/line_pose.gd` — the result clips (#522): `kind_of` from synced state, `play`, `apply_body`; `player.gd` calls in.
+- `src/game/main.gd` — Grab (right mouse / LT) and Low (C / LB) input, `World.HUMAN` flag on local and peer inputs, protection/run-block art.
+- `src/game/components/line_hud.gd` (leverage bars, cue labels, `cue` signal), `src/game/line_cues.gd` (cues from synced state),
+  `src/game/art/leverage_bar.gdshader` (#523). `tools/line_play_reps.gd` — scripted tuning reps.
+- Tests: `tests/test_blocking.gd`, `tests/test_live_controls.gd` (Grab, spin shed), `tests/test_line_play.gd` (contact read table + each outcome, leverage bar: pancake, shed, timeout, spin/dash; block modes: `block_mode` per call, the mode table, hold, push/give, drive, chop, bar drift), `tests/test_line_pose.gd` (each result's clip kind on both sides, joiner and replay copies, distinct clips), `tests/visual/line_play_clips_test.gd` (a capture per result), `tests/test_low_input.gd` (`low` on the wire), `tests/test_controls.gd` (keys, pad map), `tests/test_line_hud.gd` (cues on host and joiner, bars),
+  `tests/visual/line_hud_test.gd` (bar and cue captures), `tests/test_run_game.gd`
   (run-block targets), `tests/test_training.gd` (blocking station), `tests/visual/peer_human_block_test.gd`
   (host flags a joined peer's lineman as human), `tests/test_penalties.gd` (bot linemen stay inside the blocking zone).
 
 ## Open issues
-- #15 B01 Line play minigame (leverage / hand-fighting timing, shield resource)
+- #15 Line Play 2.0 umbrella: #521 bot reads, #522 animations
+- #535 `MIRROR_WINDOW` vs reaction time and latency (owner decision after a human playtest)
+- #534 blocking station levels 2-3 near-unwinnable for a Grab blocker

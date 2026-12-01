@@ -10,6 +10,7 @@ const AI := preload("res://src/sim/ai.gd")
 const Passing := preload("res://src/sim/passing.gd")
 const P := preload("res://src/net/protocol.gd")
 const T := preload("res://src/sim/tuning.gd")
+const Replay := preload("res://src/sim/replay.gd")
 const DT := 1.0 / 60.0
 const R := Athlete.Role
 
@@ -47,11 +48,15 @@ func _park_all_but(w, keep: Array) -> void:
 			a.position = Vector2(-1.5 if a.team == 0 else w.field.width + 1.5, a.position.y)
 
 ## Team 0 punts on 4th down from `los`; returns the match with the punt in the air.
-func _punt_in_air(los: float = 30.0, target_y: float = 70.0, park := true) -> Match:
+## `replay` records the punt from the snap. Keep it in a local: a member would keep itself alive
+## through the world and _listen's lambda (a leak test.sh fails on).
+func _punt_in_air(los: float = 30.0, target_y: float = 70.0, park := true, replay: Replay = null) -> Match:
 	var w := _world()
 	var m := Match.new(w)
 	m.start(0, los)
 	_listen(w)
+	if replay != null:
+		replay.attach(w)
 	m.downs.reset(0, los)
 	m.downs.down = 4
 	m._setup_formation()
@@ -77,7 +82,8 @@ func _kickoff_in_air(target_y: float, power: float) -> Match:
 	return m
 
 func test_punt_fair_catch_is_dead_at_the_catch() -> void:
-	var m := _punt_in_air()
+	var replay := Replay.new()
+	var m := _punt_in_air(30.0, 70.0, true, replay)
 	var w := m.world
 	var ret := w.returner()
 	ret.position = _landing(w)
@@ -87,6 +93,8 @@ func test_punt_fair_catch_is_dead_at_the_catch() -> void:
 	_steps(w, 400)
 	assert_eq(w.phase, World.Phase.DEAD, "the catch ends the play")
 	assert_true(events.has("fair_catch") and not events.has("kick_catch"), "fair catch, no return (%s)" % str(events))
+	var p: Dictionary = replay.plays[-1]
+	assert_eq([p["summary"], p["yards"], p["highlight"]], ["punt, fair catch", 0.0, false], "the replay closes the play (#565)")
 	assert_eq(w.ball.holder_id, ret.id, "returner holds the caught (dead) ball")
 	var spot: float = w.dead_ball_spot.y
 	assert_near(spot, ret.position.y, 0.01, "dead at the catch spot")

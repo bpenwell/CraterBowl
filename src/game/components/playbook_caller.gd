@@ -33,17 +33,18 @@ func use_book(side: String, book: Dictionary) -> void:
 	books[side] = Playbook.sanitize_book(book)
 	_lists = {}
 
-## The plays the menu shows for `side`: the picked playbook's (runs only with a back on the
-## field), else the default plays.
+## The plays the menu shows for `side`: the picked playbook's (runs only when their carrier is on
+## the field: the RB, or the WR of an end around, #555), else the default plays.
 func plays(side: String) -> Array:
 	var w = ctx.world
-	var key := side + str(w.has_run_back())
+	var key := side + str(w.has_run_back()) + str(w.athletes.size())
 	if not _lists.has(key):
 		if books[side].is_empty():
 			_lists[key] = Playbook.default_offense(w.has_run_back()) if side == "offense" else Playbook.default_defense()
 		else:
 			# Custom formations ride with each play (Playbook.resolve), so a call carries its alignment.
-			_lists[key] = books[side]["plays"].filter(func(p): return side == "defense" or p["kind"] == "pass" or w.has_run_back()) \
+			_lists[key] = books[side]["plays"].filter(func(p): return side == "defense" or p["kind"] == "pass" \
+					or (not w.is_chaos() and w.athlete_at_slot(w.offense_team, Playbook.carrier(p)) != null)) \
 				.map(func(p): return Playbook.resolve(books[side], p))
 	return _lists[key]
 

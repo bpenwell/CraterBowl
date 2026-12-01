@@ -5,7 +5,8 @@ extends RefCounted
 ## Training kinds (docs/features/training.md):
 ##   hub       - training ground: free roam with a ball, 3 portals to the stations below.
 ##               Also the waiting lobby while queued for an online match.
-##   blocking  - you're the center: keep the bot QB clean for the pocket clock.
+##   blocking  - you're the center: keep the bot QB clean for the pocket clock. The rusher
+##               on you drills Line Play 2.0 reads and mirrors (blocking_coach.gd, #523).
 ##   catching  - jugs-style: a bot QB throws your route; race to 15 catches.
 ##   field     - practice field: throwing targets + a timed 40-yard dash lane.
 ## Classic drills: passing, tackling, scrimmage.
@@ -13,6 +14,7 @@ extends RefCounted
 const Athlete := preload("res://src/sim/athlete.gd")
 const Routes := preload("res://src/sim/routes.gd")
 const T := preload("res://src/sim/tuning.gd")
+const BlockingCoach := preload("res://src/sim/blocking_coach.gd")
 const R := Athlete.Role
 const KINDS := ["passing", "catching", "tackling", "blocking", "field", "hub", "scrimmage", "plays"]
 ## The three stations reachable from the training ground (portal order, left to right).
@@ -65,6 +67,7 @@ var last_result := ""            # short line about the previous rep
 var sacks := 0
 var blocks_made := 0
 var _qb := -1
+var coach := BlockingCoach.new()   # #523: the scripted rusher, reads, mirrors
 var _blockers: Array = []        # bot OL ids (benched until their level)
 var _rushers: Array = []         # DL ids
 # catching
@@ -171,6 +174,7 @@ func start_rep(world) -> void:
 		"blocking":
 			world.setup_formation(LOS)
 			_place_blocking(world)
+			coach.start_rep(level, _play_i)
 			_play_i += 1
 		"field", "hub":
 			_targets = target_list(world.field)
@@ -233,6 +237,8 @@ func override_inputs(world, inputs: Dictionary) -> void:
 	if world.phase == world.Phase.LIVE and inputs.has(_qb):
 		var d: Vector2 = inputs[_qb].get("dir", Vector2.ZERO)
 		inputs[_qb] = {"dir": Vector2(d.x, minf(d.y, 0.0)) * 0.6, "sprint": false}
+	if world.phase == world.Phase.LIVE and not _rushers.is_empty():
+		coach.steer(world, inputs, me, _rushers[0])
 
 func _score(ok: bool) -> void:
 	if rep_over:
@@ -289,14 +295,16 @@ func on_event(n: String, d: Dictionary) -> void:
 		"blocking":
 			if n == "block" and d.get("blocker", -1) == me:
 				blocks_made += 1
+			var coached := coach.on_event(n, d, me, _rushers[0] if not _rushers.is_empty() else -1)
+			if not coached.is_empty(): _banner.callv(coached)
 			elif n in ["tackle", "fumble"] and not rep_over:
 				sacks += 1
 				last_result = "SACKED"
-				_banner("SACKED", "STAY BETWEEN HIM AND THE QB", "miss")
+				_banner("SACKED", "STAY BETWEEN HIM AND THE QB%s" % coach.rep_summary(), "miss")
 				_score(false)
 			elif n == "pocket_clean":
 				last_result = "CLEAN POCKET"
-				_banner("CLEAN POCKET", "+1  ·  STREAK %d" % (streak + 1), "good")
+				_banner("CLEAN POCKET", "+1  ·  STREAK %d%s" % [streak + 1, coach.rep_summary()], "good")
 				_score(true)
 		"field", "hub":
 			if n == "throw":
@@ -364,6 +372,7 @@ func tick(world, dt: float) -> bool:
 			world.snap()
 	if kind == "tackling" and not rep_over and world.phase == world.Phase.LIVE and world.play_time >= TACKLE_TIMEOUT:
 		_score(false)
+	if kind == "blocking" and world.phase == world.Phase.LIVE: coach.track_bar(world, _rushers, me)
 	if kind == "blocking" and not rep_over and world.phase == world.Phase.LIVE and world.play_time >= POCKET_TIME[level - 1]:
 		var qb = world.get_athlete(_qb)
 		if world.ball.is_held_by(_qb) and qb != null:
@@ -467,7 +476,7 @@ func card() -> Array:
 		"hub":
 			return ["PICK A STATION", "WALK INTO ITS PORTAL\nBACKSPACE FROM ANY STATION RETURNS HERE"]
 		"blocking":
-			return ["BLOCKING · LEVEL %d" % level, "KEEP THE QB CLEAN FOR %.1fs\nFACE THE RUSHER AND RAISE YOUR SHIELD\nA BLOCK HOLDS 1.5s, THEN RE-FIT" % POCKET_TIME[level - 1]]
+			return ["BLOCKING · LEVEL %d" % level, "KEEP THE QB CLEAN FOR %.1fs\nHOLD GRAB (RIGHT MOUSE), READ HIS MOVE AT CONTACT\nMATCH EVERY JUKE TO FILL THE BAR AND PANCAKE HIM%s" % [POCKET_TIME[level - 1], coach.record_text()]]
 		"catching":
 			return ["CATCHING · LEVEL %d" % level, "YOUR ROUTE  %s\nRUN IT, THEN BEAT THE CORNER TO THE BALL\nRACE TO %d CATCHES%s" % [route, CATCH_RACE,
 				("  ·  BEST %s" % clock_text(float(bests["catch_race_time"]))) if bests.has("catch_race_time") else ""]]
@@ -481,7 +490,7 @@ func status(world) -> String:
 			if world.phase == world.Phase.PRESNAP:
 				return "SNAP IN %.1f  ·  SPACE TO SNAP NOW" % maxf(0.0, SNAP_DELAY - _presnap)
 			if kind == "blocking" and world.phase == world.Phase.LIVE and not rep_over:
-				return "POCKET  %.1f" % maxf(0.0, POCKET_TIME[level - 1] - world.play_time)
+				return "POCKET  %.1f%s" % [maxf(0.0, POCKET_TIME[level - 1] - world.play_time), ("  ·  " + coach.tip) if coach.tip != "" else ""]
 			return last_result
 		"field":
 			if dash_t >= 0.0:
@@ -494,7 +503,7 @@ func hints() -> String:
 		"hub":
 			return "WASD MOVE · SHIFT SPRINT · HOLD J / LMB TO THROW"
 		"blocking":
-			return "WASD MOVE · FACE THE RUSHER TO BLOCK · SPACE SNAP · BACKSPACE TRAINING GROUND"
+			return "WASD MOVE · RMB GRAB · C LOW · SPACE SNAP / JUMP · BACKSPACE TRAINING GROUND"
 		"catching":
 			return "WASD RUN YOUR ROUTE · SHIFT SPRINT · SPACE SNAP · BACKSPACE TRAINING GROUND"
 		"field":

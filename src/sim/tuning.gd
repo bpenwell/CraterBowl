@@ -40,8 +40,13 @@ const BALL_CARRY_HEIGHT := 1.1 # yards above turf when held
 const HANDOFF_REACH := 1.6
 const HANDOFF_COOLDOWN := 0.8
 const AI_HANDOFF_WINDOW := 1.5
-const PITCH_REACH := 7.0        # custom pitch plays: how far the QB can toss it to the back
+const PITCH_REACH := 10.0       # how far the QB can toss it back to a runner (#555: a back running away still gets it)
 const PITCH_TIME := 0.3         # seconds the pitch is in the air (it flies like the snap)
+const PITCH_TRAIL := 1.5        # a bot pitch man stays this far behind the QB's depth until the toss (#555)
+const OPTION_WIDTH := 4.0       # a bot QB on an option runs the pitch man's path this far inside it (#555)
+const AI_OPTION_READ := 3.5     # a bot QB on an option pitches when a free defender gets this close (#555)
+const MESH_SIDE := 0.9          # a handoff called to a side: the carrier meets the QB this far to it (#555)
+const MOTION_SPEED := 6.0       # yd/s a player in pre-snap motion jogs his drawn path (#555)
 const HUDDLE_DEPTH := 7.0       # the offense huddles this far behind the ball (src/sim/huddle.gd)
 const HUDDLE_JOG_SPEED := 8.0   # yd/s breaking the huddle to the line (a 7v7 wideout: ~2.4 s)
 const HUDDLE_BREAK_MAX := 5.0   # s: anyone not set by then (bodies in the way) is placed on his spot
@@ -125,6 +130,29 @@ const BLOCK_DRIVE := 0.7       # fraction of defender displacement taken from bl
 const BLOCK_HOLD := 1.5
 const BLOCK_IMMUNITY := 0.75
 const BLOCKER_BEATEN := 1.5   # after a shed, the blocker cannot re-engage for this long
+# Line Play 2.0 contact read (#518, docs/design/line-play-v2.md): src/sim/line_play.gd
+const READ_SIDE_DEADZONE := 0.35   # move dir across the blocker->rusher axis below this reads MIDDLE
+const READ_WIN_LEVERAGE := 0.4     # a blocker who wins the read grabs with the leverage bar this far his way
+const FLIP_DOWN := 1.5             # s down: a jumping rusher caught by a MID grab
+const CHOP_DOWN := 1.0             # s down: a MID rusher chopped by a LOW blocker
+const CHOP_MISS_DOWN := 0.75       # s down: a LOW blocker hurdled by a HIGH rusher
+const SHED_BURST := 1.25           # speed multiplier for a rusher who beats a block (slip, hurdle, shed)
+const SHED_BURST_TIME := 0.5       # s of SHED_BURST
+# Leverage bar (#519): the rusher jukes, the blocker mirrors. -1 = shed, +1 = pancake.
+const JUKE_MIN := 0.6              # stick across the blocker axis at least this far counts as a side
+const MIRROR_WINDOW := 0.2         # s the blocker has to match a juke (tune for ~100 ms RTT)
+const MIRROR_GAIN := 0.25          # leverage toward the blocker for a mirrored juke
+const JUKE_GAIN := 0.3             # leverage toward the rusher for a juke the window let through
+const PANCAKE_DOWN_MIN := 0.75     # s down for a pancake that took the whole hold to fill
+const PANCAKE_DOWN_MAX := 2.25     # s down for one filled in PANCAKE_FAST_FILL or less
+const PANCAKE_FAST_FILL := 0.5     # s engaged: a pancake this fast gets the full PANCAKE_DOWN_MAX
+# Run / pass block modes (#520) from the play call: DRIVE on runs, ANCHOR on everything else.
+const DRIVE_HOLD := 1.2            # s a run block lasts before the neutral release
+const DRIVE_BLOCK_DRIVE := 0.8     # run block: fraction of the rusher's displacement taken from the blocker
+const DRIVE_PUSH := 0.6            # yd/s a run-blocked pair slides toward the rusher (he's driven back)
+const DRIVE_BAR_BIAS := 0.15       # leverage per second toward the pancake on a run block
+const ANCHOR_HOLD := 1.8           # s a pass block lasts (BLOCK_DRIVE applies)
+const ANCHOR_GIVE := 0.3           # yd/s a pass-blocked pair slides toward the blocker (he gives ground to a rusher pushing in)
 
 # Blocking zone (#253): offensive C/OL may not be more than this far past the LOS when a pass is thrown
 const BLOCK_ZONE_DEPTH := 5.0            # yd past the LOS; exactly 5 is legal

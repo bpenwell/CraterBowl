@@ -287,7 +287,7 @@ func _setup() -> void:
 			button.pressed.emit()
 			var help = launch._overlay.find_child("ControlsHelp", true, false)
 			var rows: Dictionary = help.rows("keyboard")
-			check(help.visible and rows.get("Block") == ["R-CLICK"] and rows.get("Scoreboard") == ["TAB"]
+			check(help.visible and rows.get("Grab") == ["R-CLICK"] and rows.get("Scoreboard") == ["TAB"]
 				and rows.get("Snap") == ["K"], "pause Controls lists the gameplay bindings (rebound snap K): %s" % str(rows))
 			button.pressed.emit()
 			check(not help.visible, "Controls toggles the existing help")

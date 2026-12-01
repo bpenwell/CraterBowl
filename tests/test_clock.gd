@@ -346,6 +346,7 @@ func test_q3_and_q4_can_end_between_snaps() -> void:
 	_snap_with_holder(m)
 	_end_tackle(m, 31.0)
 	m.next_play()
+	m.score = [7, 0]   # #16: a tie would go to overtime
 	m.clock.remaining = 0.1
 	m.clock.play_clock = 0.1
 	m.tick(0.2)
@@ -379,6 +380,7 @@ func test_default_match_plays_four_quarters_of_ten_minutes_total() -> void:
 	var m := _match()
 	assert_eq(m.clock.label(), "Q1 2:30", "a fresh match opens in Q1")
 	assert_near(Clock.QUARTER_LENGTH * 4.0, 600.0, 0.001, "same 10 minutes as the old two 5-min halves")
+	m.score = [3, 0]   # #16: a tie would go to overtime (tests/test_overtime.gd)
 	var seen := []
 	for i in 4:
 		seen.append(m.clock.label().get_slice(" ", 0))

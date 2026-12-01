@@ -43,7 +43,7 @@ Progress is stored in JSON files on each player's own machine. Ratings use a ran
 - Only the host (or the offline player) records the match. Online clients never update their own leaderboard file.
 
 ### Ranked (`src/sim/ranked.gd`)
-- Rated matches: competitive queue only (menu **Ranked**, any size, classic or Chaosball; one shared rating). Private and casual matches are unrated.
+- Rated matches: competitive queue only (menu **Ranked**, any size, classic or Chaosball; one shared rating). Private, casual and co-op vs bots (#263) matches are unrated.
 - Team Elo on average team rating; start 1000; K = 48 for your first 10 games of a season, then 32; ties count 0.5.
 - Tiers: Bronze < 1100 ≤ Silver < 1300 ≤ Gold < 1500 ≤ Platinum < 1700 ≤ Diamond < 1900 ≤ Legend.
 - Seasons are calendar quarters (id = year·4 + quarter). On the first ranked result of a new season, each player who played gets badge `S<id>-<peak tier>`, ratings soft-reset halfway to 1000, and games/wins reset.

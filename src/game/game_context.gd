@@ -23,6 +23,8 @@ var controlled_id: int:
 	get: return _main.controlled_id
 var camera:
 	get: return _main.camera
+var team_colors: Array:
+	get: return _main.TEAM_COLORS
 var replay_active: bool:
 	get: return _main.replay_active
 var replay:   # src/sim/replay.gd

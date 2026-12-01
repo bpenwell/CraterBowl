@@ -47,7 +47,8 @@ func test_sanitize_keeps_valid_plays_and_rejects_bad_ones() -> void:
 	assert_eq(p.name, "Hook Out")
 	assert_eq(p.routes[2], "SLANT")
 	assert_eq(p.blocks, {5: "pull_right", 6: "drive_left"})
-	for bad in [null, 3, {}, {"name": ""}, {"name": "x", "kind": "trick"}, {"name": "x", "kind": "run", "run": []},
+	# (#555: an empty drawn run path is valid now, he runs free: tests/test_play_design.gd)
+	for bad in [null, 3, {}, {"name": ""}, {"name": "x", "kind": "trick"}, {"name": "x", "kind": "run"},
 			{"name": "x", "kind": "run", "run": "Nope"}, {"name": "x", "kind": "run", "run": [Vector2(NAN, 1)]}]:
 		assert_true(Playbook.sanitize_play(bad, "offense").is_empty(), "rejects %s" % str(bad))
 	var messy := Playbook.sanitize_play({"name": "  Long name that goes on and on  ", "kind": "pass", "formation": 99,

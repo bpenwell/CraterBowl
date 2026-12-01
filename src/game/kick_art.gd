@@ -1,6 +1,8 @@
 extends Node3D
 ## #68 kick art: a stepped power meter beside your kicker while you line up a kick, and the
-## kickoff tee the ball stands on until it's kicked. Presentation only: it reads
+## kickoff tee the ball stands on until it's kicked. #469: the kicked ball's drawn launch
+## starts where the kick meets it (the tee, or the kicker's foot) and blends onto the sim's
+## flight, which starts inside his body (`world.kick`). Presentation only: it reads
 ## main.can_kick() / main.kick_power() and the world's kick state, and owns no rules.
 ## Change-driven: the meter's shader parameter is pushed only when the lit step count changes.
 
@@ -21,12 +23,22 @@ const TEE_HEIGHT := 0.14   # m
 const TEE_COLOR := Color(0.95, 0.42, 0.1)
 ## The ball stands on the tee, tipped back toward the kicker a little.
 const TEE_TILT := 0.22     # rad
+## #469: where a punt or field goal meets the foot, from the kicker's drawn feet: on the
+## right foot's instep at contact (kick swing phase 0.1, foot bone ~0.72 yd ahead, 0.57 up).
+const FOOT_AHEAD := 0.85   # yd along his facing
+const FOOT_SIDE := 0.17    # yd to his right (the kicking foot)
+const FOOT_HEIGHT := 0.65  # yd above the turf
+## The drawn ball leaves that contact point and eases onto the sim's flight over this long.
+## Short enough that a block or catch still meets the sim ball (the offset is gone by then).
+const LAUNCH_BLEND := 0.25  # s
 
 var meter: MeshInstance3D
 var tee: MeshInstance3D
 var lit := -1              # steps lit as last pushed to the shader (-1 = never)
 var pushes := 0            # shader parameter pushes so far (tests: change-driven)
 var _meter_mat: ShaderMaterial
+var launch_from := Vector3.ZERO   # #469: where the drawn ball starts its flight
+var launch_t := -1.0              # s since the kick while blending; < 0: not blending
 
 func _init() -> void:
 	name = "KickArt"
@@ -57,10 +69,46 @@ static func steps_for(power: float) -> int:
 static func ball_on_tee(w) -> bool:
 	return w.kick_play == "kickoff" and not w.kicked and w.phase == w.Phase.PRESNAP and w.ball.holder_id >= 0
 
-## Called by presentation._process (after main has placed the views and camera).
+## Called by presentation._process (after main has placed the views and camera), before
+## the ball's own update: main has drawn the ball at its sim (interpolated) position.
 func update(main, w) -> void:
 	_update_meter(main)
 	_update_tee(main, w)
+	_update_launch(main, w)
+
+## The kick event (presentation.on_event): swing the kicker's leg (#424) and start the
+## ball's drawn launch from where the kick meets it (#469): the ball on the tee as it was
+## last drawn, or the kicker's right instep.
+func on_kick(main, by: int, kind: String) -> void:
+	if by < 0 or by >= main.views.size():
+		return
+	var kv: Node3D = main.views[by]
+	kv.kick_swing()
+	launch_from = main.ball_view.global_position if kind == "kickoff" else foot_point(kv.global_position, kv.rotation.y)
+	launch_t = 0.0
+
+## The kicking foot's contact point for a kicker drawn with his feet at `feet`, turned `yaw`.
+static func foot_point(feet: Vector3, yaw: float) -> Vector3:
+	var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
+	var right := Vector3(-fwd.z, 0.0, fwd.x)
+	return Vector3(feet.x, FOOT_HEIGHT, feet.z) + fwd * FOOT_AHEAD + right * FOOT_SIDE
+
+## Ease the drawn ball from the contact point onto the sim's flight (smoothstep, so it
+## leaves the foot gently and joins the sim path without a kink). Only while it's in flight:
+## a block, catch or dead ball ends the blend, and so does a replay.
+func _update_launch(main, w) -> void:
+	if launch_t < 0.0:
+		return
+	if main.replay_active or int(w.ball.state) != 1 or launch_t >= LAUNCH_BLEND:   # 1: in flight
+		launch_t = -1.0
+		return
+	var bv: Node3D = main.ball_view
+	bv.global_position = launch_point(bv.global_position)
+	launch_t += get_process_delta_time()
+
+## Where to draw the ball `launch_t` s into the blend, given where the sim has it.
+func launch_point(sim: Vector3) -> Vector3:
+	return launch_from.lerp(sim, smoothstep(0.0, LAUNCH_BLEND, launch_t))
 
 func _update_meter(main) -> void:
 	var show: bool = not main.replay_active and main.can_kick()

@@ -7,11 +7,13 @@
 | Space | Snap (offense). Defense: **double-tap** to break stance (LB, CB, S). The offense can't move before the snap. | **Jump** (stamina; more when chained). Returner while a kick is in the air: fair catch |
 | **Q** | Open / close the play picker | **Spin left** |
 | **E** | | **Spin right** |
-| **F** | Cycle your route | **Dive**: tackle attempt on D; with the ball, dive for yards, down where you land (score if you cross the goal line) |
+| **H** | QB: pick a receiver to hot-route (left WR, right WR, RB, none) | |
+| **F** | Cycle your route. QB: change the picked receiver's route (hot route, #347) | **Dive**: tackle attempt on D; with the ball, dive for yards, down where you land (score if you cross the goal line) |
 | **R** | | **Dash** forward, only with a move charge (no charge: nothing happens) |
-| Hold RMB | | Block (shield) |
+| Hold RMB | | **Grab**: block the rusher in front of you (was "shield" before #517) |
+| **Hold C** | | **Low**: chop (blocker) or dip (rusher) at contact (#517; the contact read that uses it is #518) |
 | LMB / J | | Throw. Passer: **hold to charge distance, release to throw** |
-| **Hold C** | Taunt wheel: drag toward a taunt, release to perform | Taunt wheel |
+| **Hold X** | Taunt wheel: drag toward a taunt, release to perform | Taunt wheel |
 | Mouse wheel | **Camera zoom**: up = closer, down = further (clamped, saved). Middle click resets. Does nothing in QB POV aim | Camera zoom (same) |
 | **T** | Team timeout (outside live play) | |
 | G | | Handoff |
@@ -25,13 +27,13 @@ right (E) of the way you're facing. A dive tackle that lands mid-spin misses, an
 Taunts are cosmetic. There are 8, rate-limited to one per second, and everyone in the match sees the animation and speech bubble.
 
 ### Taunt wheel (#139)
-- **Hold C** and a radial wheel opens at screen centre, one slice per taunt (slice 0 straight up, then
+- **Hold X** (C before #517) and a radial wheel opens at screen centre, one slice per taunt (slice 0 straight up, then
   clockwise in `src/sim/emotes.gd` order). The mouse cursor is captured while it's open.
 - **Drag** the mouse: a knob moves out from the hub and the slice it points at lights up gold, with its
   speech bubble in the hub. The camera, the passer's aim and the orbit hold still while the wheel is open.
-- **Release C** to perform the highlighted taunt. Release with the knob back in the hub (24 px dead zone)
+- **Release X** to perform the highlighted taunt. Release with the knob back in the hub (24 px dead zone)
   to cancel.
-- **Tap C** (under 0.25 s, never leaving the dead zone) repeats your last taunt (the first time: Bring It).
+- **Tap X** (under 0.25 s, never leaving the dead zone) repeats your last taunt (the first time: Bring It).
   Picked over "tap cancels" so the one-key quick taunt from before #139 keeps working; cancelling is still
   one drag back to the centre.
 - The mouse wheel no longer touches taunts (it used to scroll a list at the right edge). It zooms the
@@ -50,6 +52,20 @@ advances and snaps makes a double press after the whistle start the next play bl
 the wait. Settings saved before this change are migrated (`Controls.migrate_bindings`): actions you never
 rebound take the new keys and rebound actions keep theirs. If one of your keys already sits on a new default
 (say you had moved dash to R), the moved actions keep their old keys so your layout stays exactly as it was.
+
+### Grab and Low (#517, Line Play 2.0)
+Design: `docs/design/line-play-v2.md`. The shield is now **Grab** (still right mouse; the sim input key stays
+`block`). Line play gets one new button, **Low** (default **C**, rebindable in Settings), which the contact read
+(#518) uses: a blocker holding Low chops, a rusher holding Low dips. C was the taunt wheel, and a held line
+input can't share a key with a wheel that opens on press and taunts on release, so the **taunt wheel moved to X**
+(free, next to C). Settings saved before this (bindings version 2) migrate the same way as #138: an untouched
+taunt moves to X and Low takes C; if X or C is already one of your keys, taunt stays on C and Low starts unbound.
+
+Gamepad: **LT is Grab** and **LB is Low**. LT used to be a second sprint (sprint stays on L3, #404), and LB was
+the scoreboard, which has no pad button now (every face, shoulder and d-pad button is taken). The design asked
+for Low on B, but B is dive / tackle, which a rusher needs at the same moment, so Low went to the free shoulder
+next to Grab. Grab has no keyboard action of its own: the pad layer presses a key no keyboard has
+(`Controls.PAD_ONLY_KEYS`) and `main.gd` reads it next to right mouse.
 
 ## QB POV aiming
 While you're the passer (QB before the forward pass, including lining up pre-snap; any ball holder in
@@ -88,10 +104,11 @@ that moment. Keyboard rebinds don't move pad buttons, and the pad itself isn't r
 | B | F | Live: dive / tackle. Before the snap: cycle your route |
 | X | Q | Live: spin left. Before the snap: open / close the play picker |
 | Y | E | Spin right |
-| LT (hold) or L3 | Shift | Sprint |
+| L3 | Shift | Sprint (LT was a second sprint until #517) |
+| LT (hold) | right mouse | **Grab** (#517) |
 | RT | J | Throw (QB: hold to charge, release to throw) |
 | RB (hold) | Ctrl | Lob modifier |
-| LB (hold) | Tab | Scoreboard |
+| LB (hold) | C | **Low** (#517). The scoreboard lost its pad button (it was LB) |
 | R3 | G | Handoff |
 | D-pad up | Enter | Next play (dead ball; offline or host). Lobby: ready. Coin toss: skip. Instant replay: exit |
 | D-pad down | R | Dash (live play, needs a charge) |
@@ -100,7 +117,7 @@ that moment. Keyboard rebinds don't move pad buttons, and the pad itself isn't r
 | Back | V | Instant replay outside a live play. At FINAL: highlight reel. Again: exit |
 | Start | Esc | Pause / match menu |
 
-Not on the pad yet (#207): block (right click), team timeout (T), the taunt wheel (C) and the kick call (K).
+Not on the pad yet (#207): team timeout (T), the taunt wheel (X), the scoreboard (Tab) and the kick call (K).
 
 In game, Pause (Esc / Start) → **Controls** shows the sticks, Start and every gamepad button and trigger.
 The reference is generated from the same gamepad bindings the game uses (#298).
