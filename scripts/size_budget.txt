@@ -9,5 +9,4 @@ src/ui/main_menu.gd 1088
 src/game/overlay.gd 698
 src/game/coin_toss.gd 707
 src/game/player.gd 596
-src/sim/ai.gd 507
 src/sim/drills.gd 502

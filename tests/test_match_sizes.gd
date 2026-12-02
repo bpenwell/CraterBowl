@@ -99,6 +99,29 @@ func test_3v3_bot_game() -> void:
 	assert_true(r["longest"] < 25.0, "longest %.1f" % r["longest"])
 	print("    3v3 bots: %s" % str(r))
 
+## #615: 20 third-down spots from the broader #490 sample. Deep Shot needs the
+## underneath read before it reaches the outside receiver.
+func test_3v3_deep_shot_reads_underneath_coverage() -> void:
+	var counts := {"throw": 0, "catch": 0, "interception": 0, "incomplete": 0}
+	for i in range(2, 60, 3):
+		var m := _match(3)
+		var w := m.world
+		m.start(0, 12.0 + i * 36.0 / 59.0)
+		m.downs.down = 3
+		var ai := AI.new()
+		w.event.connect(func(kind, _data):
+			if counts.has(kind):
+				counts[kind] += 1)
+		for tick in 1200:
+			ai.presnap_tick(w, [], DT, m.downs.down, m.downs.distance())
+			w.step(ai.think(w, []), DT)
+			if w.phase == World.Phase.DEAD:
+				break
+	assert_eq(counts.throw, 20, "each Deep Shot still produces a pass")
+	assert_true(counts.catch >= 10, "the QB finds completions: %s" % counts)
+	assert_true(counts.interception <= 7, "fewer picks through underneath traffic: %s" % counts)
+	print("    3v3 Deep Shot: %s" % counts)
+
 func test_5v5_bot_game() -> void:
 	var r := _bot_game(5)
 	assert_true(r["plays"] >= 8, "plays %d" % r["plays"])

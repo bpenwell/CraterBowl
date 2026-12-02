@@ -43,7 +43,8 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   about 1.6–2.6 s (`AI_QB_THROW_TIME` with per-play variation), or earlier when a defender is within `AI_QB_PRESSURE` (3 yd).
   Picks the receiver past the line with the best separation + depth (`AI_QB_DEPTH_WEIGHT`), waits for
   `AI_QB_MIN_SEPARATION` (1.5 yd) unless pressured or past `AI_QB_MAX_HOLD` (3.2 s), and leads him along his route
-  at `AI_QB_PASS_POWER` (0.65), never toward the sideline.
+  at `AI_QB_PASS_POWER` (0.65). In 3v3 Classic, the QB reads the early throwing lane
+  as well as the receiver's separation (#615).
 - **QB (run call):** hands off to the RB within `AI_HANDOFF_WINDOW` (1.5 s); linemen block toward the called lane.
 - **Receivers:** run their route paths, steer around a defender in the lane, settle at the end of comeback routes.
 - **Linemen:** pass-protect against the nearest free rusher within `PROTECTION_RANGE` (8 yd).
@@ -98,12 +99,16 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 
 ## Design decisions
 - Bots obey the same skill rules as humans (no-sprint ball security), so they model good habits.
-- The QB leads receivers along their route; a linear lead threw curls and outs to empty grass.
+- The QB leads receivers along their route. A linear lead threw curls and outs to empty grass.
+- **The 3v3 QB reads underneath coverage (#615).** `ai_passing.gd` predicts the closest point to
+  each defender over the first two-thirds of the pass. A ball within jumping reach and intercept
+  distance marks the lane as covered. The QB ranks open lanes first, then separation and depth.
+  Extending the check across the whole arc treated the downfield defender and the underneath
+  linebacker as equivalent reads. The early window lets the outside receiver contest the catch.
 - Bot simulations found rule bugs: rushers batted every throw at release (fixed with `MIN_PASS_TRAVEL`), interceptions
   were too easy (now `INT_RADIUS` at closest approach), and man defenders walked through unreleased receivers.
 - Play choice is deterministic (rotating `variant`), so bot games are reproducible.
-- Difficulty (#264) changes how bots read and react, never their speed or the rules, and Normal stays exactly the old bots,
-  so balance and every existing bot test are untouched. Per-team profiles (not one global setting) let a test play Hard v Easy.
+- Difficulty (#264) changes how bots read and react, never their speed or the rules, and Normal uses the original difficulty values. Per-team profiles (not one global setting) let a test play Hard v Easy.
 - Difficulty: what didn't work. A faster QB read alone barely helped the offense and −0.4 s hurt it in the
   per-snap probe: it throws before routes open, so Hard pairs a modest −0.3 s with more pass velocity. The man-coverage knobs do
   nothing against bot offenses on their own, because `DefensivePlaybook.suggest` only calls zones (they still matter on
