@@ -14,6 +14,7 @@ Feature-level doc: how this works **today** on `main`. The in-match game is in t
 
 ## Architecture (how the menu drives the game)
 - `scenes/menu.tscn` is the main scene. It forwards straight to `main.tscn` when headless or when any CLI flag is given, so tests, dedicated hosts and the matchmaker behave exactly as before.
+  The scene stores its Godot UID so an editor save keeps the same scene identifier (#532).
 - **Autoload `Launch`** (`src/ui/launch.gd`):
   - `start_game(opts)` stores options that `main._cli_args()` merges in. **A menu choice is the same thing as a CLI launch** (`{"host": true}` == `--host`), so every menu path runs code the test suite already covers.
   - Owns the in-match **Esc overlay** (resume / controls / leave match / quit). Offline play pauses; online play keeps running.

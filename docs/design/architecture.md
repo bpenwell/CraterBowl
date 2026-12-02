@@ -65,8 +65,11 @@ or `MMClient` child. Key functions:
 ## Tick model
 
 - **Sim: fixed 60 Hz.** The rate has one source: `src/sim/tick.gd` (`Tick.RATE`, `Tick.HZ`, `Tick.DT`).
-  `project.godot` sets `physics/common/physics_ticks_per_second` to the same value explicitly; sim runs only
-  in `_physics_process(delta)`. Tests force it with `--fixed-fps 60`, and `test_determinism.gd` steps `dt = 1/60`.
+  `project.godot` sets `physics/common/physics_ticks_per_second` to the same value through the
+  `editor` and `template` feature overrides. These cover local runs and exports and survive a Godot
+  4.3 settings save, which drops the unqualified key when it equals the engine default (#532).
+  Sim runs only in `_physics_process(delta)`. Tests force it with `--fixed-fps 60`, and
+  `test_determinism.gd` steps `dt = 1/60`.
 - **Render: display rate.** `_render()` (per tick) calls `views.sync()` and `_place_ball` to record
   targets; `_render_frame()` (per frame, from `_process`) interpolates by
   `Engine.get_physics_interpolation_fraction()`. Big jumps snap (`PlayerNode.TELEPORT_DIST`).

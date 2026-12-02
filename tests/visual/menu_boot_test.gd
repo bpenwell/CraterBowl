@@ -1,5 +1,6 @@
 extends "res://tests/visual/harness.gd"
 ## #402: an engine pipeline cache can coexist with a clean first-run menu.
+## #532: the menu boots from a scene that already has a persistent UID.
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -10,6 +11,8 @@ func _run() -> void:
 	if not has_engine_cache:
 		check(DirAccess.make_dir_absolute(cache_path) == OK, "created a Vulkan cache fixture")
 	check(unexpected_user_data("user://").is_empty(), "the Vulkan cache is allowed in fresh user data")
+	check(ResourceLoader.get_resource_uid("res://scenes/menu.tscn") != ResourceUID.INVALID_ID,
+		"menu scene has a serialized UID")
 	var menu = preload("res://scenes/menu.tscn").instantiate()
 	menu.set_meta("force_menu", true)
 	root.add_child(menu)
