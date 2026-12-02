@@ -324,7 +324,7 @@ func _process(delta: float) -> void:
 	_update_rings(w)
 	_update_chains()
 	if barrier:
-		barrier.update(w, delta, main.my_id)
+		barrier.update(w, delta, main.my_id, main.replay_active)
 	excite = maxf(0.0, excite - delta * 0.18)
 	if stadium:
 		stadium.set_excitement(excite)
@@ -487,6 +487,9 @@ func _update_rings(w) -> void:
 func _update_chains() -> void:
 	var s = main.series
 	if chains == null or s == null or not is_instance_valid(chains):
+		return
+	chains.visible = not main.replay_active
+	if not chains.visible:
 		return
 	var x: float = main.field.width + 4.5
 	stick_a.position = Vector3(x, 0, -s.downs.los)

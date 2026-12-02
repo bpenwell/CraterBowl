@@ -6,6 +6,7 @@ const Roster := preload("res://src/sim/roster.gd")
 const Replay := preload("res://src/sim/replay.gd")
 const AI := preload("res://src/sim/ai.gd")
 const PlayerNode := preload("res://src/game/player.gd")
+const FieldMarkers := preload("res://src/game/components/field_markers.gd")
 const Ball := preload("res://src/sim/ball.gd")
 const T := preload("res://src/sim/tuning.gd")
 const DT := 1.0 / 60.0
@@ -18,6 +19,20 @@ func _rec() -> Array:
 	var r := Replay.new()
 	r.attach(w)
 	return [w, m, r]
+
+func test_replay_field_line_uses_only_the_current_recorded_play() -> void:
+	var s := _rec()
+	var r: Replay = s[2]
+	for i in 18: r.capture(s[0])
+	r.plays = [{"start": 1, "end": 4, "los": 35.0}, {"start": 6, "end": 8}]
+	r.time = 0.0
+	assert_eq(FieldMarkers.recorded_los(r), INF, "before the recorded snap there is no line")
+	r.time = 2.0
+	assert_eq(FieldMarkers.recorded_los(r), 35.0, "the visible line uses the recording")
+	r.time = 5.0
+	assert_eq(FieldMarkers.recorded_los(r), INF, "the line disappears between plays")
+	r.time = 7.0
+	assert_eq(FieldMarkers.recorded_los(r), INF, "a legacy play without a line does not invent one")
 
 func test_relayed_snap_and_ruling_bracket_client_samples() -> void:
 	var s := _rec()

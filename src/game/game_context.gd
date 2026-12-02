@@ -27,6 +27,12 @@ var team_colors: Array:
 	get: return _main.TEAM_COLORS
 var replay_active: bool:
 	get: return _main.replay_active
+var replay:
+	get: return _main.replay
+var los_marker: MeshInstance3D:
+	get: return _main.los_marker
+var fd_marker: MeshInstance3D:
+	get: return _main.fd_marker
 
 func in_lobby() -> bool:
 	return _main.in_lobby()

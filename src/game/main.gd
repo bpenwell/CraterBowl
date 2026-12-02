@@ -257,6 +257,7 @@ func _ready() -> void:
 		var why := open_replay(str(args["replay"]))
 		if why != "": _launch_failed.call_deferred(why)   # #501: not a live match instead
 	route_art = add_component(RouteArt.new())
+	add_component(preload("res://src/game/components/field_markers.gd").new())
 	line_hud = add_component(LineHud.new())
 	hot_route = add_component(HotRoute.new())
 	playbooks = add_component(PlaybookCaller.new())
@@ -1891,9 +1892,6 @@ func _render() -> void:
 		v.sync()
 	var b = world.ball.position
 	_place_ball(Vector3(b.x, b.z, -b.y))
-	los_marker.position = Vector3(field.width / 2.0, 0.03, -series.downs.los)
-	fd_marker.position = Vector3(field.width / 2.0, 0.03, -series.downs.first_down_y)
-	fd_marker.visible = not series.downs.is_goal_to_go()
 	for c in components:
 		c.on_render()
 

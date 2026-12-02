@@ -31,12 +31,11 @@ func setup(field_width: float) -> void:
 	visible = false
 
 ## Call each frame. focus_id = the local player's athlete (revealed strongest).
-func update(w, delta: float, focus_id: int) -> void:
+func update(w, delta: float, focus_id: int, replay_active := false) -> void:
 	var ph := int(w.phase)
 	var fresh := ph == 0 and _last_phase != 0
 	if ph == 0:
 		drop_t = -1.0
-		visible = true
 	elif _last_phase == 0 and ph == 1:
 		drop_t = 0.0
 	_last_phase = ph
@@ -44,9 +43,7 @@ func update(w, delta: float, focus_id: int) -> void:
 		drop_t += delta
 		if drop_t >= T.BARRIER_DROP_TIME:
 			drop_t = -1.0
-			visible = false
-	elif ph != 0:
-		visible = false
+	visible = not replay_active and (ph == 0 or drop_t >= 0.0)
 	if not visible:
 		return
 	position = Vector3(width / 2.0, T.BARRIER_HEIGHT / 2.0, -w.los_y)

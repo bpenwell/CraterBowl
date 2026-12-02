@@ -46,6 +46,9 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - the play number, game clock, down and distance, and highlight count
   - a progress bar, and the key hints as a backed bar of key + action pairs above the scorebug (#116)
   The scorebug stays up. Live-only widgets are hidden during the replay and restored afterwards.
+- On the field, the blue line marks the recorded play's line of scrimmage when available (#624).
+  The live first-down marker, routes, neutral-zone barrier and chains are hidden until you leave
+  replay. A recording without a line of scrimmage leaves the field clear.
 - Offline, the match is paused while you watch. Online, the host's match keeps running underneath, and your own
   input isn't sent while the replay shows.
 - A joiner can replay the downs their client received. New downs keep recording while a replay is on
