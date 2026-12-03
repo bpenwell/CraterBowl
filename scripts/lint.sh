@@ -23,5 +23,9 @@ bash scripts/size_check.sh || fail=1
 # untracked one is a new asset whose import settings would silently reset on other machines.
 hits=$(git ls-files --others --exclude-standard -- '*.import' 2>/dev/null || true)
 if [ -n "$hits" ]; then echo "$hits"; echo "LINT FAIL: commit these .import files with their assets (#260)"; fail=1; fi
+# Rule 5: text checks out LF whatever the client's core.autocrlf (#511, #545). CRLF scripts break bash
+# in WSL, and CRLF .import files show as modified after every Godot import (Godot writes LF).
+hits=$(git ls-files --eol 2>/dev/null | grep -v '^i/-text' | grep -vE '^i/(lf|none) .*eol=lf' || true)
+if [ -n "$hits" ]; then echo "$hits"; echo "LINT FAIL: text files need LF in git and eol=lf from .gitattributes (binaries: mark them binary there)"; fail=1; fi
 [ $fail -eq 0 ] && echo "LINT RULES PASS"
 exit $fail

@@ -11,10 +11,12 @@ if ! command -v "$godot_bin" >/dev/null; then
   exit 1
 fi
 start=$(date +%s)
-# Isolate user:// (Godot uses $XDG_DATA_HOME on Linux): tests can never touch the player's real
-# saves/settings, and edits the user (or another session) makes mid-run can't fail the guard.
-# A fresh empty dir also shows how a first-time player boots (no profile, no settings).
+# Isolate user:// (Godot reads $XDG_DATA_HOME on Linux, $APPDATA on Windows, #580): tests can never
+# touch the player's real saves/settings, and edits the user (or another session) makes mid-run
+# can't fail the guard. A fresh empty dir also shows how a first-time player boots (no profile,
+# no settings). tests/test_harness.gd fails if user:// resolves outside it.
 export XDG_DATA_HOME="$(mktemp -d "${TMPDIR:-/tmp}/fl-userdata.XXXXXX")"
+export APPDATA="$XDG_DATA_HOME"
 trap 'rm -rf "$XDG_DATA_HOME"' EXIT
 step() {
   local name=$1; shift

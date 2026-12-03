@@ -4,8 +4,17 @@ const World := preload("res://src/sim/world.gd")
 const Match := preload("res://src/sim/match.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const P := preload("res://src/net/protocol.gd")
+const Routes := preload("res://src/sim/routes.gd")
+const DefensivePlaybook := preload("res://src/sim/defensive_playbook.gd")
+const T := preload("res://src/sim/tuning.gd")
 const DT := 1.0 / 60.0
 const R := Athlete.Role
+## #645: the most a snapshot may be. Godot 4.3's ENet (thirdparty/enet/peer.c, enet_peer_send) splits
+## any packet longer than the MTU (ENET_HOST_DEFAULT_MTU, 1392) less its protocol header (4 bytes)
+## and a fragment command (24 bytes), and one lost fragment loses the whole unreliable snapshot.
+## SceneMultiplayer.send_bytes adds 1 byte (NETWORK_COMMAND_RAW) in front of var_to_bytes.
+const ENET_UNFRAGMENTED := 1392 - 4 - 24
+const RAW_HEADER := 1
 
 func _match() -> Match:
 	var w := World.new()
@@ -53,7 +62,53 @@ func test_snapshot_round_trip() -> void:
 	assert_eq(b.score, [7, 3], "score")
 	assert_near(b.clock.remaining, 123.5, 0.01, "clock")
 	assert_eq(b.downs.down, 3, "down")
-	assert_true(bytes.size() < 1400, "fits one MTU-ish packet (%d bytes)" % bytes.size())
+	assert_true(bytes.size() + RAW_HEADER <= ENET_UNFRAGMENTED, "fits one ENet packet (%d bytes)" % bytes.size())
+
+## #645 / #510 / #193: the biggest snapshot a client can get still goes out as one ENet packet: 7v7,
+## the longest built-in names in every string field, a fair catch signaled, floats that need 8 bytes,
+## every per-athlete bit field full, and the one input ack each client receives (NetSession).
+func test_worst_case_snapshot_fits_one_enet_packet() -> void:
+	var m := _match()
+	var w := m.world
+	var longest := func(names: Array) -> String:
+		var out := ""
+		for n in names:
+			out = n if str(n).length() > out.length() else out
+		return out
+	w.play_name = longest.call(Routes.PLAY_NAMES + Routes.RUN_NAMES)
+	w.defensive_call = longest.call(DefensivePlaybook.CALLS.keys())
+	w.kick_play = longest.call(World.KICK_CALLS + ["kickoff"])
+	w.fair_catch_id = w.athletes.size() - 1
+	w.los_y = 33.3
+	w.handoff_cooldown = 0.1
+	w.hold_t = 0.1
+	w.motion_t = 0.0
+	w.hot_route_id = 2
+	for ath in w.athletes:
+		w.route_of[ath.id] = Routes.ROUTE_NAMES[-1]
+		ath.move_t = T.SPIN_TIME
+		ath.move_charge = 2.0
+		ath.jump_t = T.JUMP_TIME
+		ath.recover_t = 5.0
+		ath.dive_t = 5.0
+		ath.engaged_with = w.athletes.size() - 1 - ath.id
+	var snap := P.encode_snapshot(m, 1 << 30, {13: (1 << 31) - 1})
+	var size := var_to_bytes(snap).size() + RAW_HEADER
+	print("    worst-case 7v7 snapshot: %d of %d bytes" % [size, ENET_UNFRAGMENTED])
+	assert_true(size <= ENET_UNFRAGMENTED, "worst-case snapshot fits one ENet packet (%d > %d bytes)" % [size, ENET_UNFRAGMENTED])
+	var b := _match()
+	assert_true(P.valid_snapshot(snap, w.athletes.size()), "and it is a valid snapshot")
+	P.apply_snapshot(b, bytes_to_var(var_to_bytes(snap)))
+	assert_eq(b.world.route_of.get(5), Routes.ROUTE_NAMES[-1], "route in the role int")
+	assert_eq(b.world.hot_route_id, 2, "hot tag in the role int")
+	assert_eq(b.world.athletes[4].role, w.athletes[4].role, "role beside them")
+	assert_near(b.world.athletes[4].move_t, T.SPIN_TIME, 0.001, "move timer in ms")
+	assert_near(b.world.athletes[4].move_charge, 2.0, 0.001, "full move charge")
+	assert_true(b.world.motion_t >= 0.0, "pre-snap motion survives validation (#660)")
+	# The role int fields must hold the real values: grow one past its field and widen it.
+	assert_true(Routes.ROUTE_NAMES.size() < P.ROUTE_MASK, "every route index + 1 fits the route field")
+	assert_true(roundi(maxf(T.SPIN_TIME, T.DASH_TIME) * 1000.0) <= P.MOVE_MASK, "move timers fit the move field")
+	assert_true(R.size() <= P.ROLE_MASK + 1, "roles fit the role field")
 
 ## #389: a stumble's tier rides in the flags int (bits 6-7, beside the jump time in 8-17) and its
 ## ticks left in the team int (bits 8-13): exact on the client, so its prediction slows down the way
@@ -106,7 +161,6 @@ func test_snapshot_carries_dive_and_ground_time() -> void:
 	assert_near(b.world.athletes[4].recover_t, P.GROUND_MASK * DT, 0.001, "ground time saturates")
 	assert_eq(b.world.athletes[0].recover_t + b.world.athletes[0].dive_t, 0.0, "standing athlete has no timers")
 	# The fields must hold the real timers: grow a tuning value past one and widen its field.
-	var T := preload("res://src/sim/tuning.gd")
 	assert_true(roundi(T.JUMP_TIME * 1000.0) <= P.JUMP_MASK, "JUMP_TIME fits the jump field")
 	assert_true(roundi(maxf(T.DIVE_RECOVER, T.FUMBLE_KNOCKDOWN) / DT) <= P.GROUND_MASK, "ground timers fit the ground field")
 	assert_true(roundi(T.DIVE_TIME / DT) <= P.DIVE_MASK, "DIVE_TIME fits the dive field")
@@ -125,7 +179,7 @@ func test_snapshot_carries_and_clears_the_crossing_flag() -> void:
 	P.apply_snapshot(remote, snap)
 	assert_true(remote.world.ball_crossed_los and not remote.world.forward_pass_thrown)
 	assert_true(not remote.world.can_throw(qb.id), "remote agrees that the keeper cannot pass")
-	snap["pf"] = 4
+	snap["pf"] = 64
 	assert_true(not P.valid_snapshot(snap, remote.world.athletes.size()), "unassigned pass bit rejected")
 
 	host.start(0, 36.0)

@@ -7,6 +7,7 @@ const World := preload("res://src/sim/world.gd")
 const Match := preload("res://src/sim/match.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const AI := preload("res://src/sim/ai.gd")
+const AiKick := preload("res://src/sim/ai_kick.gd")
 const Passing := preload("res://src/sim/passing.gd")
 const P := preload("res://src/net/protocol.gd")
 const T := preload("res://src/sim/tuning.gd")
@@ -281,13 +282,13 @@ func test_bot_rule_waits_for_the_ball_to_come_down() -> void:
 	var land := _landing(w)
 	w.find_role(0, R.WR).position = land
 	assert_true(w.ball.velocity.z > 0.0, "still rising")
-	assert_true(not AI.wants_fair_catch(w, land), "no signal on the way up")
+	assert_true(not AiKick.wants_fair_catch(w, land), "no signal on the way up")
 	for i in 300:
 		if w.ball.velocity.z < 0.0:
 			break
 		w.step({}, DT)
 	assert_true(w.ball.velocity.z < 0.0 and w.kick_in_air(), "coming down")
-	assert_true(AI.wants_fair_catch(w, land), "signal once it comes down with coverage there")
+	assert_true(AiKick.wants_fair_catch(w, land), "signal once it comes down with coverage there")
 
 func test_human_returner_is_never_auto_signaled() -> void:
 	var m := _punt_in_air()

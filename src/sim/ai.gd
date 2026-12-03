@@ -10,7 +10,13 @@ const World := preload("res://src/sim/world.gd")
 const BotDifficulty := preload("res://src/sim/bot_difficulty.gd")
 const Steer := preload("res://src/sim/ai_steer.gd")
 const RunAI := preload("res://src/sim/ai_run.gd")
+const Kick := preload("res://src/sim/ai_kick.gd")
 
+## Test switches, on in every real game. Off, that side's bots get no input for their off-ball
+## jobs (routes, blocks, coverage, kick lanes, breaking on a pass in the air #353), so a fixture
+## can place athletes and keep them there. Offense = world.offense_team; once the ball changes
+## hands, defense_enabled gates whoever pursues the carrier. Never switched off: a bot ball
+## carrier (QB reads and throws, runner), teammates escorting the carrier, a loose-ball scramble.
 var defense_enabled := true
 var offense_enabled := true
 
@@ -140,10 +146,10 @@ func think(world, human_ids: Array) -> Dictionary:
 	if in_air and not world.kick_live and not world.is_chaos():   # kick catches ignore the jump; chaos walls bend the path
 		_contest_jumps(world, human_ids)
 	if world.kick_live:
-		return _kick_coverage(world, human_ids, landing)
+		return Kick.coverage(world, human_ids, landing, offense_enabled, defense_enabled)
 	var pre_kick: bool = c != null and c.team == world.offense_team and world.kick_play in ["punt", "fg"] and not world.kicked
 	if pre_kick:
-		return _kick_protect(world, human_ids, c)
+		return Kick.protect(world, human_ids, c, offense_enabled, defense_enabled)
 	var ball_chasers := _nearest_to(world, landing, [profiles[0]["chasers"], profiles[1]["chasers"]]) if in_air else []
 	for a in world.athletes:
 		if human_ids.has(a.id):
@@ -218,7 +224,7 @@ func think(world, human_ids: Array) -> Dictionary:
 			out[a.id] = {"dir": to_r.normalized() if to_r.length() > 0.3 else Vector2.ZERO, "sprint": false}
 			continue
 		if in_air and ball_chasers.has(a.id) and (a.team != world.offense_team or world.is_eligible_receiver(a)):
-			if a.team != world.offense_team and not defense_enabled:
+			if not (offense_enabled if a.team == world.offense_team else defense_enabled):
 				continue
 			out[a.id] = Steer.arrive(a, landing)
 			continue
@@ -444,75 +450,3 @@ func _route_dir(world, a) -> Vector2:
 	if d.y < 0.0:
 		return Vector2.ZERO   # comeback route (curl): settle in the window, don't backpedal
 	return d if d.length_squared() > 0.0 else Vector2(0, 1)
-
-## Punt / field goal before the kick: a bot kicker kicks once the snap is in; the
-## line protects; rushers (DL) go for the block; the rest hold their spots.
-func _kick_protect(world, human_ids: Array, k) -> Dictionary:
-	var out := {}
-	if not human_ids.has(k.id) and world.play_time >= T.SNAP_TIME + 0.15:
-		_bot_kick(world, k)
-		if world.kicked:
-			return out
-	for a in world.athletes:
-		if human_ids.has(a.id) or a.id == k.id:
-			continue
-		if a.team == world.offense_team:
-			if not offense_enabled:
-				continue
-			if a.role == Athlete.Role.OL or a.role == Athlete.Role.C:
-				out[a.id] = Steer.protect(world, a, k)
-			elif world.kick_play == "punt":
-				out[a.id] = {"dir": Vector2(0, 1), "sprint": false}   # release into coverage
-		elif defense_enabled and a.role == Athlete.Role.DL:
-			out[a.id] = Steer.pursue(world, a, k)
-	return out
-
-func _bot_kick(world, k) -> void:
-	var cx: float = world.field.width / 2.0
-	if world.kick_play == "fg":
-		var dist: float = world.field.posts_y() - k.position.y
-		var p := clampf(World.kick_power_for("fg", dist + 6.0, T.CROSSBAR_HEIGHT + 2.0, world.gravity()), 0.0, 1.0)
-		world.kick(k.id, Vector2(cx, world.field.posts_y()), p)
-	else:
-		world.kick(k.id, Vector2(cx + (world.los_y - floorf(world.los_y)) * 6.0 - 3.0, k.position.y + 40.0), 0.86)
-
-## Bot fair-catch rule (#189), deterministic: once the punt/kickoff is coming down,
-## wave it off if any coverage man is within AI_FAIR_CATCH_PRESSURE of the landing spot.
-static func wants_fair_catch(world, landing: Vector2) -> bool:
-	if world.kick_play not in ["punt", "kickoff"] or not world.kick_free or world.ball.velocity.z >= 0.0:
-		return false
-	for a in world.athletes:
-		if a.team == world.offense_team and a.can_act() and a.position.distance_to(landing) <= T.AI_FAIR_CATCH_PRESSURE:
-			return true
-	return false
-
-## Kick in the air: coverage sprints to the landing spot in lanes; the nearest
-## returner settles under it and the rest of the return team forms a wall.
-func _kick_coverage(world, human_ids: Array, landing: Vector2) -> Dictionary:
-	var out := {}
-	if world.kick_play == "fg":
-		return out
-	var cx: float = world.field.width / 2.0
-	var ret = null
-	var rd := INF
-	for a in world.athletes:
-		if a.team != world.offense_team and a.can_act() and a.position.distance_to(landing) < rd:
-			rd = a.position.distance_to(landing)
-			ret = a
-	for a in world.athletes:
-		if human_ids.has(a.id):
-			continue
-		if a.team == world.offense_team:
-			if offense_enabled:
-				var lane := Vector2(landing.x + (a.home_x - cx) * 0.4, landing.y)
-				out[a.id] = {"dir": (lane - a.position).normalized(), "sprint": true}
-		elif defense_enabled:
-			if a == ret:
-				out[a.id] = Steer.arrive(a, landing)
-				if wants_fair_catch(world, landing):
-					world.signal_fair_catch(a.id)
-			else:
-				var wall := Vector2(landing.x + (a.home_x - cx) * 0.5, landing.y - 10.0)
-				out[a.id] = Steer.arrive(a, wall)
-	return out
-

@@ -11,10 +11,10 @@ if [ "$MODE" = "chaos" ]; then QUEUE=casual; PARTY="--mode=chaosball"; fi
 # dupname: competitive with both players named Ann (#59: seating must not be keyed by display name).
 NAME_B=Ben
 if [ "$MODE" = "dupname" ]; then QUEUE=competitive; NAME_B=Ann; fi
-. scripts/wait_lib.sh   # wait_for / log_has / show_logs: deadline polls, never fixed counts (#283)
+. scripts/wait_lib.sh   # wait_for / log_has / show_logs / kill_tree: deadline polls, never fixed counts (#283)
 LOGS=".mm-server.log .mm-a.log .mm-b.log"
 # fail WHAT: stop everything, say which step never happened, and show the log tails.
-fail() { kill ${A:-} ${B:-} $MM 2>/dev/null; wait ${A:-} ${B:-} $MM 2>/dev/null; echo "MM TEST FAIL ($MODE): $1"; show_logs $LOGS; exit 1; }
+fail() { kill_tree ${A:-} ${B:-} $MM; wait ${A:-} ${B:-} $MM 2>/dev/null; echo "MM TEST FAIL ($MODE): $1"; show_logs $LOGS; exit 1; }
 rm -f $LOGS
 "$GODOT" --headless --path . --import >/dev/null 2>&1 || true
 timeout $((60 + WAIT_SECS)) "$GODOT" --headless --path . -- --matchmaker --port="$MMPORT" > .mm-server.log 2>&1 &
@@ -29,7 +29,7 @@ B=$!
 started() { log_has "NET match started" .mm-a.log .mm-b.log && log_has "NET assigned athlete" .mm-a.log .mm-b.log; }
 ok=0
 wait_for "$WAIT_SECS" "$MM $A $B" started && ok=1
-kill $A $B $MM 2>/dev/null; wait $A $B $MM 2>/dev/null
+kill_tree $A $B $MM; wait $A $B $MM 2>/dev/null
 grep -hE "^MM |^QUEUE|NET match started|NET seats|NET assigned" .mm-server.log .mm-a.log .mm-b.log
 if grep -hE "SCRIPT ERROR|Parse Error" .mm-server.log .mm-a.log .mm-b.log | grep -q .; then
   grep -hE "SCRIPT ERROR|Parse Error|at: " .mm-server.log .mm-a.log .mm-b.log | head; echo "MM TEST FAIL (script errors)"; exit 1

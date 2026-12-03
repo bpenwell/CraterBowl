@@ -8,8 +8,9 @@ const NetSession := preload("res://src/net/net_session.gd")
 const DT := 1.0 / 60.0
 
 class LocalHost extends NetSession:
-	func _send(_target: int, _msg: Dictionary, _reliable: bool) -> void:
-		pass
+	var sent := []   # [target peer, message copy] per send
+	func _send(target: int, msg: Dictionary, _reliable: bool) -> void:
+		sent.append([target, msg.duplicate(true)])
 
 func _input_host() -> LocalHost:
 	var host := LocalHost.new()
@@ -145,6 +146,24 @@ func test_host_bounds_each_input_queue_and_clears_it_with_assignment() -> void:
 	assert_eq(host.take_input(4), {}, "the new assignment starts empty")
 	_receive_input(host, 1, Vector2.DOWN)
 	assert_eq(host.take_input(4).get("seq"), 1, "the new assignment starts a new sequence")
+	host.free()
+
+## #645: each seated peer gets its own input ack and nobody else's, so a snapshot doesn't grow
+## 16 bytes per client (13 clients pushed a 7v7 snapshot past ENet's MTU).
+func test_each_peer_snapshot_carries_only_its_own_ack() -> void:
+	var host := _input_host()
+	host.set_assignment(3, 5)
+	host.set_assignment(4, 9)
+	_receive_input(host, 7, Vector2.UP)
+	_receive_input(host, 11, Vector2.UP, 3)
+	host.take_input(0)
+	host.take_input(5)
+	host.sent.clear()
+	host.broadcast_snapshot({"k": "snap", "t": 1, "ack": host.acks()})
+	var acks := {}
+	for s in host.sent:
+		acks[s[0]] = s[1]["ack"]
+	assert_eq(acks, {2: {0: 7}, 3: {5: 11}, 4: {}}, "one snapshot per seated peer, each with only its own ack")
 	host.free()
 
 func test_bursty_inputs_match_delayed_reference_motion() -> void:

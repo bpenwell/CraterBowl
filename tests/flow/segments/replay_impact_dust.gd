@@ -35,7 +35,8 @@ func _tackle() -> void:
 	check(main.world.tackle(linebacker_id), "linebacker tackles the carrier")
 
 func _dust() -> Array[Node]:
-	return main.pres.find_children("*", "CPUParticles3D", true, false)
+	# Only impact dust: a touchdown just before this segment leaves fireworks under main.pres too (#486).
+	return main.pres.impact_dust.find_children("*", "CPUParticles3D", true, false)
 
 func _visible_dust() -> int:
 	var count := 0

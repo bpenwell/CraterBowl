@@ -27,6 +27,7 @@ const Routes := preload("res://src/sim/routes.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const PlayPaths := preload("res://src/ui/play_paths.gd")
 const W := preload("res://src/ui/editor_widgets.gd")
+const Controls := preload("res://src/ui/controls.gd")
 const SIZES := [3, 5, 7]
 
 var store_path := Store.DEFAULT_PATH
@@ -421,7 +422,7 @@ func _job_controls(p: Dictionary) -> void:
 	elif motion_on and Playbook.is_receiver_slot(slot):
 		_motion_toggle()
 		hint.text = "Click the board to draw his motion (never toward the line); right-click removes the last point. " \
-			+ "Space sends him in motion; the ball is snapped on the snap cue."
+			+ "%s sends him in motion; the ball is snapped on the snap cue." % Controls.hint("snap")
 	elif p["kind"] == "run" and slot == Playbook.carrier(p):
 		W.button(job_row, "Reset path", func(): _put("run", PackedVector2Array())).name = "ResetPath"
 		_motion_toggle()

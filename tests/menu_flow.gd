@@ -46,6 +46,18 @@ func _btn(root_node: Node, text: String) -> Button:
 			return n
 	return null
 
+## #286: Settings is up and its CONTROLS heading sits inside the panel's scroll viewport.
+func _controls_in_view(m) -> bool:
+	for c in m.content.get_children():
+		if c is Label and c.text == "CONTROLS":
+			return m.current == "settings" and m.content_scroll.get_global_rect().encloses(c.get_global_rect())
+	return false
+
+## #646: Settings is up and the rebind button for an action sits inside the panel's scroll viewport.
+func _bind_in_view(m, action: String) -> bool:
+	var b: Control = m.content.find_child("Bind_" + action, true, false)
+	return m.current == "settings" and b != null and m.content_scroll.get_global_rect().encloses(b.get_global_rect())
+
 ## #83: the Size row's state as "<pressed size>/<enabled|disabled>", e.g. "7/enabled".
 func _size_row(root_node: Node) -> String:
 	var on := []
@@ -212,9 +224,16 @@ func _setup() -> void:
 			var bind: Button = menu.content.find_child("Bind_snap", true, false)
 			bind.pressed.emit()
 			_key(KEY_K)],
+		[304, func():
+			# #649: K is the kick call, read literally by the match; binding Snap there is refused.
+			check(not launch.settings.bindings.has("snap") and not launch._xlate.has(KEY_K), "K refused for Snap")
+			check(menu.status_bar.visible and menu.status_label.text.contains("kick call"), "refusal says why: " + menu.status_label.text)
+			menu.content.find_child("Bind_snap", true, false).pressed.emit()
+			_key(KEY_Y)],
 		[306, func():
-			check(launch.settings.bindings.get("snap") == KEY_K, "rebind through real key press")
-			check(launch._xlate.get(KEY_K) == KEY_SPACE, "translation live")
+			check(launch.settings.bindings.get("snap") == KEY_Y, "rebind through real key press")
+			check(launch._xlate.get(KEY_Y) == KEY_SPACE, "translation live")
+			check(not menu.status_bar.visible, "a good rebind clears the refusal")
 			menu.show_screen("online")
 			menu.pick_size = 3
 			menu.pick_mode = "classic"   # earlier steps picked Chaosball; this host covers classic size
@@ -264,11 +283,11 @@ func _setup() -> void:
 		[962, func():
 			var g = current_scene
 			check(g.world.phase == g.World.Phase.PRESNAP, "old Space key disabled after rebind")
-			_key(KEY_K)],
+			_key(KEY_Y)],
 		[964, func():
 			var g = current_scene
-			check(g.world.phase != g.World.Phase.PRESNAP, "rebound K snaps the ball (real input path)")
-			_key(KEY_K, false)
+			check(g.world.phase != g.World.Phase.PRESNAP, "rebound Y snaps the ball (real input path)")
+			_key(KEY_Y, false)
 			var m := InputEventJoypadMotion.new()
 			m.axis = JOY_AXIS_LEFT_X
 			m.axis_value = 1.0
@@ -288,7 +307,7 @@ func _setup() -> void:
 			var help = launch._overlay.find_child("ControlsHelp", true, false)
 			var rows: Dictionary = help.rows("keyboard")
 			check(help.visible and rows.get("Grab") == ["R-CLICK"] and rows.get("Scoreboard") == ["TAB"]
-				and rows.get("Snap") == ["K"], "pause Controls lists the gameplay bindings (rebound snap K): %s" % str(rows))
+				and rows.get("Snap") == ["Y"], "pause Controls lists the gameplay bindings (rebound snap Y): %s" % str(rows))
 			button.pressed.emit()
 			check(not help.visible, "Controls toggles the existing help")
 			_key(KEY_ESCAPE)],
@@ -325,6 +344,33 @@ func _setup() -> void:
 				"private lobby keeps the menu's Chaosball 3v3 %s" % str(g.lobby.settings))
 			check(g.hud.text.contains("Chaosball 3v3"), "lobby HUD shows Chaosball 3v3")
 			launch.go_to_menu()],
+		[1130, func():
+			# #286: the footer's Controls link opens Settings at the Controls section, not its top.
+			current_scene.show_screen("replays")
+			_btn(current_scene.get_node("Footer"), "Controls").pressed.emit()],
+		[1132, func():
+			check(_controls_in_view(current_scene), "footer Controls link scrolls Settings to the Controls heading")
+			current_scene.content_scroll.scroll_vertical = 0],
+		[1134, func():
+			check(not _controls_in_view(current_scene), "Controls heading starts below the fold at Settings' top")
+			_btn(current_scene.get_node("Footer"), "Controls").pressed.emit()],
+		[1136, func():
+			check(_controls_in_view(current_scene), "footer Controls link scrolls there while Settings is already open")
+			current_scene.content_scroll.ensure_control_visible(current_scene.content.find_child("Bind_try2", true, false))],
+		[1138, func():
+			# #646: rebinding a low row (real key press) and Reset controls keep Settings scrolled there.
+			check(_bind_in_view(current_scene, "try2"), "Settings scrolled down to the last rebind row")
+			current_scene.content.find_child("Bind_try2", true, false).pressed.emit()
+			_key(KEY_B)],
+		[1140, func():
+			check(launch.settings.bindings.get("try2") == KEY_B and current_scene.content.find_child("Bind_try2", true, false).text == "B",
+				"last row rebound to B through a real key press")
+			check(_bind_in_view(current_scene, "try2"), "rebinding keeps the rebound row in the panel's view (#646)")
+			_btn(current_scene.content, "Reset controls to defaults").pressed.emit()],
+		[1142, func():
+			check(launch.settings.bindings.is_empty() and current_scene.content.find_child("Bind_try2", true, false).text == "2",
+				"Reset controls relabels the row back to its default")
+			check(_bind_in_view(current_scene, "try2"), "Reset controls keeps the row in the panel's view (#646)")],
 	]
 
 func _physics_process(_dt: float) -> bool:

@@ -12,9 +12,15 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 ## How it plays
 
 ### Automatic highlight replays (offline)
-- Highlights are plays tagged TOUCHDOWN, INTERCEPTION, FUMBLE LOST, TURNOVER or SACK, plus any gain or loss of 20+ yards.
+- Highlights are plays tagged TOUCHDOWN, INTERCEPTION, FUMBLE LOST, TURNOVER, SACK, BLOCKED PUNT or BLOCKED KICK,
+  plus any gain or loss of 20+ yards.
   A normal kick return is "kickoff return for 23 yd" (or "punt return"), not a TURNOVER. Its yards count from where
   it was fielded, and length alone doesn't make it a highlight. A touchdown or lost fumble does (#564).
+- Every blocked kick is a highlight, on purpose: a block is rare and is the play's big moment wherever the ball ends
+  up (#578). BLOCKED PUNT, or BLOCKED KICK for a field goal or extra point. The defense picking it up is a return
+  ("BLOCKED PUNT: punt return for 8 yd", yards from where they picked it up), not a FUMBLE LOST or TURNOVER. The
+  kicking team keeping it, or the ball rolling out of bounds, is "BLOCKED PUNT: punt for a loss of 12, out of
+  bounds", not a run. A fumble after someone has picked the ball up is still FUMBLE LOST.
 - 1.96 s after the whistle (`AUTO_REPLAY_DELAY`), a highlight replays once at 1×. By then a tackled carrier is back on his
   feet, so his whole fall is in the clip (#561; it was 1 s). The next play starts at 2 s.
   The clip runs at 0.35× from 1 s before the whistle to 0.5 s after it, which covers the contact.
@@ -55,9 +61,12 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - the play summary ("TOUCHDOWN: PASS FOR 31 YD")
   - the play number, game clock, down and distance, and highlight count
   - a progress bar, and the key hints as a backed bar of key + action pairs above the scorebug (#116)
-  The scorebug stays up. Live-only widgets are hidden during the replay and restored afterwards.
+  The scorebug stays up. Live-only widgets are hidden during the replay and restored afterwards, the event banner
+  among them: an auto highlight starts 1 s after the whistle, while a TURNOVER or BLOCKED PUNT banner is still up (#607).
 - Offline, the match is paused while you watch. Online, the host's match keeps running underneath, and your own
   input isn't sent while the replay shows.
+  Its rulings, score and network messages still happen, but its banners, camera shake, fireworks, crowd roar and
+  sound cues don't show over the replay (#567). The carrier glow is under the replayed ball carrier, not the live one.
 - A joiner can replay the downs their client received. New downs keep recording while a replay is on
   screen, so a play that finishes during the clip is available the next time they press V.
 - Players of the Game waits while a replay or the reel is on screen.
@@ -123,7 +132,8 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   like for a touchback, out of bounds, downed or fair catch. These have 0 yards and are never highlights. Each play stores:
   - the line of scrimmage, the offense and the QB at the snap
   - pass or run (a throw makes it a pass)
-  - tags from interception, recovery-turnover and sack events
+  - tags from interception, recovery-turnover, blocked-kick and sack events (the first pickup of a blocked
+    kick isn't a recovery-turnover; the sim's loose-ball `recovery` event carries its spot, `at`)
   - `whistle`, the frame it ended on. Since v8, `end` (where its clip stops) can be later (#561)
   - yards (end spot minus LOS, clamped to the goal lines; the offense always attacks +y)
   - a summary, a highlight flag, and the clock/down context
@@ -139,8 +149,11 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 - A file stamped above `Replay.VERSION` came from a newer build and is refused (#382): `load_file` returns false, keeps
   what was loaded, and sets `load_error` ("This replay is from a newer version of Crater Bowl (replay v9, this build reads
   up to v8). Update the game to watch it."). Picking one in **Main menu → Replays** keeps you on the menu with that reason
-  in the status tab. `--replay=FILE` prints `REPLAY load failed: <path>: <reason>` (it then starts a normal match: #501).
-  The list doesn't show versions yet (#502).
+  in the status tab. The list doesn't show versions yet (#502).
+- A replay launch whose file won't load (newer build, not a replay, or gone) never starts a match instead (#501). A
+  menu launch, such as the post-game **Watch replay** button (which skips the Replays screen's check), goes back to the
+  menu with the reason in the status tab. The game overview stays: the menu reopens on it and the footer still offers
+  **Last game** (#594). `-- --replay=FILE` prints `REPLAY load failed: <path>: <reason>` and exits 1.
 
 ## Design decisions
 - Playback is view-only: views read interpolated replay frames, and the sim is never rewound, so replay can't desync a match.
@@ -169,6 +182,11 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   holder's hand. Opening a replay mid-handoff ends the live exchange so it can't pose the replayed hands.
 - Playback hides dust from live tackles and breakups. Live contacts can emit dust again as soon
   as you return to the match (#438).
+- One gate keeps the live match's effects off a replay (#567): `presentation.gd` `on_event` only keeps its bookkeeping
+  (the passer, the overlay's play summary and flag) while `main.replay_active`, `overlay.gd` `refresh` hides every
+  banner (event ones and the FIRST DOWN / SWITCH ENDS ones it derives), and the Sfx component drops the live cues
+  (and its huddle state, so a huddle that broke under the replay doesn't clap when it closes).
+  A banner up when the replay opens is cut too. Fireworks already in the sky when V is pressed burn out on their own.
 - Newer replay files are refused, not loaded with a warning (#382). Every version so far shares one frame layout, but a
   newer one may not, and a misread layout plays garbage with nothing to say why. Refusing is the one behaviour that can't
   mislead. Bump `Replay.VERSION` whenever the file layout or a field's meaning changes; additive flag bits that older
@@ -199,6 +217,8 @@ post-game overview or the command line. Online skip votes, a free camera and cli
     the version check (newer refused with a reason, current / older / unstamped load, save stamps `VERSION`)
   - `tests/visual/replay_newer_version_test.gd`: picking a newer file in the Replays menu stays on the menu with the
     reason (capture `replay-newer-version-refused`)
+  - `tests/visual/replay_load_failed_test.gd`: Watch replay on a newer file, and a menu launch of a missing one, return
+    to the menu with the reason (capture `replay-load-failed-menu-status`); `tests/test_replay_launch.gd`: the CLI exits 1
   - `tests/test_stumble.gd` (stumble bits in recorded frames) and `tests/visual/stumble_test.gd` (`stumble-replay`: the
     lean from the V instant replay's flags alone)
   - `tests/visual/replay_poses_test.gd`: a staged block, catch and fair catch, recorded and replayed: captures
@@ -218,6 +238,10 @@ post-game overview or the command line. Online skip votes, a free camera and cli
     `tests/visual/replay_field_goal_test.gd` (a field goal, replayed with V): capture `replay-field-goal-label`
   - `tests/test_kicking.gd` (real kickoff and punt returns), `tests/test_replay.gd` and
     `tests/visual/replay_kick_return_label_test.gd` (a long kickoff return, replayed with V): capture `replay-kick-return-label`
+  - `tests/test_kicking.gd` (real blocked kicks: returned by the defense, scoop and score, kept by the kicking team,
+    rolled out of bounds), `tests/test_replay.gd` (a real fumble after the block) and
+    `tests/visual/replay_blocked_punt_label_test.gd` (a blocked punt run back, replayed with V): capture
+    `replay-blocked-punt-label`
   - `tests/test_replay_fall.gd` (clip length, slow motion, fall data and bad files, v7 files, celebrations, joiners) and
     `tests/visual/replay_fall_test.gd`: a tackle, a fumble and touchdowns by a runner and a diver, each measured live and
     replayed (pause, seek, blends, exit). Captures `replay-fall`, `replay-get-up`, `replay-fumble-fall` and
@@ -228,6 +252,9 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - `tests/visual/replay_handoff_test.gd` and the `replay_pose_handoff` flow segment: a prone diver and a live taunt
     across V open and close (no blend, prone again, bubble hidden then back, no jog on the spot): captures
     `replay-handoff-open`, `replay-handoff-live`
+  - `tests/visual/replay_live_touchdown_test.gd` and the `replay_live_touchdown` flow segment: the host scores a live
+    touchdown under a paused replay (no banner, shake, fireworks, crowd or whistle; the glow under the replayed QB;
+    no huddle clap on V; the next live event shows after V): capture `replay-live-touchdown`
   - `tests/game_flow.gd` (real keys): V replay, auto highlight after a TD, overlay, camera, frame-step, skip,
     no re-trigger, widgets restored, final whistle ends an auto highlight, the reel at FINAL with postgame waiting
   - `tests/test_out_of_game.gd`: replay listing

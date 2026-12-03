@@ -67,7 +67,7 @@ func _run() -> void:
 	game.series.clock.remaining = 0.0
 	game.next_play()
 	check(game.series.is_final() and not game.saved_replay.is_empty(), "final saved the hosted match")
-	check(game.open_replay(game.saved_replay), "opened the saved recording")
+	check(game.open_replay(game.saved_replay) == "", "opened the saved recording")
 	if not game.replay_viewer or game.replay.plays.size() < 2:
 		finish()
 		return

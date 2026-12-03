@@ -25,7 +25,8 @@ var settings_path := SettingsStore.DEFAULT_PATH
 var menu_visited := false        # the boot-time "skip menu" rule applies only once
 var last_status := ""             # message shown on the menu after returning (e.g. "Disconnected")
 var from_menu := false            # the current match was started from the menu (post-game returns to it)
-var last_match := {}              # post-game overview handed to the lobby (main.gd _finish_postgame)
+var last_match := {}              # post-game overview handed to the lobby (main.gd _finish_postgame); a launch
+                                  # that never starts keeps it (main.gd _show_connection_failure, #594)
 var _overlay: CanvasLayer
 var _xlate := {}             # pressed key -> default key (rebinding)
 var _key_held := {}          # pressed key -> default key we synthesized a press for
@@ -101,7 +102,6 @@ static func _copy_tree(src: String, dst: String, copied: Array) -> void:
 func start_game(opts: Dictionary) -> void:
 	options = opts.duplicate()
 	from_menu = true
-	last_match = {}
 	if settings.player_name != "" and not options.has("name"):
 		options["name"] = settings.player_name
 	get_tree().paused = false

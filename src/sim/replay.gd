@@ -95,14 +95,21 @@ func record_event(n: String, d: Dictionary) -> void:
 		"kick":
 			p["kick"] = d.get("kind", "")
 		"kick_catch":   # fielded: the other team having it is the return, not a turnover (#564)
-			p["kind"] = "%s return" % ("kick" if p.get("kick", "") in ["", "fg"] else p["kick"])
-			if d.get("at") is Vector2:   # a catch can be a bit past the goal line
-				p["return_from"] = clampf(d["at"].y, _world.field.goal_line_a(), _world.field.goal_line_b()) if _world else d["at"].y
+			_start_return(p, d, "kick" if p.get("kick", "") in ["", "fg"] else p["kick"])
+		"kick_blocked":   # a loose ball the kicking team still owns (#578)
+			var kick := "punt" if p.get("kick", "") == "punt" else "kick"
+			p["kind"] = kick
+			p["blocked"] = true
+			tags.append("BLOCKED " + kick.to_upper())
 		"interception":
 			if not tags.has("INTERCEPTION"):
 				tags.append("INTERCEPTION")
 		"recovery":
-			if d.get("turnover", false) and not tags.has("FUMBLE LOST"):
+			# The first pickup of a blocked kick: the return team's is a return, not a fumble (#578).
+			if p.erase("blocked"):
+				if d.get("turnover", false):
+					_start_return(p, d, p["kind"])
+			elif d.get("turnover", false) and not tags.has("FUMBLE LOST"):
 				tags.append("FUMBLE LOST")
 	if END_EVENTS.has(n) or PlaySummary.KICK_ENDS.has(n):
 		p["end"] = frames.size()
@@ -110,6 +117,12 @@ func record_event(n: String, d: Dictionary) -> void:
 		PlaySummary.finish(plays[_open], _open, n, d, _world.field if _world else null)
 		_tail = -1 if PlaySummary.KICK_ENDS.has(n) else _open   # nobody is tackled or scores: no dead time (#565)
 		_open = -1
+
+## The return team has the kick: its yards count from `d.at`, where they got it (at most the goal line).
+func _start_return(p: Dictionary, d: Dictionary, kick: String) -> void:
+	p["kind"] = "%s return" % kick
+	if d.get("at") is Vector2:   # a catch can be a bit past the goal line
+		p["return_from"] = clampf(d["at"].y, _world.field.goal_line_a(), _world.field.goal_line_b()) if _world else d["at"].y
 
 ## The ball has left the passer's hands by the next recorded frame, so the move starts on it.
 func _record_move(n: String, d: Dictionary) -> void:
@@ -302,6 +315,9 @@ func _limit() -> float:
 func ended() -> bool:
 	return frames.is_empty() or time >= _limit()
 
+func phase() -> int:   # the recorded World.Phase at the current time (-1: nothing recorded)
+	return int(frames[clampi(int(floor(time)), 0, frames.size() - 1)][0]) & PHASE_MASK if not frames.is_empty() else -1
+
 func athlete_count() -> int:
 	return 0 if frames.is_empty() else (frames[0].size() - HEADER) / PER_ATHLETE
 
@@ -323,9 +339,7 @@ func sample() -> Dictionary:
 	var landed := []
 	var down := []
 	var vel := []
-	var to := mini(i + 1, frames.size() - 1)   # the last frame keeps the speed he arrived with
-	var now: PackedFloat32Array = frames[to]
-	var before: PackedFloat32Array = frames[maxi(to - 1, 0)]
+	var before: PackedFloat32Array = frames[maxi(j - 1, 0)]   # the last frame keeps the speed he arrived with
 	for n in athlete_count():
 		var o := HEADER + n * PER_ATHLETE
 		pos.append(Vector2(lerpf(a[o], b[o], k), lerpf(a[o + 1], b[o + 1], k)))
@@ -335,7 +349,7 @@ func sample() -> Dictionary:
 		jump.append(lerpf(left, next, k) if left > 0.0 and next > 0.0 else left)   # smooth in the air
 		landed.append(_landed(n, i))
 		down.append(_down_since(n, i))
-		var v := Vector2(now[o] - before[o], now[o + 1] - before[o + 1]) * FPS
+		var v := Vector2(b[o] - before[o], b[o + 1] - before[o + 1]) * FPS
 		vel.append(v if v.length() < MAX_SPEED else Vector2.ZERO)
 	return {"ball": Vector3(lerpf(a[1], b[1], k), lerpf(a[2], b[2], k), lerpf(a[3], b[3], k)), "pos": pos, "flags": flags, "phase": int(a[0]) & PHASE_MASK,
 		"jump": jump, "landed": landed, "down": down, "vel": vel, "moves": active_moves()}

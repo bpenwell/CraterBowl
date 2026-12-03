@@ -6,6 +6,8 @@ extends "res://tests/test_case.gd"
 
 const Controls := preload("res://src/ui/controls.gd")
 const Settings := preload("res://src/ui/settings_store.gd")
+const Wheel := preload("res://src/game/taunt_wheel.gd")
+const BlockingCoach := preload("res://src/sim/blocking_coach.gd")
 
 const TMP := "user://test_controls_settings.cfg"
 
@@ -58,6 +60,22 @@ func test_hint_copy_names_new_keys() -> void:
 	assert_true(help.find("T performs") < 0, "no stale taunt copy")
 	assert_true(help.find("wheel: pick taunt") < 0, "the mouse wheel no longer picks taunts (#139)")
 
+## #215: in-match hints name the player's bound key (Controls.hint), not the default.
+## Taunt is X by default (#517), so the rebind goes to Z to tell the two apart.
+func test_hints_name_the_bound_key() -> void:
+	var b := Controls.rebind({}, "taunt", KEY_Z)
+	assert_eq(Wheel.hub_lines("nope", b)[1], "RELEASE Z", "taunt rebound to Z: the wheel hub says Z")
+	assert_eq(Wheel.hub_lines("nope", {})[1], "RELEASE X", "default taunt key")
+	assert_eq(Wheel.hub_lines("", b), ["TAUNT", "DRAG TO PICK"], "nothing highlighted yet")
+	assert_eq(Controls.hint("snap", {"snap": KEY_B}), "B", "rebound snap")
+	assert_eq(Controls.hint("snap"), "Space", "no Launch settings here: the default")
+	# src/sim can't see bindings: its text carries {action} and the HUD fills the key in.
+	var dip := BlockingCoach.coach_line(BlockingCoach.O.SLIP, "dip")
+	assert_true(dip.contains("{snap}"), "coach line leaves the key to the HUD: %s" % dip)
+	assert_true(Controls.fill(dip, {"snap": KEY_B}).contains("JUMP (B) OVER A DIP"), "filled with the bound key")
+	assert_eq(Controls.fill("{snap} TO SNAP NOW", {}), "SPACE TO SNAP NOW", "default, upper case like the HUD")
+	assert_eq(Controls.fill("NO KEYS {", b), "NO KEYS {", "text without a token is unchanged")
+
 ## #134: the Pause -> Controls page.
 static func _row(sections: Array, label: String) -> Dictionary:
 	for s in sections:
@@ -84,7 +102,7 @@ func test_controls_page_sections_short_and_small() -> void:
 	assert_true(consts.has("ACTIONS") and not consts.has("OTHER_CONTROLS"), "the footer wall is gone")
 
 func test_controls_page_lists_every_action_with_its_bound_key() -> void:
-	var b := Controls.rebind(Controls.rebind({}, "dash", KEY_X), "try1", KEY_7)
+	var b := Controls.rebind(Controls.rebind({}, "dash", KEY_X), "try1", KEY_8)
 	for bindings in [{}, b]:
 		var listed := {}
 		for which in ["keyboard", "more"]:
@@ -95,7 +113,7 @@ func test_controls_page_lists_every_action_with_its_bound_key() -> void:
 		for a in Controls.ACTIONS:
 			assert_true(listed.has(a[0]), "%s is on the Keyboard or More tab" % a[0])
 	assert_eq(_row(Controls.page("keyboard", b), "Dash")["keys"], ["X"], "rebound dash shows X")
-	assert_eq(_row(Controls.page("more", b), "Extra point")["keys"], ["7"], "rebound try shows 7")
+	assert_eq(_row(Controls.page("more", b), "Extra point")["keys"], ["8"], "rebound try shows 8")
 	assert_eq(_row(Controls.page("keyboard", {}), "Move")["keys"], ["W", "A", "S", "D"], "WASD")
 	assert_eq(_row(Controls.page("more", {}), "Break stance")["note"], "x2", "double-tap shown")
 
@@ -184,3 +202,40 @@ func test_settings_file_migrates_once() -> void:
 	u.load_file(TMP)
 	assert_eq(u.bindings, {}, "never rebound: new defaults")
 	DirAccess.remove_absolute(TMP)
+
+## #649: a key the match reads literally (K kick call, replay , . [ ] ...) can't take an action:
+## Launch would translate it before main.gd saw it, and the key's own function would go dead.
+func test_reserved_match_keys_are_refused() -> void:
+	assert_eq(Controls.rebind({}, "snap", KEY_K), {}, "Snap onto K (kick call) is refused")
+	var b := {"throw": KEY_Y}
+	assert_eq(Controls.rebind(b, "throw", KEY_BACKSPACE), b, "a refusal keeps the old binding")
+	assert_true(Controls.refusal(KEY_K).contains("kick call"), "the refusal says why: " + Controls.refusal(KEY_K))
+	assert_eq(Controls.refusal(KEY_Y), "", "a free key is fine")
+	assert_eq(Controls.rebind({}, "snap", KEY_Y), {"snap": KEY_Y}, "a free key still binds")
+	for a in Controls.ACTIONS:
+		assert_true(not Controls.RESERVED_KEYS.has(a[2]), "%s's default key isn't reserved" % a[0])
+
+## Keeps RESERVED_KEYS in sync with the match: every KEY_ literal under src/game is an action's
+## default key (it moves with the action) or reserved. A new fixed key fails here until reserved.
+func test_reserved_keys_cover_match_literals() -> void:
+	var known := Controls.RESERVED_KEYS.duplicate()
+	for a in Controls.ACTIONS:
+		known[a[2]] = a[0]
+	var re := RegEx.create_from_string("\\bKEY_[A-Z0-9_]+")
+	var seen := 0
+	for path in _gd_files("res://src/game"):
+		for m in re.search_all(FileAccess.get_file_as_string(path)):
+			var token := m.get_string()
+			var key := OS.find_keycode_from_string(token.trim_prefix("KEY_").replace("_", " "))   # 0 = unknown name
+			seen += 1
+			assert_true(token == "KEY_NONE" or known.has(key), "%s in %s is neither an action key nor in Controls.RESERVED_KEYS" % [token, path])
+	assert_true(seen > 40, "the scan sees main.gd's key literals (%d)" % seen)
+
+func _gd_files(dir: String) -> Array:
+	var out := []
+	for f in DirAccess.get_files_at(dir):
+		if f.ends_with(".gd"):
+			out.append(dir.path_join(f))
+	for d in DirAccess.get_directories_at(dir):
+		out.append_array(_gd_files(dir.path_join(d)))
+	return out

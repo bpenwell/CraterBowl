@@ -1,2 +1,18 @@
+# LF everywhere, whatever the client's core.autocrlf (#511, #545). Bash in WSL/CI fails on CRLF
+# scripts, and Godot writes LF .import/.tscn/.tres/project.godot on every platform, so a CRLF
+# checkout shows those files as modified after every import.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.glb binary
+*.blend binary
+*.ogg binary
+*.wav binary
+*.mp3 binary
+*.ttf binary
+*.otf binary
+
 # Append-only logs: keep both sides when two branches add an entry at the same spot.
 docs/optimization/LOG.md merge=union

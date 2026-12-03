@@ -80,7 +80,6 @@ func steps() -> Array:
 			check(main.world.play_name == "Verticals" and not main.world.custom_play.is_empty(), "it opens on the playbook's first play (%s)" % main.world.play_name)],
 		[6, func():
 			check(main.picking_play() and main.play_practice.bar.visible, "the line bar shows with the play-call menu")
-			main.pres.overlay.picker.tabs[0].pressed.emit()   # ALL: the menu keeps the last tab (playbook_call leaves RUN)
 			check(main.pres.overlay.picker.book_l.text == "MY OFFENSE 7V7", "the menu shows the playbook (%s)" % main.pres.overlay.picker.book_l.text)],
 		[7, func():
 			check(_card(PLAY) != null, "the menu lists the playbook's plays")

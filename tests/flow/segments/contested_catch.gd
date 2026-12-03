@@ -23,14 +23,12 @@ func steps() -> Array:
 			w.find_role(1, main.Athlete.Role.CB).position = Vector2(15.0, 40.0)
 			main.aim_point = Vector2(15.0, 40.0)
 			flow._key(KEY_J)
-			check(w.forward_pass_thrown, "J throws into the contest")
-			# Resolve this pass with fixed positions before bots can chase the ball.
-			for tick in 90:
-				if w.ball.state != w.Ball.State.IN_FLIGHT:
-					break
-				w.step({}, 1.0 / w.Tick.HZ)],
-		[9, func():
+			check(w.forward_pass_thrown, "J throws into the contest")],
+		# The real frame loop flies the pass: with both bot sides off, nobody chases it (#353).
+		[70, func():
 			var w = main.world
+			check(w.find_role(0, main.Athlete.Role.WR).position.distance_to(Vector2(15.95, 40.0)) < 0.3,
+				"offense_enabled = false keeps the receiver off the ball (%s)" % w.find_role(0, main.Athlete.Role.WR).position)
 			var cb = w.find_role(1, main.Athlete.Role.CB)
 			check(w.ball.is_held_by(cb.id) and w.possession_team() == 1 and w.phase == w.Phase.LIVE,
 				"the defender wins a live interception (holder %d, phase %d, ruling %s)" % [w.ball.holder_id, w.phase, main.last_whistle])

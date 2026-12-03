@@ -582,7 +582,22 @@ func test_kick_play_yards_and_no_sack() -> void:
 	w.event.emit("kick", {"by": 1, "kind": "punt"})
 	w.event.emit("kick_blocked", {"by": 9, "team": 1 - w.offense_team, "at": Vector2(20, w.los_y)})
 	w.event.emit("tackle", {"carrier": 1, "team": w.offense_team, "spot": Vector2(20, w.los_y - 7.0)})
-	assert_eq(r.plays[-1]["tags"], [], "the punter falls on his blocked punt: no SACK")
+	assert_eq(r.plays[-1]["tags"], ["BLOCKED PUNT"], "the punter falls on his blocked punt: no SACK")
+
+## #578: picking up a blocked kick isn't a fumble, but a real fumble after it still is.
+func test_fumble_after_a_blocked_kick_is_lost() -> void:
+	var s := _rec()
+	var w: World = s[0]
+	var r: Replay = s[2]
+	var dfn := 1 - w.offense_team
+	w.event.emit("snap", {"qb": 1}); _play(w, r, 10)
+	w.event.emit("kick", {"by": 1, "kind": "fg"})
+	w.event.emit("kick_blocked", {"by": 9, "team": dfn, "at": Vector2(20, 60)})
+	w.event.emit("recovery", {"by": 9, "team": dfn, "turnover": true, "at": Vector2(20, 58)})
+	w.event.emit("fumble", {"carrier": 9, "by": 1})
+	w.event.emit("recovery", {"by": 1, "team": w.offense_team, "turnover": true})
+	w.event.emit("tackle", {"carrier": 1, "team": w.offense_team, "spot": Vector2(20, 50)})
+	assert_eq(r.plays[0]["summary"], "BLOCKED KICK + FUMBLE LOST: change of possession")
 
 func test_highlight_clip_slowmo_and_reel() -> void:
 	var r := _synthetic()

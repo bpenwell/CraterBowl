@@ -49,6 +49,4 @@ func steps() -> Array:
 			check(s.score == [13, 7], "6 points, no try (%s)" % str(s.score))],
 		[30, func():
 			check(main.pres.overlay.clock_l.text == "FINAL/OT", "scorebug reads FINAL/OT (%s)" % main.pres.overlay.clock_l.text)],
-		# Let the touchdown fireworks (3.5 s) burn out so later segments that count particles start clean (#486).
-		[24 + 215, func(): check(main.pres.find_children("*", "CPUParticles3D", true, false).is_empty(), "fireworks gone")],
 	]

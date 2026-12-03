@@ -259,9 +259,15 @@ func take_input(aid: int) -> Dictionary:
 func acks() -> Dictionary:
 	return _input_acks.duplicate()
 
+## Each seated peer gets the snapshot with only its own input ack: an ack for every client grew
+## the shared packet 16 bytes per client, past ENet's MTU in a full 7v7 (#645).
 func broadcast_snapshot(snap: Dictionary) -> void:
-	if mode == Mode.SERVER and not peer_athlete.is_empty():
-		_send(0, snap, false)
+	if mode != Mode.SERVER:
+		return
+	for id in peer_athlete:
+		var aid: int = peer_athlete[id]
+		snap["ack"] = {aid: _input_acks[aid]} if _input_acks.has(aid) else {}
+		_send(id, snap, false)
 
 func broadcast_event(n: String, d: Dictionary) -> void:
 	if mode == Mode.SERVER and not peer_athlete.is_empty():
@@ -269,7 +275,7 @@ func broadcast_event(n: String, d: Dictionary) -> void:
 
 func broadcast_lobby(state: Dictionary) -> void:
 	if mode == Mode.SERVER and not api.get_peers().is_empty():
-		_send(0, {"k": "lobby", "s": state}, true)
+		_send(0, {"k": "lobby", "s": state, "v": protocol_version}, true)
 
 func take_lobby_actions() -> Array:
 	var out := lobby_actions
@@ -302,6 +308,14 @@ func _refused_by_host(reason: String, version_mismatch: bool) -> void:
 	refused.emit(refused_reason)
 	peer.close.call_deferred()
 
+## Client (#224, #317): a pre-#165 host never checked our hello, so check the `v` on its first
+## `lobby` or `welcome`. A missing or different version hangs up like a version refusal.
+func _host_version_ok(msg: Dictionary) -> bool:
+	var why := P.host_version_refusal(msg.get("v"), protocol_version)
+	if why != "":
+		_refused_by_host(why, true)
+	return why == ""
+
 # ---- both ----
 func _on_packet(from: int, bytes: PackedByteArray) -> void:
 	var msg = bytes_to_var(bytes)   # never decodes objects
@@ -329,15 +343,10 @@ func _on_packet(from: int, bytes: PackedByteArray) -> void:
 			if mode == Mode.SERVER and lobby != null and lobby.players.has(from) and msg.get("act") is Dictionary:
 				lobby_actions.append([from, msg["act"]])
 		"lobby":
-			if mode == Mode.CLIENT and from == 1 and msg.get("s") is Dictionary:
+			if mode == Mode.CLIENT and from == 1 and msg.get("s") is Dictionary and _host_version_ok(msg):
 				lobby_received.emit(msg["s"])
 		"welcome":
-			if mode == Mode.CLIENT and from == 1:
-				# #224: a pre-#165 host never checked our hello, so check its version here.
-				var host_refusal := P.host_version_refusal(msg.get("v"), protocol_version)
-				if host_refusal != "":
-					_refused_by_host(host_refusal, true)
-					return
+			if mode == Mode.CLIENT and from == 1 and _host_version_ok(msg):
 				var size = msg.get("size", 7)
 				var rules = msg.get("mode", "classic")
 				var aid = msg.get("aid")

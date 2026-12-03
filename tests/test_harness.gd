@@ -23,5 +23,15 @@ func test_visual_guard_skips_only_engine_directories() -> void:
 	for path in [settings, vulkan, replays, fixture.path_join("logs"), fixture.path_join("shader_cache"), fixture]:
 		DirAccess.remove_absolute(path)
 
+func test_isolated_runs_keep_user_data_in_the_temp_dir() -> void:
+	# check.sh and perf.sh isolate user:// by pointing XDG_DATA_HOME (Linux) and APPDATA (Windows) at a
+	# temp dir. Exporting only the Linux one let Windows runs overwrite the player's real saves (#580).
+	var isolated := OS.get_environment("XDG_DATA_HOME").replace("\\", "/")
+	if isolated.is_empty():
+		return  # run alone (test.sh), nothing was isolated
+	var user := OS.get_user_data_dir().replace("\\", "/")
+	assert_true(user.begins_with(isolated.path_join("")),
+		"user:// %s is outside the isolated XDG_DATA_HOME %s (on Windows, export APPDATA too)" % [user, isolated])
+
 func test_harness_runs() -> void:
 	assert_eq(1 + 1, 2, "math")

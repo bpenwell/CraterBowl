@@ -603,6 +603,7 @@ func test_blocked_kick_is_live_scoop_and_score() -> void:
 	var w := m.world
 	_fourth_down(m, 70.0)
 	m.call_kick("fg")
+	var replay := _replay(w)
 	w.snap()
 	_steps(w, 30)
 	var k := w.kicker()
@@ -628,38 +629,124 @@ func test_blocked_kick_is_live_scoop_and_score() -> void:
 	dl.position = Vector2(20, -0.5)
 	_steps(w, 2)
 	assert_true(events.has("touchdown"), "scoop and score")
+	# #578: a scoop-and-score is a return of the blocked kick, not a lost fumble.
+	var p: Dictionary = replay.plays[-1]
+	assert_eq(p["tags"], ["BLOCKED KICK", "TOUCHDOWN"])
+	assert_eq(p["summary"], "BLOCKED KICK + TOUCHDOWN: kick return for %d yd" % int(round(ev_data["recovery"]["at"].y - w.field.goal_line_a())))
+	assert_true(p["highlight"])
 	m.next_play()
 	assert_eq(m.score[1], 6)
 
-func test_blocked_punt_recovered_by_kicking_team_short_is_turnover_on_downs() -> void:
-	var m := _match(30.0)
-	var w := m.world
+## Snap a punt from the own 30 and block it for real (#578): the ball is loose and everyone but the
+## punter and the blocking DL is parked. Returns [replay recorder, punter, DL].
+func _block_punt(m) -> Array:
+	var w = m.world
 	_fourth_down(m, 30.0)
 	m.call_kick("punt")
+	var replay := _replay(w)
 	w.snap()
 	_steps(w, 30)
-	var k := w.kicker()
-	var dl := w.find_role(1, R.DL)
+	var k = w.kicker()
+	var dl = w.find_role(1, R.DL)
 	_park_all_but(w, [k.id, dl.id])
 	dl.position = k.position + Vector2(0, 1.5)
 	w.kick(k.id, Vector2(w.field.width / 2.0, 70.0), 0.8)
 	_steps(w, 3)
 	assert_true(events.has("kick_blocked"))
-	dl.position = Vector2(-1.5, dl.position.y)
+	return [replay, k, dl]
+
+## `a` runs onto the loose ball until someone holds it.
+func _scoop(w, a) -> void:
 	for i in 200:
-		k.position = Vector2(w.ball.position.x, w.ball.position.y)
+		a.position = Vector2(w.ball.position.x, w.ball.position.y)
 		w.step({}, DT)
 		if w.ball.state == w.ball.State.HELD:
-			break
+			return
+
+func test_blocked_punt_recovered_by_kicking_team_short_is_turnover_on_downs() -> void:
+	var m := _match(30.0)
+	var w := m.world
+	var b := _block_punt(m)
+	var k: Athlete = b[1]
+	var dl: Athlete = b[2]
+	dl.position = Vector2(-1.5, dl.position.y)
+	_scoop(w, k)
 	assert_true(w.ball.is_held_by(k.id), "punter falls on it")
+	assert_true(ev_data["recovery"].get("blocked_kick", false) and not ev_data["recovery"]["turnover"], "#607: the blocked kick's pickup, the kicker's ball")
 	var lb := w.find_role(1, R.LB)
 	lb.position = k.position + Vector2(0, 0.9)
 	lb.facing = Vector2(0, -1)
 	w.tackle(lb.id)
 	_steps(w, 30)
+	# #578: the kicking team keeping its own blocked punt is neither a run nor a turnover.
+	var p: Dictionary = b[0].plays[-1]
+	var lost := 30.0 - float(ev_data["tackle"]["spot"].y)
+	assert_true(lost > 0.0, "tackled behind the line")
+	assert_eq(p["tags"], ["BLOCKED PUNT"])
+	assert_eq(p["summary"], "BLOCKED PUNT: punt for a loss of %d" % int(round(lost)))
+	assert_true(p["highlight"], "a block is a highlight")
 	var out := m.next_play()
 	assert_eq(out["outcome"], "turnover_on_downs")
 	assert_eq(w.offense_team, 1)
+
+## #578: the defense picking up a blocked punt runs it back; that's no FUMBLE LOST or TURNOVER.
+func test_blocked_punt_returned_by_the_defense() -> void:
+	var m := _match(30.0)
+	var w := m.world
+	var b := _block_punt(m)
+	var k: Athlete = b[1]
+	var dl: Athlete = b[2]
+	k.position = Vector2(-1.5, k.position.y)
+	_scoop(w, dl)
+	assert_true(w.ball.is_held_by(dl.id), "the blocker scoops it")
+	assert_true(ev_data["recovery"]["turnover"], "the sim's recovery is a change of possession")
+	assert_true(ev_data["recovery"].get("blocked_kick", false), "#607: flagged as the blocked kick's pickup, so the banner says no TURNOVER")
+	dl.position += Vector2(0, -6.0)   # runs it back toward the kicking team's goal
+	k.position = dl.position + Vector2(0, -0.9)
+	k.facing = Vector2(0, 1)
+	w.tackle(k.id)
+	_steps(w, 30)
+	assert_true(events.has("tackle"), str(events))
+	var p: Dictionary = b[0].plays[-1]
+	var yards := float(ev_data["recovery"]["at"].y) - float(ev_data["tackle"]["spot"].y)
+	assert_true(yards > 3.0, "ran it back (%.1f yd)" % yards)
+	assert_near(p["yards"], yards, 0.01, "from where he picked it up")
+	assert_eq(p["tags"], ["BLOCKED PUNT"])
+	assert_eq(p["summary"], "BLOCKED PUNT: punt return for %d yd" % int(round(yards)))
+	assert_true(p["highlight"])
+
+## #607: only the first pickup of a blocked kick is flagged; a real fumble after it is a plain recovery.
+func test_fumble_after_a_blocked_punt_is_not_the_blocks_pickup() -> void:
+	var m := _match(30.0)
+	var w := m.world
+	var b := _block_punt(m)
+	var k: Athlete = b[1]
+	var dl: Athlete = b[2]
+	k.position = Vector2(-1.5, k.position.y)
+	_scoop(w, dl)
+	assert_true(ev_data["recovery"].get("blocked_kick", false), "the scoop is the block's pickup")
+	w._fumble(dl, k)
+	ev_data.erase("recovery")
+	_scoop(w, k)
+	assert_true(w.ball.is_held_by(k.id), "the punter recovers the fumble")
+	assert_true(ev_data["recovery"]["turnover"] and not ev_data["recovery"].has("blocked_kick"), "a fumble lost: %s" % [ev_data["recovery"]])
+
+## #578: a blocked punt nobody picks up that rolls out of bounds isn't a run.
+func test_blocked_punt_out_of_bounds() -> void:
+	var m := _match(30.0)
+	var w := m.world
+	var b := _block_punt(m)
+	for a in [b[1], b[2]]:
+		a.position = Vector2(w.field.width / 2.0, 80.0)   # nobody near the ball
+	w.ball.position.x = 1.0
+	w.ball.velocity.x = -3.0   # bounces toward the near sideline
+	_run_until_dead(w, 300)
+	assert_true(events.has("out_of_bounds"), str(events))
+	assert_true(not events.has("recovery"), "nobody touched it")
+	var p: Dictionary = b[0].plays[-1]
+	var lost := 30.0 - float(ev_data["out_of_bounds"]["spot"].y)
+	assert_eq(p["summary"], "BLOCKED PUNT: punt for a loss of %d, out of bounds" % int(round(lost)))
+	assert_true(p["highlight"])
 
 # --- Bots -------------------------------------------------------------------
 

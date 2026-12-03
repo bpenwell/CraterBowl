@@ -36,6 +36,13 @@ const BURST_SHIFT := 25        # team int bits 25-29: SHED_BURST ticks left (#51
 const BURST_MASK := 31
 const LEVERAGE_SHIFT := 20     # team int bits 20-24: leverage bar, LinePlay.quantize_leverage (#519)
 const LEVERAGE_MASK := 31
+const ROLE_MASK := 15          # role int bits 0-3: Athlete.Role. The rest of it (#645, was the `rt` and `moves` keys):
+const ROUTE_SHIFT := 4         # bits 4-7: route index + 1, 0 = none or a drawn route; bit 8: HOT_ROUTE_FLAG
+const ROUTE_MASK := 15
+const MOVE_SHIFT := 9          # bits 9-18: dash/spin time left in ms (`move_t`)
+const MOVE_MASK := 1023
+const CHARGE_SHIFT := 19       # bits 19-29: `move_charge` in thousandths (0..2.0)
+const CHARGE_MASK := 2047
 const LinePlay := preload("res://src/sim/line_play.gd")
 const Emotes := preload("res://src/sim/emotes.gd")
 const Wire := preload("res://src/net/wire_check.gd")   # wire value checks
@@ -44,7 +51,6 @@ static func encode_snapshot(m, tick: int, acks: Dictionary = {}) -> Dictionary:
 	var w = m.world
 	var a := PackedFloat32Array()
 	var r := PackedInt32Array()
-	var moves := PackedFloat32Array()
 	for ath in w.athletes:
 		a.append_array([ath.position.x, ath.position.y, ath.velocity.x, ath.velocity.y, ath.facing.x, ath.facing.y, ath.stamina])
 		var flags := (DIVE_FLAG if ath.is_diving() else 0) | (GROUND_FLAG if ath.is_grounded() else 0) | (LOCK_FLAG if ath.set_lock else 0)
@@ -58,9 +64,8 @@ static func encode_snapshot(m, tick: int, acks: Dictionary = {}) -> Dictionary:
 			flags |= ath.stumble_tier << STUMBLE_TIER_SHIFT
 			stumble_ticks = mini(roundi(ath.stumble_t * Tick.HZ), TEAM_STUMBLE_MASK)
 		flags |= (ath.last_read & READ_MASK) << READ_SHIFT
-		r.append_array([ath.role, flags, ath.team | (stumble_ticks << TEAM_STUMBLE_SHIFT) | ((ath.engaged_with + 1) << ENGAGED_SHIFT)
+		r.append_array([_role_int(w, ath), flags, ath.team | (stumble_ticks << TEAM_STUMBLE_SHIFT) | ((ath.engaged_with + 1) << ENGAGED_SHIFT)
 			| (_ticks(ath.burst_t, BURST_MASK) << BURST_SHIFT) | (LinePlay.quantize_leverage(ath.leverage) << LEVERAGE_SHIFT)])
-		moves.append_array([ath.move_charge, ath.move_t])
 	var b = w.ball
 	var pass_flags := (PASS_THROWN_FLAG if w.forward_pass_thrown else 0) | (CROSSED_LOS_FLAG if w.ball_crossed_los else 0) \
 		| (HUDDLE_FLAG if w.huddle == w.Huddle.IN else 0) \
@@ -68,7 +73,7 @@ static func encode_snapshot(m, tick: int, acks: Dictionary = {}) -> Dictionary:
 		| (DEF_HUDDLE_FLAG if w.def_huddle == w.Huddle.IN else 0) | (MOTION_FLAG if w.motion_t >= 0.0 else 0)
 	var snap := {
 		"k": "snap", "t": tick, "ph": w.phase, "off": w.offense_team, "los": w.los_y, "pf": pass_flags, "pt": w.last_possession,
-		"a": a, "r": r, "moves": moves,
+		"a": a, "r": r,
 		"b": PackedFloat32Array([b.state, b.holder_id, b.position.x, b.position.y, b.position.z, b.velocity.x, b.velocity.y, b.velocity.z]),
 		"d": PackedFloat32Array([m.downs.offense_team, m.downs.down, m.downs.los, m.downs.first_down_y]),
 		"s": PackedInt32Array(m.score),
@@ -76,8 +81,8 @@ static func encode_snapshot(m, tick: int, acks: Dictionary = {}) -> Dictionary:
 			1.0 if m.clock.final else 0.0, m.clock.quarter, m.clock.quarter_length]),
 		"to": PackedInt32Array(m.clock.timeouts),
 		# A custom call (playbooks) is just "*" here: the call itself reached clients once, as a
-		# reliable "custom_call" event (World.wire_calls). Snapshots sit at the 1400-byte budget.
-		"ms": m.state, "tp": m.try_points, "ack": acks, "rt": _routes_array(w),
+		# reliable "custom_call" event (World.wire_calls). Snapshots must fit one ENet packet (#645).
+		"ms": m.state, "tp": m.try_points, "ack": acks,
 		"pl": CUSTOM_CALL if not w.custom_play.is_empty() else w.play_name,
 		"dc": CUSTOM_CALL if not w.custom_defense.is_empty() else w.defensive_call,
 		"rf": w.run_flipped, "hc": w.handoff_cooldown,
@@ -85,10 +90,10 @@ static func encode_snapshot(m, tick: int, acks: Dictionary = {}) -> Dictionary:
 		"cs": PackedFloat32Array([w.streak, w.hold_t]),
 	}
 	if w.fair_catch_id >= 0:
-		snap["fc"] = w.fair_catch_id   # only while signaled: snapshots sit near the 1400-byte budget
+		snap["fc"] = w.fair_catch_id   # only while signaled
 	return snap
 
-## `rt` entry bit for the QB's hot-routed receiver (#347); the low bits stay the route index.
+## Role int bit for the QB's hot-routed receiver (#347), set only beside a library route.
 const HOT_ROUTE_FLAG := 1 << 8
 
 const CUSTOM_CALL := "*"   # "pl"/"dc" value while a custom playbook call is in effect
@@ -100,14 +105,12 @@ static func receive_custom_call(w, d: Dictionary) -> void:
 	if d.has("d"):
 		w.wire_calls["d"] = Playbook.sanitize_play(d["d"], "defense")
 
-static func _routes_array(w) -> PackedInt32Array:
-	var out := PackedInt32Array()
-	out.resize(w.athletes.size())
-	for i in w.athletes.size():
-		out[i] = Routes.route_index(w.route_of.get(i, "")) if w.route_of.has(i) else -1
-		if i == w.hot_route_id and out[i] >= 0:
-			out[i] |= HOT_ROUTE_FLAG
-	return out
+## The role int: role, called route, hot tag, move timer and charge (layout at ROLE_MASK).
+static func _role_int(w, ath) -> int:
+	var route: int = Routes.route_index(w.route_of.get(ath.id, "")) + 1
+	var hot := HOT_ROUTE_FLAG if route > 0 and ath.id == w.hot_route_id else 0
+	return ath.role | route << ROUTE_SHIFT | hot | _ticks(ath.move_t, MOVE_MASK, 1000.0) << MOVE_SHIFT \
+		| roundi(clampf(ath.move_charge, 0.0, 2.0) * 1000.0) << CHARGE_SHIFT
 
 ## Validate the entire snapshot before it can advance the client tick or write game state.
 static func valid_snapshot(s: Dictionary, athletes: int) -> bool:
@@ -119,7 +122,7 @@ static func valid_snapshot(s: Dictionary, athletes: int) -> bool:
 	var pass_flags = s.get("pf")
 	if not Wire.finite_number(s.get("los")) or not (pass_flags is int):
 		return false
-	if pass_flags & ~(PASS_THROWN_FLAG | CROSSED_LOS_FLAG | HUDDLE_FLAG | HUDDLE_TWINS_FLAG | DEF_HUDDLE_FLAG):
+	if pass_flags & ~(PASS_THROWN_FLAG | CROSSED_LOS_FLAG | MOTION_FLAG | HUDDLE_FLAG | HUDDLE_TWINS_FLAG | DEF_HUDDLE_FLAG):
 		return false
 	if not Wire.float_fields(s.get("a"), athletes * 7) or not Wire.float_fields(s.get("b"), 8):
 		return false
@@ -127,11 +130,7 @@ static func valid_snapshot(s: Dictionary, athletes: int) -> bool:
 		return false
 	if not Wire.int_fields(s.get("r"), athletes * 3) or not Wire.int_fields(s.get("s"), 2):
 		return false
-	if s.has("moves") and not Wire.float_fields(s["moves"], athletes * 2):
-		return false
 	if s.has("cs") and not Wire.float_fields(s["cs"], 2):
-		return false
-	if s.has("rt") and not Wire.int_fields(s["rt"], athletes):
 		return false
 	if s.has("to") and not Wire.int_fields(s["to"], 2):
 		return false
@@ -140,7 +139,7 @@ static func valid_snapshot(s: Dictionary, athletes: int) -> bool:
 	if s["d"][0] not in [0.0, 1.0] or s["d"][1] < 1 or s["d"][1] > 4:
 		return false
 	for i in athletes:
-		if s["r"][i * 3] < 0 or s["r"][i * 3] > 8:
+		if s["r"][i * 3] < 0 or (s["r"][i * 3] & ROLE_MASK) > 8:
 			return false
 	for key in ["pl", "dc", "kp"]:
 		if not (s.get(key, "") is String):
@@ -181,9 +180,16 @@ static func apply_snapshot(m, s: Dictionary) -> void:
 	w.last_possession = s.get("pt", w.offense_team)
 	var a: PackedFloat32Array = s["a"]
 	var r: PackedInt32Array = s["r"]
+	w.route_of = {}
+	w.hot_route_id = -1
 	for i in mini(w.athletes.size(), r.size() / 3):
 		w.athletes[i].position = Vector2(a[i * 7], a[i * 7 + 1])
 		apply_athlete_state(w.athletes[i], s, i)
+		var route := (r[i * 3] >> ROUTE_SHIFT & ROUTE_MASK) - 1
+		if route >= 0 and route < Routes.ROUTE_NAMES.size():
+			w.route_of[i] = Routes.ROUTE_NAMES[route]
+			if r[i * 3] & HOT_ROUTE_FLAG:
+				w.hot_route_id = i
 	var b: PackedFloat32Array = s["b"]
 	w.ball.state = int(b[0])
 	w.ball.holder_id = int(b[1])
@@ -227,36 +233,29 @@ static func apply_snapshot(m, s: Dictionary) -> void:
 	var cs: PackedFloat32Array = s.get("cs", PackedFloat32Array([0, 0]))
 	w.streak = int(cs[0])
 	w.hold_t = cs[1]
-	var rt: PackedInt32Array = s.get("rt", PackedInt32Array())
-	w.route_of = {}
-	w.hot_route_id = -1
-	for i in rt.size():
-		var route := rt[i] & ~HOT_ROUTE_FLAG
-		if rt[i] >= 0 and route < Routes.ROUTE_NAMES.size():
-			w.route_of[i] = Routes.ROUTE_NAMES[route]
-			if rt[i] & HOT_ROUTE_FLAG:
-				w.hot_route_id = i
-	if w.custom_play.get("kind") == "pass":   # drawn routes (rt -1) from the call as sent, flips included
+	if w.custom_play.get("kind") == "pass":   # drawn routes (route 0) from the call as sent, flips included
 		for slot in w.custom_play.routes:
 			var rec = w.athlete_at_slot(w.offense_team, slot)
-			if rec != null and rec.id < rt.size() and rt[rec.id] < 0:
+			if rec != null and not w.route_of.has(rec.id):
 				w.route_of[rec.id] = w.custom_play.routes[slot]
 
-## Seconds left on a timer as whole ticks for the wire: at least 1 while it runs, capped to the field.
-static func _ticks(t: float, cap: int) -> int:
-	return clampi(roundi(t * Tick.HZ), 1, cap) if t > 0.0 else 0
+## Seconds left on a timer as whole ticks (`rate` per second) for the wire: at least 1 while it
+## runs, capped to the field.
+static func _ticks(t: float, cap: int, rate: float = Tick.HZ) -> int:
+	return clampi(roundi(t * rate), 1, cap) if t > 0.0 else 0
 
 ## Athlete i's state from a snapshot, everything but position. Clients apply it to remote
 ## athletes from the interpolated snapshot so clips and timers match the drawn position (#421).
 static func apply_athlete_state(ath, s: Dictionary, i: int) -> void:
 	var a: PackedFloat32Array = s["a"]
 	var r: PackedInt32Array = s["r"]
-	var moves: PackedFloat32Array = s.get("moves", PackedFloat32Array())
 	var o := i * 7
 	ath.velocity = Vector2(a[o + 2], a[o + 3])
 	ath.facing = Vector2(a[o + 4], a[o + 5])
 	ath.stamina = a[o + 6]
-	ath.role = r[i * 3]
+	ath.role = r[i * 3] & ROLE_MASK
+	ath.move_t = float(r[i * 3] >> MOVE_SHIFT & MOVE_MASK) / 1000.0
+	ath.move_charge = float(r[i * 3] >> CHARGE_SHIFT & CHARGE_MASK) / 1000.0
 	var partner := (r[i * 3 + 2] >> ENGAGED_SHIFT & ENGAGED_MASK) - 1
 	ath.engaged_with = partner if partner < a.size() / 7 else -1
 	var flags := r[i * 3 + 1]
@@ -265,9 +264,6 @@ static func apply_athlete_state(ath, s: Dictionary, i: int) -> void:
 	ath.set_lock = (flags & LOCK_FLAG) != 0
 	ath.blocking = (flags & BLOCK_FLAG) != 0
 	ath.spin_move = (flags & SPIN_FLAG) != 0
-	if moves.size() >= i * 2 + 2:
-		ath.move_charge = moves[i * 2]
-		ath.move_t = moves[i * 2 + 1]
 	ath.spin_dir = -1 if flags & SPIN_LEFT_FLAG else 1
 	ath.jump_t = minf(float(flags >> JUMP_SHIFT & JUMP_MASK) / 1000.0, T.JUMP_TIME)
 	ath.stumble_tier = (flags >> STUMBLE_TIER_SHIFT) & 3
@@ -450,7 +446,7 @@ static func _break(w) -> bool:
 ## Wire/sim compatibility version. Bump it in the same PR as any change to the wire format
 ## (message keys or fields, snapshot layout, action shapes) or to sim rules a host and client
 ## must agree on (src/sim). Rule and reasons: docs/design/netcode.md "Version handshake".
-const VERSION := 22
+const VERSION := 25
 const VERSION_FILE := "res://VERSION"
 const VERSION_FLAG := "--protocol-version="   # debug: pretend to be another version (net_test.sh)
 

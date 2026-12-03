@@ -38,7 +38,6 @@ var spin := 0.0
 var _dead_ball_start_y := -1.0
 var _dead_ball_fall_time := 0.0
 var _carrier = null   # view carrying the ball (player.gd), for the carry pose
-var _last_score := [0, 0]
 var barrier: LosBarrier
 var _pass_thrower := -1
 var exchange := BallExchange.new()   # #556: handoff / pitch on screen
@@ -84,7 +83,6 @@ func rebuild(field_root: Node3D) -> void:
 	barrier = LosBarrier.new()
 	barrier.setup(main.field.width)
 	add_child(barrier)
-	_last_score = [0, 0]
 	_ends_behind = 0   # FieldArt.build paints HELIOS behind the offense
 	_period = 0
 	_dead_ball_start_y = -1.0
@@ -200,6 +198,11 @@ func _crew_part(parent: Node3D, at: Vector3, dimensions: Vector3, material: Mate
 func on_event(n: String, d: Dictionary) -> void:
 	if not is_inside_tree():
 		return
+	if main.replay_active:   # #567: online the match runs on under a replay; only its bookkeeping shows
+		if n in ["snap", "throw"]:
+			_pass_thrower = int(d.get("by", -1)) if n == "throw" else -1
+		overlay.on_event(n, d)   # its banners stay hidden while the replay is up (Overlay.refresh)
+		return
 	match n:
 		"tackle", "sack":
 			var id: int = d.get("carrier", d.get("by", -1))
@@ -243,8 +246,6 @@ const TACKLE_MASS := 18.0   # the carrier's ragdoll weighs 82; tuned so a hit re
 const CONTACT_HEIGHT := 0.55   # yd
 
 func _tackle_fall(carrier: int, by: int, fumble := false) -> void:
-	if main.replay_active:
-		return
 	var run := _sim_velocity(carrier)
 	if fumble:   # the sim already slowed him (world.gd _fumble): use how he was moving into the hit
 		run = main.views[carrier]._vel
@@ -332,10 +333,10 @@ func _process(delta: float) -> void:
 		if s:
 			if (main.is_server() or main.is_client()) and main.in_lobby():
 				stadium.set_scoreboard("PRIVATE MATCH LOBBY")
+			elif main.drill != null:   # #147: practice has no match score or clock to show
+				stadium.set_scoreboard(main.drill.title())
 			else:
 				stadium.set_scoreboard("HELIOS %d   NEBULA %d\n%s" % [s.score[0], s.score[1], s.clock.label()])
-			if s.score[0] != _last_score[0] or s.score[1] != _last_score[1]:
-				_last_score = [s.score[0], s.score[1]]
 			_update_ends(s, w)
 	# Camera shake (main already placed the camera this frame).
 	if shake > 0.0 and main.camera:
@@ -478,9 +479,9 @@ func _update_rings(w) -> void:
 		if pv.athlete.team != _ring_team:
 			_ring_team = pv.athlete.team
 			(ring.material_override as ShaderMaterial).set_shader_parameter("color", Color(tc.r, tc.g, tc.b, 0.9))
-	var b = w.ball
+	var b = main.replay.ball_state() if main.replay_active else w.ball   # #567: a replay's glow: its recorded holder
 	var hv = main.views[b.holder_id] if int(b.state) == 0 and b.holder_id >= 0 and b.holder_id < main.views.size() else null
-	carrier_glow.visible = hv != null and hv != pv and int(w.phase) == 1
+	carrier_glow.visible = hv != null and hv != pv and (main.replay.phase() if main.replay_active else int(w.phase)) == 1
 	if carrier_glow.visible:
 		carrier_glow.position = Vector3(hv.global_position.x, 0.03, hv.global_position.z)
 

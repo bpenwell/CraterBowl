@@ -1,0 +1,28 @@
+name: Protocol version
+
+# Fails a PR that changes the wire or the sim without bumping Protocol.VERSION (#223,
+# docs/design/netcode.md "When to bump Protocol.VERSION"). Its own workflow so that editing the PR
+# body or labels for the opt-out re-runs only this, not the rendered suite in pr-tests.yml.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  protocol:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Check the check on fixture diffs
+        run: bash tests/protocol_check_test.sh
+      - name: Protocol.VERSION bumped if the wire or the sim changed
+        env:
+          PROTOCOL_OPT_OUT: ${{ contains(github.event.pull_request.body, '[no-protocol-bump]') || contains(github.event.pull_request.labels.*.name, 'protocol-unchanged') }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: ./scripts/protocol_check.sh "$BASE_SHA" "$HEAD_SHA"

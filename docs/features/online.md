@@ -32,7 +32,7 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 - Starts automatically when **every player is ready and at least 2 are present**. A host alone can't start a private match.
 - **Seats are capped at the match size** (both teams' slots: 3v3 = 6, 5v5 = 10, 7v7 = 14 players, host included; #54). A joiner beyond that is turned away and their screen shows `COULDN'T JOIN THE MATCH` with the reason (`Lobby full: 3v3 seats 6 players`). Nobody waits in a lobby they can never play from. There are no spectators yet (#20).
 - **The host can't shrink the match below the players already present.** Pressing 3/5 or M (Chaosball is 3v3) with too many players is refused, and the host lobby shows why (`Can't switch to 3v3: 7 players here, 6 seats. Someone has to leave first.`). Nobody is kicked. Growing the match is always allowed.
-- **Mismatched builds are turned away (#165).** Every client says which protocol version it speaks before the host seats it. If the host runs a different version, the joiner's screen shows `COULDN'T JOIN THE MATCH` and `Update Crater Bowl to play online (server is v2, you have v1)` (or, when the joiner is the newer one, `This server runs an older Crater Bowl …`). A build from before this check is turned away after 5 s with `… you have an older build`. The other way round, a host from before this check is turned away by the joiner: `This server runs an older Crater Bowl (server is an older build, you have v3)` (#224). Queueing at a matchmaker on another version returns to the menu with the same reason (the footer clips it today: #221). How it works and when the version is bumped: [netcode](../design/netcode.md#version-handshake-165).
+- **Mismatched builds are turned away (#165).** Every client says which protocol version it speaks before the host seats it. If the host runs a different version, the joiner's screen shows `COULDN'T JOIN THE MATCH` and `Update Crater Bowl to play online (server is v2, you have v1)` (or, when the joiner is the newer one, `This server runs an older Crater Bowl …`). A build from before this check is turned away after 5 s with `… you have an older build`. The other way round, a host from before this check is turned away by the joiner: `This server runs an older Crater Bowl (server is an older build, you have v3)` (#224), as soon as its lobby state arrives rather than at kickoff (#317). Queueing at a matchmaker on another version returns to the menu with the same reason (the footer clips it today: #221). How it works and when the version is bumped: [netcode](../design/netcode.md#version-handshake-165).
 - Players who join after kickoff go straight into a free slot. With every seat taken they're turned away with `Match full: every seat is taken`. ENet allows at most 13 clients (14 humans, a full 7v7).
 
 ### Team and position online
@@ -48,7 +48,7 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 | Sizes | 3v3 / 5v5 / 7v7, never mixed | same |
 | Rules | classic or Chaosball (Chaosball always 3v3), never mixed | same; a competitive Chaosball queue exists and uses the same rating |
 
-- The host is the first member of the longest-waiting unit. They open a lobby with 5-min halves and auto-ready, and the match starts only when **all** matched players have joined. Joiners auto-ready.
+- The host is the first member of the longest-waiting unit. They open a lobby with the default 2.5-min quarters (`Lobby.DEFAULT_QUARTER_MINUTES`) and auto-ready, and the match starts only when **all** matched players have joined. Joiners auto-ready.
 - Team split for every queue match: biggest units first, each onto the team with fewer players (tie: lower rating total).
 - Your queue rating is the one in your own `user://ranked.json` (see [progression.md](progression.md)).
 - While you wait you free-roam the training ground, with the title `SEARCHING FOR A CASUAL MATCH m:ss` ([training.md](training.md)).
@@ -118,8 +118,5 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 - #32 B07 NAT relay for CGNAT/strict routers + hosted public matchmaker
 - #44 C29 Events and variety: weather, time of day, rotating modes
 - #48 Decide: host the public matchmaker (VPS/AWS + DNS)?
-- #85 Joining a bad code / unreachable host hangs forever
 - #175 A host that crashes while you're in the lobby still takes ENet's 5-30 s timeout
-- #221 Menu footer status clips long reasons
 - #222 Matchmaker serves more than one protocol version during a rollout
-- #75 Stadium screen shows a running-match clock in the private lobby

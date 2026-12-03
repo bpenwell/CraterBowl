@@ -1,7 +1,8 @@
 extends "res://tests/visual/harness.gd"
 ## Play-call menu (src/game/play_call_menu.gd): default plays with diagrams; a custom offense
 ## playbook with formations, the RUN tab and a pitch call picked with a real click (its route art:
-## the toss, the back's path and a pulling guard); a custom defense playbook on defense.
+## the toss, the back's path and a pulling guard); a custom defense playbook on defense; a new match
+## opens on ALL even though the last one was left on RUN (#551).
 
 const Playbook := preload("res://src/sim/playbook.gd")
 
@@ -93,7 +94,32 @@ func _run() -> void:
 	await _settle(game)
 	check(game.world.defense_name() == "Zone Drop" and game.route_mesh.get_surface_count() > 0, "the custom defense is called and drawn")
 	await capture("play-menu-custom-defense")
+
+	# #551: the RUN tab picked in one match doesn't carry into the next match on the same side.
+	_new_offense_match(game)
+	await _settle(game)
+	overlay.picker.tabs[2].pressed.emit()   # RUN (the clicks above already cover the tabs' input)
+	await _settle(game)
+	check(overlay.picker.filter == "run" and not _families(overlay).has("pass"), "RUN picked: only runs show")
+	_new_offense_match(game)
+	await _settle(game)
+	check(overlay.picker.filter == "all" and overlay.picker.page == 0 and overlay.picker.tabs[0].button_pressed,
+		"a new match opens the menu on ALL, page 1")
+	check(_families(overlay).has("pass") and _families(overlay).has("run"), "pass and run plays both show")
+	await capture("play-menu-new-match-all")
 	finish()
+
+func _new_offense_match(game) -> void:
+	game.configure(7)
+	game.series.start(0, 30.0)
+	game.set_controlled(game.my_id)
+
+func _families(overlay) -> Array:   # the play families on the visible cards
+	var out := []
+	for i in overlay.picker._plays.size():
+		if overlay.picker_grid.get_child(i).visible:
+			out.append(Playbook.family(overlay.picker._plays[i]))
+	return out
 
 func _settle(game) -> void:
 	for i in 400:   # a call broke the huddle: let them jog to the line (no process, so step by hand)

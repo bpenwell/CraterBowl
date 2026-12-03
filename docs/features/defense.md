@@ -63,7 +63,7 @@ can't move at all before the snap. Tackling is in
   unchanged. `World.can_break_stance` is the one predicate for both.
 - A set LB/CB/S crouches in a ready stance (`Crouch_Idle`; the `u2/Idle_Shield` arm until #517, #427); once roaming he stands in a plain idle, so roamers read differently from set teammates.
 - **Roam hint (#183):** until you have roamed once this session, a set LB/CB/S sees `PRE-SNAP: SET  ·  SPACE ×2 TO ROAM`
-  in the status pill (the key is your bound snap key, `Controls.key_name`, so a rebind shows). After your first double-tap
+  in the status pill (the key is your bound snap key, `Controls.hint`, so a rebind shows). After your first double-tap
   roam the pill stays empty on later plays. The flag is a `static var` in `main.gd`: per session, it survives the
   scene reload between matches and resets on relaunch. Not saved in settings: one reminder per launch is cheap, and a
   settings key would add schema and save paths for a one-line hint. Pads still see the keyboard key (#309).

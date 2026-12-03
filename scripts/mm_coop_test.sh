@@ -9,7 +9,7 @@ GODOT="${GODOT:-godot}"
 MMPORT="${MMPORT:-$((24900 + RANDOM % 200))}"
 . scripts/wait_lib.sh
 LOGS=".mmc-server.log .mmc-a.log .mmc-b.log"
-fail() { kill ${A:-} ${B:-} $MM 2>/dev/null; wait ${A:-} ${B:-} $MM 2>/dev/null; echo "MM COOP TEST FAIL: $1"; show_logs $LOGS; exit 1; }
+fail() { kill_tree ${A:-} ${B:-} $MM; wait ${A:-} ${B:-} $MM 2>/dev/null; echo "MM COOP TEST FAIL: $1"; show_logs $LOGS; exit 1; }
 rm -f $LOGS
 "$GODOT" --headless --path . --import >/dev/null 2>&1 || true
 timeout $((60 + WAIT_SECS)) "$GODOT" --headless --path . -- --matchmaker --port="$MMPORT" > .mmc-server.log 2>&1 &
@@ -27,7 +27,7 @@ client Ben 2000 .mmc-b.log; B=$!
 started() { log_has "NET match started" .mmc-a.log .mmc-b.log && log_has "NET assigned athlete" .mmc-a.log .mmc-b.log; }
 ok=0
 wait_for "$WAIT_SECS" "$MM $A $B" started && ok=1
-kill $A $B $MM 2>/dev/null; wait $A $B $MM 2>/dev/null
+kill_tree $A $B $MM; wait $A $B $MM 2>/dev/null
 grep -hE "^MM |^QUEUE|NET match started|NET seats|NET assigned" .mmc-server.log .mmc-a.log .mmc-b.log
 if grep -hE "SCRIPT ERROR|Parse Error" $LOGS | grep -q .; then
   grep -hE "SCRIPT ERROR|Parse Error|at: " $LOGS | head; echo "MM COOP TEST FAIL (script errors)"; exit 1

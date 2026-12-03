@@ -255,7 +255,8 @@ func _ready() -> void:
 		series.clock.reset()
 	_setup_net()
 	if args.has("replay"):
-		open_replay(str(args["replay"]))
+		var why := open_replay(str(args["replay"]))
+		if why != "": _launch_failed.call_deferred(why)   # #501: not a live match instead
 	route_art = add_component(RouteArt.new())
 	line_hud = add_component(LineHud.new())
 	hot_route = add_component(HotRoute.new())
@@ -912,7 +913,7 @@ func _host_game(port: int, opts: Dictionary) -> String:
 	if err != OK:   # #299: no lobby and no invite code for a port we don't hold
 		net.queue_free()
 		net = null
-		_host_failed.call_deferred(port)
+		_launch_failed.call_deferred(HOST_BIND_FAILED_STATUS % port)
 		return ""
 	if opts.get("no_lobby", false):
 		return ""
@@ -978,12 +979,12 @@ const HOST_UNREACHABLE_STATUS := "Couldn't reach the host"
 const MATCHMAKER_UNREACHABLE_STATUS := "Couldn't reach the matchmaker"
 const HOST_BIND_FAILED_STATUS := "Couldn't host on port %d. Is another game using it?"
 
-## #299: hosting couldn't bind its UDP port (another process holds it). A menu launch goes
-## back to the menu saying so; a CLI/headless host exits non-zero.
-func _host_failed(port: int) -> void:
+## A launch that can't start: hosting couldn't bind its UDP port (#299), or the replay file won't
+## load (#501). A menu launch goes back to the menu saying why; a CLI/headless run exits non-zero.
+func _launch_failed(status: String) -> void:
 	var launch := get_node_or_null("/root/Launch")
 	if launch != null and launch.from_menu:
-		_show_connection_failure(HOST_BIND_FAILED_STATUS % port)
+		_show_connection_failure(status)
 	else:
 		get_tree().quit(1)
 
@@ -992,7 +993,7 @@ func _show_connection_failure(status: String) -> void:
 		return
 	var launch := get_node_or_null("/root/Launch")
 	if launch != null:
-		launch.go_to_menu(status)
+		launch.go_to_menu(status, launch.last_match)   # never a match: keep the game overview (#594)
 
 ## #56: the host quit or dropped. Back to the menu saying why; a finished match keeps
 ## its game overview (the host leaving after the final whistle is normal).
@@ -1411,8 +1412,7 @@ static var roamed_once := false
 func roam_hint_key() -> String:
 	if roamed_once or not world.can_break_stance(world.get_athlete(my_id)):
 		return ""
-	var launch := get_node_or_null("/root/Launch")
-	return Controls.key_name(Controls.key_for("snap", launch.settings.bindings if launch else {})).to_upper()
+	return Controls.hint("snap").to_upper()
 
 func next_play() -> void:
 	if drill != null and drill.kind == "plays":
@@ -1719,7 +1719,7 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 	if is_server():
 		net_tick += 1
 		if net_tick % SNAPSHOT_EVERY == 0:
-			net.broadcast_snapshot(Protocol.encode_snapshot(series, net_tick, net.acks()))
+			net.broadcast_snapshot(Protocol.encode_snapshot(series, net_tick))
 
 ## Play clock ran out: a bot offense snaps its own way (kickoff depth), a human one gets
 ## the default snap / kick.
@@ -1822,19 +1822,19 @@ func stop_replay() -> void:
 	replay.reel = []
 	replay.paused = false
 
-## Standalone viewer for a saved replay file.
-func open_replay(path: String) -> bool:
+## Standalone viewer for a saved replay file. "" once it's open, else why not (Replay.load_error).
+func open_replay(path: String) -> String:
 	var r := Replay.new()
 	if not r.load_file(path):
 		print("REPLAY load failed: %s: %s" % [path, r.load_error])
-		return false
+		return r.load_error
 	configure(int(r.meta.get("size", 7)), "", str(r.meta.get("mode", "classic")))
 	replay = r
 	replay.time = 0.0
 	replay_viewer = true
 	replay_active = true
 	print("REPLAY opened %s: %d frames, %d plays" % [path, r.frames.size(), r.plays.size()])
-	return true
+	return ""
 
 func _save_replay() -> String:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(replay_dir))
@@ -2002,8 +2002,8 @@ func _process(delta: float) -> void:
 		if is_client() and net.refused_reason != "":
 			hud.text = "COULDN'T JOIN THE MATCH\n%s%s" % [net.refused_reason, "" if net.version_refused else "\n\nAsk the host for a bigger match, or try again later."]
 			return
-		var host_keys := "\nHost: [3/5/7] size   [M] mode   [H] quarter length   [I] pass marker" if is_server() else ""
-		var lobby_text := "PRIVATE MATCH LOBBY   Invite code: %s\n%s\n[Enter] ready. Starts when everyone is ready.%s" % [lobby.code, lobby.summary(), host_keys]
+		var host_keys := ("\nHost: [3/5/7] size   [M] mode   [%s] quarter length   [I] pass marker" % Controls.hint("pitch")) if is_server() else ""
+		var lobby_text := "PRIVATE MATCH LOBBY   Invite code: %s\n%s\n[%s] ready. Starts when everyone is ready.%s" % [lobby.code, lobby.summary(), Controls.hint("next"), host_keys]
 		if is_server() and lobby.notice != "":
 			lobby_text += "\n" + lobby.notice
 		if is_server() and port_mapping_notice != "":

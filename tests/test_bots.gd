@@ -93,6 +93,33 @@ func test_defender_breaks_on_ball() -> void:
 	for i in 30: w.step(ai.think(w, [qb.id]), DT)
 	assert_true(s.position.distance_to(target) < d0 - 2.0, "safety broke on the ball")
 
+## #353: how far the receiver nearest a pass in the air closes on its target in 0.5 s.
+func _receiver_chase(offense_on: bool) -> float:
+	var m := _match()
+	var w := m.world
+	w.snap()
+	for i in 30: w.step({}, DT)
+	var qb := w.find_role(0, R.QB)
+	var wr := w.find_role(0, R.WR)
+	_far(w, [qb.id, wr.id])
+	wr.position = Vector2(30, 45)
+	wr.velocity = Vector2.ZERO
+	var target := Vector2(40, 50)
+	w.throw(qb.id, target, 0.9)
+	var ai := AI.new()
+	ai.offense_enabled = offense_on
+	var d0: float = wr.position.distance_to(target)
+	for i in 30: w.step(ai.think(w, [qb.id]), DT)
+	return d0 - wr.position.distance_to(target)
+
+func test_offense_switch_freezes_receivers_under_a_pass() -> void:
+	var closed := _receiver_chase(false)
+	assert_true(closed < 0.05, "offense_enabled = false: the receiver stays put (closed %.2f yd)" % closed)
+
+func test_bot_receiver_chases_a_pass() -> void:
+	var closed := _receiver_chase(true)
+	assert_true(closed > 2.0, "a bot receiver breaks on the ball (closed %.2f yd)" % closed)
+
 func test_choose_play() -> void:
 	for v in 6:
 		assert_true(AI.choose_play(3, 15.0, v) in ["Deep Shot", "Verticals", "Flood"], "long -> downfield")

@@ -1,5 +1,5 @@
 extends Control
-## Taunt wheel (#139): hold the taunt key (C) and a radial wheel opens at screen centre,
+## Taunt wheel (#139): hold the taunt key (X unless rebound) and a radial wheel opens at screen centre,
 ## one slice per taunt. Mouse motion drags a selector out from the hub (the camera stops
 ## turning meanwhile) and the slice it points at lights up. Releasing the key returns the
 ## highlighted taunt; releasing in the hub's dead zone cancels. A quick tap with no drag
@@ -9,6 +9,7 @@ extends Control
 const Emotes := preload("res://src/sim/emotes.gd")
 const Radial := preload("res://src/game/radial_select.gd")
 const UITheme := preload("res://src/ui/ui_theme.gd")
+const Controls := preload("res://src/ui/controls.gd")
 
 const R_OUT := 210.0      # px (720p canvas): outer edge of the slices
 const R_IN := 80.0        # inner edge of the slices; the hub sits inside
@@ -99,6 +100,12 @@ func _process(delta: float) -> void:
 func _pt(c: Vector2, r: float, a: float) -> Vector2:
 	return c + Vector2(sin(a), -cos(a)) * r
 
+## Hub text [title, sub] for the highlighted taunt ("" = none yet); the sub names the bound key (#215).
+static func hub_lines(id: String, bindings: Dictionary = Controls.bound()) -> Array:
+	if id == "":
+		return ["TAUNT", "DRAG TO PICK"]
+	return [Emotes.bubble(id), "RELEASE " + Controls.hint("taunt", bindings).to_upper()]
+
 func _draw() -> void:
 	if not open or ids.is_empty():
 		return
@@ -134,8 +141,9 @@ func _draw() -> void:
 	# Hub: what you'll shout, or how to use the wheel.
 	draw_circle(c, R_IN - 8.0, Color(UITheme.SPACE, 0.94))
 	draw_arc(c, R_IN - 8.0, 0.0, TAU, 48, Color(UITheme.CYAN, 0.8), 2.0, true)
-	var title := "TAUNT" if hi < 0 else Emotes.bubble(ids[hi])
-	var sub := "DRAG TO PICK" if hi < 0 else "RELEASE C"
+	var lines := hub_lines("" if hi < 0 else ids[hi])
+	var title: String = lines[0]
+	var sub: String = lines[1]
 	var tfs := 26 if title.length() <= 9 else 20
 	var tw := _font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, tfs).x
 	draw_string(_font, c + Vector2(-tw * 0.5, -6.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, tfs,

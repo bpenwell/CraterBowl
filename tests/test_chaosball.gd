@@ -171,6 +171,24 @@ func test_match_turnovers_and_td() -> void:
 	assert_eq(out["outcome"], "kickoff")
 	assert_eq(w.offense_team, 0)
 
+## #643: Chaosball takes pass calls (the receivers run them off the snap) but refuses runs, even
+## with a back on the field (a WR stands in), and every defensive call.
+func test_chaos_calls_passes_only() -> void:
+	var end_around := {"name": "Reverse", "kind": "run", "formation": 0, "exchange": "handoff", "carrier": 1,
+		"run": PackedVector2Array([Vector2(-6, 0), Vector2(-8, 10)]), "blocks": {}}
+	var blitz := {"name": "Send All", "assign": {0: {"kind": "rush"}, 1: {"kind": "rush"}, 2: {"kind": "rush"}}}
+	for chaos in [false, true]:
+		var w := _match(chaos).world
+		w.find_role(0, R.WR).role = R.RB
+		assert_eq(w.call_play("Inside Zone"), not chaos, "built-in run (chaos %s)" % chaos)
+		assert_eq(w.call_custom_play(end_around), not chaos, "custom run (chaos %s)" % chaos)
+		assert_eq(w.call_defense("cover_2"), not chaos, "built-in defense (chaos %s)" % chaos)
+		assert_eq(w.call_custom_defense(blitz), not chaos, "custom defense (chaos %s)" % chaos)
+	var w := _match().world
+	assert_true(w.call_play("Slants") and not w.is_run_play() and not w.route_of.is_empty(), "a pass call sets routes")
+	w.snap()
+	assert_true(not w.route_paths.is_empty(), "the receivers run the called routes")
+
 func test_classic_unchanged() -> void:
 	var m := _match(false)
 	assert_true(not m.world.is_chaos())

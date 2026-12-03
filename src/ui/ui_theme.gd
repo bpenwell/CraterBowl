@@ -128,6 +128,17 @@ static func heading(text: String, size: int = 34, color: Color = CREAM) -> Label
 	l.add_theme_color_override("font_color", color)
 	return l
 
+## Scroll a menu panel so its heading() reading `text` sits at the top of the view (#286). It
+## waits one frame: a screen built this frame has no layout yet (ensure_control_visible has the
+## same limit). Does nothing once the panel no longer shows that heading.
+static func scroll_to_heading(scroll: ScrollContainer, text: String) -> void:
+	await scroll.get_tree().process_frame
+	if not is_instance_valid(scroll):
+		return
+	for c in scroll.get_child(0).get_children():
+		if c is Label and c.text == text.to_upper():
+			scroll.scroll_vertical = int(c.position.y)
+
 ## Key-cap chip: a key, button or mouse input drawn as a small cap (Controls page, #134).
 static func key_cap(text: String, size: int = 16) -> PanelContainer:
 	var cap := PanelContainer.new()

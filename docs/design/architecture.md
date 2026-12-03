@@ -12,7 +12,7 @@ tuning, persistence, and the path for adding a rule end to end. Feature-level be
 | `src/sim/` | Game rules: `World` (one play), `Match` (downs, score, clock), `AI`, `Roster`, `Stats`, `Drills`, `Replay`, `Ranked`, `Leaderboard`, `Cosmetics`, `tuning.gd` | nothing outside `src/sim` | `extends RefCounted`, no `Node`, no `Input`, no wall clock. Deterministic. Unit-tested headless. |
 | `src/net/` | Transport (`net_session.gd`, `mm_*.gd` are `Node`s) plus pure codecs/rules (`protocol.gd`, `lobby.gd`, `matchmaker.gd`, `client_predictor.gd`, `interpolator.gd`, `invite_code.gd`, `lobby_registry.gd`) | `src/sim` | The pure files are RefCounted and unit-tested like sim. |
 | `src/game/` | Presentation and input glue: `main.gd` (the match scene), `player.gd` (athlete view), `presentation.gd` (FX, ball model, camera shake), `overlay.gd` (scorebug/HUD), `art/` (field, stadium, shaders, `quality.gd`) | sim, net, ui | Reads sim state; owns no rules (`presentation.gd`, `player.gd` headers say so). |
-| `src/ui/` | Out-of-game: `main_menu.gd`, `launch.gd` (autoload `Launch`), `settings_store.gd`, `controls.gd` (rebinding, gamepad), lobby/post-game stages, server browser, music | sim (profile/ranked reads), net (UPnP, browser) | Menu choices become launch options; see below. |
+| `src/ui/` | Out-of-game: `main_menu.gd` (bar/tab styles and drawn art in `menu_art.gd`), `launch.gd` (autoload `Launch`), `settings_store.gd`, `controls.gd` (rebinding, gamepad), lobby/post-game stages, server browser, music | sim (profile/ranked reads), net (UPnP, browser) | Menu choices become launch options; see below. |
 
 Purity is enforced by `scripts/lint.sh` (run by `check.sh`): it greps `src/sim` for engine, time and random calls and fails with "src/sim must be pure RefCounted…". `tools/lint.gd` separately verifies every script compiles. The
 only clock use in sim is `ranked.gd` turning a *passed-in* unix time into a season id.
@@ -114,7 +114,7 @@ All feel numbers (speeds, stamina, field size, ball, run game, AI timers, Chaosb
 
 Every path is overridable from the CLI (`--settings-file`, `--profile-file`, `--leaderboard-file`,
 `--ranked-file`, `--training-file`, `--replay-dir`); tests use these, and `check.sh` also isolates
-`XDG_DATA_HOME`. Leaderboard and ratings are local to whoever hosted, which is why progression isn't
+`XDG_DATA_HOME` (and `APPDATA` on Windows). Leaderboard and ratings are local to whoever hosted, which is why progression isn't
 trustworthy yet (#28).
 
 ## Adding a rule or feature end to end

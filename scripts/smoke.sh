@@ -2,8 +2,12 @@
 # Boot the main scene headless for N frames; fail on any script/engine error.
 set -uo pipefail
 cd "$(dirname "$0")/.."
-# Guard the same user data directory Godot uses, including isolated XDG runs.
-USERDATA="${XDG_DATA_HOME:-$HOME/.local/share}/crater-bowl"   # project.godot custom_user_dir_name
+# Guard the same user data directory Godot uses, including isolated runs: Windows Godot ignores XDG
+# and reads %APPDATA% (#497). crater-bowl is project.godot's custom_user_dir_name.
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) USERDATA="$(cygpath -u "$APPDATA")/crater-bowl" ;;
+  *) USERDATA="${XDG_DATA_HOME:-$HOME/.local/share}/crater-bowl" ;;
+esac
 # Smoke's own scratch saves: user://test_{flow,menu,net,mm,mmc,coop}_* (game_flow, menu_flow, net,
 # mm, and #263's co-op queue).
 # Run alone, smoke uses the player's real user dir, so clear them before starting (a SIGKILLed run

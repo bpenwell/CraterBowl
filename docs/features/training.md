@@ -68,6 +68,9 @@ Reps pause `REP_PAUSE` (1.2 s) after the result, then reset at the drill line (`
   streaks, the 15-catch race time, the 40-yard dash and practice-field points.
 - **Overlay:** the coaching card shows the objective, your current route and your bests (blocking: your read and mirror record). The status line shows the snap
   countdown, the pocket clock (blocking: plus the last read's coaching line) and the live dash timer. Banners call out clean pocket, sacks, level-ups, target hits and new bests.
+- **No match scoreboard (#147):** the jumbotron shows the drill title (`TRAINING GROUND`, `BLOCKING`, `PRACTICE FIELD`…)
+  and the scorebug drops the team score cells and game clock, so its row is the drill's own line (`FREE ROAM`, streak, race).
+  Holding Tab shows the same two lines (title over the drill line), with no team names, score, possession or logos (#630).
 
 ### Queue waiting lobby
 `--queue=...` (Quick match / Ranked / party / Chaosball) spawns you on the training ground instead of a frozen
@@ -89,7 +92,7 @@ pairs you, `main._end_warmup()` rebuilds the queued match's world and the normal
   the blocking QB doesn't scramble), queue warm-up (`_end_warmup`).
 - `src/game/overlay.gd` — training title, card, status, hints and banners. `src/ui/main_menu.gd` — Training screen.
 - Tests: `tests/test_training.gd` (incl. the #523 rush moves, reads, mirrors, pancake and shed) and `tests/test_drills.gd` (unit); `tests/game_flow.gd` steps 4700–5300 (classic drills)
-  and 8600–9200 (training ground, real keys); `scripts/mm_test.sh` asserts both queued clients warm up and leave the training ground when matched.
+  and 8600–9200 (training ground, real keys); `tests/visual/training_scoreboard_test.gd` (jumbotron and scorebug in drills, widest line per drill fits the bug, #147/#631); `scripts/mm_test.sh` asserts both queued clients warm up and leave the training ground when matched.
 
 ## Open issues
 - #534 blocking station levels 2-3 near-unwinnable for a Grab blocker

@@ -10,6 +10,7 @@ extends Control
 const Athlete := preload("res://src/sim/athlete.gd")
 const PlayerView := preload("res://src/game/player.gd")
 const C := preload("res://src/ui/ui_theme.gd")
+const Controls := preload("res://src/ui/controls.gd")
 
 signal finished
 
@@ -155,7 +156,8 @@ func _enter(s: int) -> void:
 		if group:
 			tags[i].modulate.a = 0.0
 	confetti.emitting = group
-	hint.text = "PRESS SPACE FOR THE NEXT PLAYER  ·  S TO SKIP" if not group else "PRESS SPACE TO CONTINUE"
+	var go := Controls.hint("snap").to_upper()
+	hint.text = ("PRESS %s FOR THE NEXT PLAYER  ·  %s TO SKIP" % [go, Controls.hint("move_down").to_upper()]) if not group else "PRESS %s TO CONTINUE" % go
 
 # ---------------------------------------------------------------- 3D stage
 func _team_color(t: int) -> Color:

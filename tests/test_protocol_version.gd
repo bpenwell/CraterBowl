@@ -161,3 +161,26 @@ func test_client_refuses_welcome_with_other_version() -> void:
 	older.free()
 	newer.free()
 	odd.free()
+
+## #317: a pre-#165 lobby host seats joiners in its lobby on connect and only sends `welcome` at
+## kickoff, so the client checks the host's version on the first `lobby` state too. That the
+## current host puts `v` on `lobby` is covered end to end by net_test.sh (its joiner would refuse).
+func test_client_refuses_lobby_without_version() -> void:
+	var client := _client(5)
+	var lobbies: Array = []
+	client.lobby_received.connect(func(st): lobbies.append(st))
+	client._on_packet(1, var_to_bytes({"k": "lobby", "s": {"phase": 0}}))
+	assert_eq(lobbies.size(), 0, "pre-#165 host's lobby state is never shown")
+	assert_eq(client.refused_reason, "This server runs an older Crater Bowl (server is an older build, you have v5)")
+	assert_true(client.version_refused, "counts as a version refusal (no capacity hint)")
+	var other := _client(5)
+	other._on_packet(1, var_to_bytes({"k": "lobby", "s": {"phase": 0}, "v": 4}))
+	assert_eq(other.refused_reason, "This server runs an older Crater Bowl (server is v4, you have v5)")
+	var ok := _client(5)
+	ok.lobby_received.connect(func(st): lobbies.append(st))
+	ok._on_packet(1, var_to_bytes({"k": "lobby", "s": {"phase": 0}, "v": 5}))
+	assert_eq(lobbies.size(), 1, "matching lobby state goes through")
+	assert_eq(ok.refused_reason, "", "and doesn't refuse")
+	client.free()
+	other.free()
+	ok.free()

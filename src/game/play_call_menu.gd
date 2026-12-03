@@ -42,6 +42,7 @@ var _form_names: Array = []
 var _world_form := -1   # the formation in effect last refresh
 var _main               # set on refresh; cards call its do_action
 var _side := ""
+var _world              # the match last refresh; a new one (main.configure) opens on ALL, page 1 (#551)
 var _plays: Array = []  # the plays behind the first cards
 var _shown_key := 0     # what the cards show now (plays, side, filter, page, formation)
 var _huddled := false   # my team was in its huddle last refresh (a break without our pick closes the menu)
@@ -192,6 +193,9 @@ static func menu_theme() -> Theme:
 ## Per overlay refresh. Cards, tabs and diagrams are rebuilt only when what they show changes.
 func refresh(main, final: bool) -> void:
 	var w = main.world
+	if w != _world:
+		_world = w
+		_side = ""   # the side-change reset below puts the tab, page and formation back
 	var training: bool = main.drill != null and main.drill.kind != "plays"   # #544: play practice calls plays
 	coaching_text.visible = training
 	grid.visible = not training
@@ -215,7 +219,8 @@ func refresh(main, final: bool) -> void:
 		main.play_picker_open = false   # #542: the huddle broke without our pick (the defense's time ran out)
 	_huddled = huddled
 	visible = not final and w.phase == w.Phase.PRESNAP and w.kick_play != "kickoff" and main.play_picker_open \
-		and not main.scoreboard_held and not main.replay_active
+		and not main.scoreboard_held and not main.replay_active \
+		and not (w.is_chaos() and me.team != w.offense_team)   # #643: Chaosball has no defensive calls
 	if not visible:
 		return
 	_main = main
@@ -258,7 +263,10 @@ func _show(w, side: String, plays: Array, formation: int) -> void:
 	_side = side
 	_plays = plays
 	book_l.text = _main.playbooks.book_name(side).to_upper()
-	var filters: Array = FILTERS[side]
+	# A tab with no plays behind it is hidden (#643: no runs in Chaosball or a 3v3 without a back).
+	var filters: Array = FILTERS[side].filter(func(f): return f[0] == "all" or plays.any(func(p): return Playbook.family(p) == f[0]))
+	if not filters.any(func(f): return f[0] == filter):
+		filter = "all"
 	for i in tabs.size():
 		tabs[i].visible = i < filters.size()
 		if tabs[i].visible:

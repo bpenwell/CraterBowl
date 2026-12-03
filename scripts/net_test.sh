@@ -13,35 +13,27 @@ case "$(uname -s)" in
 esac
 host_profile="$godot_profile_dir/host.json"
 client_profile="$godot_profile_dir/client.json"
-. scripts/wait_lib.sh   # wait_for / log_has / show_logs: deadline polls, never fixed counts (#283)
+. scripts/wait_lib.sh   # wait_for / log_has / show_logs / kill_tree: deadline polls, never fixed counts (#283)
 # host_up PID PORT LOG: wait for the host's "NET host on PORT: ..." line; true only if it says OK.
 host_up() { wait_for "$WAIT_SECS" "$1" log_has "NET host on $2: " "$3" && log_has "NET host on $2: OK" "$3"; }
-# kill_tree PID: SIGKILL what runs under PID (the godot under `timeout`; SIGKILL on timeout itself
-# would orphan it). Git Bash has no pkill, so there it taskkills timeout's Windows process tree (#248).
-kill_tree() {
-  case "$(uname -s)" in
-    MINGW*|MSYS*|CYGWIN*) taskkill //F //T //PID "$(cat "/proc/$1/winpid")" >/dev/null 2>&1 ;;
-    *) pkill -9 -P "$1" 2>/dev/null ;;
-  esac
-}
 "$GODOT" --headless --path . --import >/dev/null 2>&1 || true
 timeout $((40 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_host.gd -- --host --port="$PORT" --playclock=4 --no-kickoff --size=5 --start-when-ready --advertise=127.0.0.1 --name=Ann --profile-file="$host_profile" --leaderboard-file=user://test_net_lb.json --ranked-file=user://test_net_ranked.json --replay-dir=user://test_net_replays > .net-host.log 2>&1 &
 HOST=$!
 # Join the private lobby by its invite code (printed by the host).
 CODE_RE="invite code: [0-9A-Z]{5}-[0-9A-Z]{5}"
 if ! host_up "$HOST" "$PORT" .net-host.log; then
-  kill "$HOST" 2>/dev/null; wait "$HOST" 2>/dev/null
+  kill_tree "$HOST"; wait "$HOST" 2>/dev/null
   echo "NET TEST FAIL: host never listened on $PORT after ${WAITED}s"; show_logs .net-host.log; exit 1
 fi
 if ! wait_for "$WAIT_SECS" "$HOST" log_has "$CODE_RE" .net-host.log; then
-  kill "$HOST" 2>/dev/null; wait "$HOST" 2>/dev/null
+  kill_tree "$HOST"; wait "$HOST" 2>/dev/null
   echo "NET TEST FAIL: host never printed its invite code after ${WAITED}s"; show_logs .net-host.log; exit 1
 fi
 CODE=$(grep -oE "$CODE_RE" .net-host.log | head -1 | awk '{print $3}')
 echo "invite code: $CODE"
 timeout $((35 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_client.gd -- --join="$CODE" --name=Ann --equip=number:88 --profile-file="$client_profile" > .net-client.log 2>&1
 status=$?
-kill "$HOST" 2>/dev/null; wait "$HOST" 2>/dev/null
+kill_tree "$HOST"; wait "$HOST" 2>/dev/null
 grep -E "NET " .net-client.log
 if [ $status -ne 0 ] || grep -E "SCRIPT ERROR|Parse Error" .net-client.log .net-host.log | grep -q .; then
   grep -E "SCRIPT ERROR|Parse Error|at: " .net-client.log .net-host.log | head; show_logs .net-client.log .net-host.log; echo "NET TEST FAIL"; exit 1
@@ -83,14 +75,22 @@ PORT3=$((PORT + 2000))
 timeout $((40 + WAIT_SECS)) "$GODOT" --headless --path . -- --host --port="$PORT3" --no-kickoff --advertise=127.0.0.1 --profile-file="$host_profile" --leaderboard-file=user://test_net_lb.json --ranked-file=user://test_net_ranked.json > .net-host3.log 2>&1 &
 HOST=$!
 if ! host_up "$HOST" "$PORT3" .net-host3.log; then
-  kill "$HOST" 2>/dev/null; wait "$HOST" 2>/dev/null
+  kill_tree "$HOST"; wait "$HOST" 2>/dev/null
   echo "NET TEST FAIL (version mismatch): host never listened on $PORT3 after ${WAITED}s"; show_logs .net-host3.log; exit 1
 fi
 timeout $((30 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_version_client.gd -- --join=127.0.0.1 --port="$PORT3" --protocol-version=0 --profile-file="$client_profile" > .net-version.log 2>&1
 status=$?
-kill "$HOST" 2>/dev/null; wait "$HOST" 2>/dev/null
+kill_tree "$HOST"; wait "$HOST" 2>/dev/null
 grep -E "NET " .net-version.log
 if [ $status -ne 0 ] || grep -E "SCRIPT ERROR|Parse Error" .net-version.log .net-host3.log | grep -q . || ! grep -q "NET refused peer .*Update Crater Bowl" .net-host3.log; then
   grep -E "SCRIPT ERROR|Parse Error|at: |NET refused" .net-version.log .net-host3.log | head; show_logs .net-version.log .net-host3.log; echo "NET TEST FAIL (version mismatch)"; exit 1
+fi
+# #622: hosts end by kill_tree (no engine teardown), so an engine ERROR: in a host log is real.
+if grep -nE "^ERROR:" .net-host.log .net-host2.log .net-host3.log; then
+  echo "NET TEST FAIL: engine errors in a host log"; exit 1
+fi
+# #645: Godot warns when an unreliable packet (a snapshot) passes ENet's MTU and gets fragmented.
+if grep -n "above the MTU" .net-host.log .net-host2.log .net-host3.log; then
+  echo "NET TEST FAIL: a host sent an unreliable packet over ENet's MTU"; exit 1
 fi
 echo "NET TEST PASS"

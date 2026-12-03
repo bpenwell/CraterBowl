@@ -129,7 +129,7 @@ static func coach_line(outcome: int, move: String) -> String:
 		O.TIE:
 			how = "EVEN: NOW MIRROR HIS JUKES"
 		O.SLIP:
-			how = "JUMP (SPACE) OVER A DIP" if move == "dip" else "MIRROR HIS SIDE"
+			how = "JUMP ({snap}) OVER A DIP" if move == "dip" else "MIRROR HIS SIDE"   # {snap}: filled by the HUD (#215)
 		O.HURDLE:
 			how = "HE JUMPED YOUR CHOP: STAY UP"
 	var label: String = LinePlay.LABELS[outcome] if outcome > 0 and outcome < LinePlay.LABELS.size() else ""

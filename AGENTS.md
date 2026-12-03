@@ -8,7 +8,7 @@ looped. It's short on purpose: each section links to the doc that owns the detai
 | Iteration procedure (orient → pick → design → build → check → record → commit) | `LOOP.md` |
 | **What to work on, status, bugs, ideas** | **GitHub issues** (`gh issue list`), rules in `docs/workflow.md` |
 | How a feature plays today (feature level) | `docs/features/<area>.md` |
-| How it's built (design level) | `docs/design/` (architecture, netcode, voice chat, regression baselines) |
+| How it's built (design level) | `docs/design/` (architecture, netcode, matchmaking, voice chat, regression baselines) |
 | Vision and pillars, history | `docs/vision.md`; history is merged PRs, closed issues and `git log` |
 | Old ids (`B09`, `C05`…) → issue # | `docs/backlog/legacy-ids.md` |
 | How to test anything without a window | `docs/TESTING.md` |
@@ -96,7 +96,7 @@ Full guide: `docs/TESTING.md`.
   real input handler (`flow._key()`). Run just yours with `-s res://tests/game_flow.gd -- --segment=<name>`. New networked behavior extends `tests/net_client.gd`.
 - A new check must go red when you plant the bug it's meant to catch. Try it once.
 - Don't weaken or delete older tests to go green. `check.sh` isolates `user://` (temp
-  `XDG_DATA_HOME`), so tests can't touch real saves.
+  `XDG_DATA_HOME`, and `APPDATA` on Windows), so tests can't touch real saves.
 - Run `./scripts/check.sh` before you commit. An opt-in pre-commit hook (`./scripts/install-hooks.sh`) runs
   `check.sh --fast` on commits that stage code files. Nothing installs it by default, and installing it turns it on for every
   worktree of the clone. Details: `docs/TESTING.md`.
@@ -189,7 +189,7 @@ offense huddles; the menu owns the mouse while it is up. Feature doc: `docs/feat
   (`Playbook.resolve` copies the spots in before a call). Every play from the wire or a save goes
   through `Playbook.sanitize_play`: a new field or job lands in the sanitizer in the same PR.
 - Built-in plays keep their name-based actions. Custom plays travel whole (`cplay`/`cdefense`) and reach
-  clients once as a `custom_call` event; snapshots only carry `"*"` (they sit at their 1400-byte budget).
+  clients once as a `custom_call` event; snapshots only carry `"*"` (a snapshot must fit one ENet packet: `docs/design/netcode.md` "Snapshot size").
 - A new job (route, block, coverage) needs the sanitizer, `World`/`AI` behavior, `PlayDiagram.geometry`,
   route art, an editor control and a `tests/test_playbook.gd` case.
 - Huddles (`src/sim/huddle.gd`, both teams) are on only when `Match.huddles` (real matches): a snap lines up first.
@@ -206,7 +206,9 @@ offense huddles; the menu owns the mouse while it is up. Feature doc: `docs/feat
   protocol? Write or update `docs/design/<topic>.md`. Found a bug or idea you're not fixing now? Open a GitHub issue (Work tracking rule 2).
 - **Changed the wire format or sim rules a client depends on? Bump `Protocol.VERSION`** (`src/net/protocol.gd`) in
   the same PR, and say so in the PR body. Mismatched builds are refused online instead of desyncing. What
-  counts, and why: `docs/design/netcode.md` "When to bump `Protocol.VERSION`" (#165).
+  counts, and why: `docs/design/netcode.md` "When to bump `Protocol.VERSION`" (#165). CI's `Protocol version`
+  check fails a PR that touches `src/sim` or the wire without a bump; a provably host-only change opts out
+  with a `[no-protocol-bump]` line in the PR body (#223).
 - One home per fact: link, don't copy. Numbers carry date, machine and mode. Write down what
   **didn't** work; the next agent needs that most.
 - If you change a rule here, update the doc it links to as well (and vice versa).

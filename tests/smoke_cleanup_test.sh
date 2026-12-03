@@ -6,20 +6,27 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 fixture="$(mktemp -d)"
+# The fixture user dir goes in the variable Godot reads: APPDATA on Windows, so a smoke.sh that
+# guards XDG there leaves the scratch saves behind (#497). The other variable is unset, as Godot
+# ignores it: check.sh exports both, and the fixtures would follow its APPDATA on Linux (#597).
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) userdata_var=APPDATA other_var=XDG_DATA_HOME ;;
+  *) userdata_var=XDG_DATA_HOME other_var=APPDATA ;;
+esac
 trap 'rm -rf "$fixture"' EXIT
 mkdir "$fixture/scripts"
 cp scripts/smoke.sh "$fixture/scripts/"
 # Stand-in for the net test: writes its scratch saves, then fails.
 cat > "$fixture/scripts/net_test.sh" <<'NET'
 #!/usr/bin/env bash
-d="$XDG_DATA_HOME/crater-bowl"
+d="${APPDATA:-$XDG_DATA_HOME}/crater-bowl"   # user://: APPDATA on Windows, XDG elsewhere
 mkdir -p "$d/test_net_replays" && touch "$d/test_net_lb.json" "$d/test_net_hostloss_settings.cfg" "$d/test_net_replays/a.replay"
 echo "NET TEST FAIL (fixture)"; exit 1
 NET
 chmod +x "$fixture/scripts/net_test.sh"
 cat > "$fixture/godot" <<'GODOT'
 #!/usr/bin/env bash
-d="$XDG_DATA_HOME/crater-bowl"
+d="${APPDATA:-$XDG_DATA_HOME}/crater-bowl"   # user://: APPDATA on Windows, XDG elsewhere
 case "$*" in
   *--quit-after*) [[ "$FIXTURE" == boot ]] && exit 1; exit 0 ;;
   *res://tests/game_flow.gd*)
@@ -46,7 +53,7 @@ check_clean() {   # CASE STATUS OUTPUT
     printf 'SMOKE CLEANUP TEST FAIL (%s, exit %s): left [%s]\n%s\n' "$1" "$2" "$left" "$3" >&2; exit 1
   fi
 }
-run_smoke() { GODOT="$fixture/godot" XDG_DATA_HOME="$fixture/user-data" FIXTURE="$1" bash "$fixture/scripts/smoke.sh" 2>&1; }
+run_smoke() { env -u "$other_var" GODOT="$fixture/godot" "$userdata_var=$fixture/user-data" FIXTURE="$1" bash "$fixture/scripts/smoke.sh" 2>&1; }
 
 # Early failure: boot fails before any scenario runs; the stale leftovers still go.
 seed; status=0; out="$(run_smoke boot)" || status=$?
@@ -59,7 +66,7 @@ seed; status=0; out="$(run_smoke net)" || status=$?
 check_clean net "$status" "$out"
 
 # SIGTERM while game_flow is running.
-seed; GODOT="$fixture/godot" XDG_DATA_HOME="$fixture/user-data" FIXTURE=term bash "$fixture/scripts/smoke.sh" > "$fixture/term.log" 2>&1 &
+seed; env -u "$other_var" GODOT="$fixture/godot" "$userdata_var=$fixture/user-data" FIXTURE=term bash "$fixture/scripts/smoke.sh" > "$fixture/term.log" 2>&1 &
 pid=$!
 for _ in $(seq 100); do [[ -e "$fixture/user-data/flow-started" ]] && break; sleep 0.1; done
 [[ -e "$fixture/user-data/flow-started" ]] || { cat "$fixture/term.log" >&2; echo "game_flow fixture never started" >&2; exit 1; }

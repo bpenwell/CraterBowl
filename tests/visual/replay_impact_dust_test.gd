@@ -44,7 +44,7 @@ func _run() -> void:
 	finish()
 
 func _dust_visible() -> bool:
-	for particle in game.pres.find_children("*", "CPUParticles3D", true, false):
+	for particle in game.pres.impact_dust.find_children("*", "CPUParticles3D", true, false):
 		if particle.is_visible_in_tree():
 			return true
 	return false

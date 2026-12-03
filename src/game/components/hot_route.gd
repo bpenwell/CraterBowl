@@ -9,6 +9,7 @@ const World := preload("res://src/sim/world.gd")
 const Routes := preload("res://src/sim/routes.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const Mats := preload("res://src/game/art/materials.gd")
+const Controls := preload("res://src/ui/controls.gd")
 
 const HOT_COLOR := Color(1.0, 0.22, 0.22)
 const TOP := 14.0
@@ -85,9 +86,9 @@ func pill_text() -> String:
 		target_id = -1   # new play or a run call: drop a stale selection
 	if active():
 		if target_id < 0:
-			return "HOT ROUTE: H picks a receiver"
+			return "HOT ROUTE: %s picks a receiver" % Controls.hint("pitch")
 		var tag := "HOT " if target_id == w.hot_route_id else ""
-		return "%s%s: %s   ·   F route  ·  H next" % [tag, slot_name(target_id), w.route_of[target_id]]
+		return "%s%s: %s   ·   %s route  ·  %s next" % [tag, slot_name(target_id), w.route_of[target_id], Controls.hint("tackle"), Controls.hint("pitch")]
 	var me = w.get_athlete(ctx.my_id)
 	if me != null and me.team == w.offense_team and w.route_of.has(w.hot_route_id):
 		if w.hot_route_id == ctx.my_id:

@@ -18,6 +18,17 @@ Run the full one before every commit that touches code. The pre-commit hook runs
 | **What it looks like** (visuals, HUD, camera, art) | `./scripts/shot.sh ...` then view the PNGs | ~30s |
 | **What changed visually** (PR evidence) | `./scripts/before_after.sh ...` then `./scripts/pr_evidence.sh <PR#> <out>` | ~1–4 min |
 
+**Windows checkouts and WSL.** `.gitattributes` pins LF for every text file (`* text=auto eol=lf`;
+images, audio, fonts and models are `binary`), so a checkout or worktree made on Windows with Git's
+default `core.autocrlf=true` still gets LF. The scripts run from WSL (no `bash\r` errors), and a Godot
+`--import` rewrites `.import` files byte for byte, so `git status` stays clean (#511, #545). `lint.sh` fails
+if a tracked text file lacks `eol=lf` or is stored with CRLF. Before that
+rule, `.import` files checked out as CRLF and showed as modified after every import: Godot writes them
+with LF, and `git status` flags a size change without comparing content, while `git diff` showed nothing.
+A checkout from before the rule keeps CRLF on disk for files git hasn't rewritten since. `git checkout --
+'assets/*.import'` clears the stale `.import` entries. To convert every file, commit your work first, then
+`git rm -rq --cached . && git reset -q --hard`.
+
 ## The gate tiers (`scripts/check.sh`)
 
 The gate checks that Godot is available before running lint. Set `GODOT=/path/to/godot` when using
@@ -29,7 +40,13 @@ CI (`.github/workflows/pr-tests.yml`) runs three jobs side by side, each with a 
 `visual (1/2)` and `visual (2/2)` split `scripts/visual_test.sh` with `VISUAL_SHARD=k/n` (every n-th case from the
 k-th), and `check` runs the setup, case-filter and before/after script tests, then `./scripts/check.sh`. A final `test` job merges
 their captures into the one `visual-test-evidence` artifact and fails unless all of them passed. Before the split the
-rendered suite alone took 15-26 min, so one shared job got cancelled on slow runners.
+rendered suite alone took 15-26 min, so one shared job got cancelled on slow runners. The workflow uses
+`actions/checkout@v7` and `actions/upload-artifact@v7` (plus its `merge` sub-action), which run on node24 (#408). If a job's
+annotations say "Node.js 20 is deprecated", one of them has fallen behind; check with
+`gh api repos/bpenwell/CraterBowl/check-runs/<job-id>/annotations`.
+A separate small workflow, `Protocol version` (`.github/workflows/protocol-check.yml`, #223), fails a PR that
+changes `src/sim` or the wire without bumping `Protocol.VERSION`; `bash tests/protocol_check_test.sh` checks
+it on fixture diffs in a temp git repo. Rule and opt-out: `docs/design/netcode.md` "When to bump `Protocol.VERSION`".
 
 | Tier | Steps | Catches |
 |---|---|---|
@@ -44,8 +61,10 @@ Gameplay flow has a 240-second hang guard to leave room for concurrent Godot job
 A timeout prints the last 20 lines of `.flow-output.log` and its own failure message.
 Set `GAME_FLOW_TIMEOUT` in seconds to exercise the timeout path.
 
-**User data is isolated.** `check.sh` points `XDG_DATA_HOME` at a fresh temp dir, so `user://`
-for every test process is throwaway. Tests can't touch the player's saves or settings, and the user
+**User data is isolated.** `check.sh` points `XDG_DATA_HOME` (Linux) and `APPDATA` (Windows, where
+Godot's `user://` is `%APPDATA%\crater-bowl`) at a fresh temp dir, so `user://` for every test
+process is throwaway (#580; `tests/test_harness.gd` fails if it isn't). Running a single Godot test
+by hand on Windows, set `APPDATA` to a temp dir yourself. Tests can't touch the player's saves or settings, and the user
 (or another session) changing settings mid-run can't fail the guard. Running `smoke.sh` alone still
 uses the real dir plus its before/after guard, so prefer `check.sh`. There, smoke deletes its own
 scratch saves (`user://test_{flow,menu,net,mm,mmc,coop}_*`: json, cfg and replay dirs) before it
@@ -55,15 +74,24 @@ doesn't start from its state (#258). We picked the trap over a temp `XDG_DATA_HO
 exists for: a test writing `profile.json` or `settings.cfg` instead of its `test_` file. The
 scenarios already use distinct file prefixes, so they don't need separate dirs. `net_test.sh`'s
 host saves replays to `user://test_net_replays`, not game_flow's `test_flow_replays`.
+Under Git Bash, `smoke.sh` guards and cleans `$APPDATA/crater-bowl`, because Windows Godot ignores XDG (#497).
 
 `scripts/net_test.sh` gives its host and client fresh profile files on every run, including
 standalone runs on Windows. This keeps achievements from previous runs out of the match XP
 assertion (#419).
-Its host-loss case SIGKILLs the host godot under `timeout` with `kill_tree`: `pkill -9 -P` on
+Its host-loss case SIGKILLs the host godot under `timeout` with `kill_tree` (`scripts/wait_lib.sh`): `pkill -9 -P` on
 Linux/WSL/CI, and `taskkill //F //T` on timeout's Windows pid (`/proc/<pid>/winpid`) under Git Bash,
 which ships no `pkill`. The old bare `pkill` failed there with "command not found", hidden by
-`2>/dev/null`, so the host never died and the case failed (#248). A plain `kill` of `timeout` does
-reach a native child under Git Bash, so the script's other kills need no helper.
+`2>/dev/null`, so the host never died and the case failed (#248). Every godot that `net_test.sh`,
+`mm_test.sh` and `mm_coop_test.sh` start ends with `kill_tree`, not a plain `kill`. Under Git Bash
+a plain `kill` makes the native godot call `ExitProcess` from an injected thread, so C++ statics
+tear down under a live engine and the log fills with bogus `BUG: Unreferenced static string` /
+`Pages in use exist at exit` errors (#622). A godot that quits normally logs none of them. Because
+no host runs engine teardown, `net_test.sh` fails on any `ERROR:` line in a host log: such a line
+was printed while the host was running. It also fails on Godot's `Sending N bytes unreliably which is
+above the MTU` warning in a host log (#645): a snapshot that big is split into ENet fragments. That
+warning only fires past 1392 bytes; the real limit (1364) is asserted by
+`test_protocol.gd::test_worst_case_snapshot_fits_one_enet_packet` (see netcode.md "Snapshot size").
 
 **Pre-commit hook (opt-in).** Nothing enables it on clone. `./scripts/install-hooks.sh` sets
 `core.hooksPath=scripts/githooks` in the clone's git config, so it applies to every worktree at once,
@@ -290,6 +318,11 @@ Mouse clicks on GUI controls are another exception: a headless viewport doesn't 
 `root.push_input` mouse events (#251), so game_flow emits the control's own `gui_input` (the #129
 toss cards, `_click()`), and the hit-tested click lives in a `tests/visual` test under Xvfb
 (`coin_toss_test.gd`).
+
+Holding bots still: `main.ai.offense_enabled = false` / `defense_enabled = false` stop that side's
+off-ball bots, including breaking on a pass in the air (#353), so placed athletes stay put while the
+real frame loop flies a pass (`tests/flow/segments/contested_catch.gd`). A bot ball carrier, its
+escorts and a loose-ball scramble still run; the contract is the comment on the switches in `src/sim/ai.gd`.
 
 Scripted contact: to make one body push another, place the pusher at a fixed overlap each frame
 (e.g. 0.75 yd). Moving it a fixed step per frame lets it pass through the other body on the software-GL

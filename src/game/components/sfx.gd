@@ -2,7 +2,8 @@ extends "res://src/game/component.gd"
 ## In-match sound cues (#543): a whistle when a play ends, a clap when a team breaks its huddle,
 ## and short hits for the throw, the catch, the kick and the tackle. World events drive them, and
 ## online clients get the same events over the wire. The huddle break comes from the huddle flags,
-## which clients also get in snapshots. Replays are view-only and fire no events, so they stay quiet.
+## which clients also get in snapshots. Replays fire no events, and the live match's events (online
+## it runs on under a replay) stay unheard while one is on screen (#567).
 ## Cues play on the SFX bus (default_bus_layout.tres), so the Master volume setting covers them.
 ## Files and licences: assets/sfx/CREDITS.md.
 
@@ -43,8 +44,12 @@ func on_configure() -> void:
 	_def_in = false
 
 func on_world_event(n: String, _d: Dictionary) -> void:
-	if EVENT_CUES.has(n):
+	if EVENT_CUES.has(n) and not ctx.replay_active:
 		play(EVENT_CUES[n])
+
+func on_frame(_delta: float) -> void:
+	if ctx.replay_active:   # on_render doesn't run under a replay: a huddle that broke there claps neither then nor after
+		on_configure()
 
 func on_render() -> void:
 	var w = ctx.world

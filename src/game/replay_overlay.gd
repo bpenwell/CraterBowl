@@ -5,12 +5,14 @@ extends CanvasLayer
 ## while the scorebug stays up, like a TV replay.
 
 const Mats := preload("res://src/game/art/materials.gd")
+const Controls := preload("res://src/ui/controls.gd")
 const NAVY := Color(0.055, 0.078, 0.14, 0.9)
 const ACCENT := Color(0.36, 0.88, 1.0)
 const REC := Color(1.0, 0.26, 0.22)
 const GOLD := Color(1.0, 0.86, 0.3)
-## Live-only match-overlay widgets hidden during a replay (missing names are skipped).
-const LIVE_WIDGETS := ["card", "picker", "coaching_text", "me_panel", "hints", "throw_panel", "mode_l", "status_pill"]
+## Live-only match-overlay widgets hidden during a replay (missing names are skipped). The event
+## banner too: an auto highlight starts 1 s after the whistle, while it is still up (#607).
+const LIVE_WIDGETS := ["card", "picker", "coaching_text", "me_panel", "hints", "throw_panel", "mode_l", "status_pill", "banner", "banner_sub"]
 
 var main
 var root: Control
@@ -163,8 +165,11 @@ func _process(delta: float) -> void:
 	bar.value = r.progress()
 	_blink += delta
 	dot.modulate.a = 1.0 if r.paused or fmod(_blink, 1.0) < 0.6 else 0.2
-	var leave := ["V", "Exit"] if main.replay_viewer else (["V / Enter", "Skip"] if main.replay_auto or main.replay_reel else ["V / Enter", "Back to game"])
-	_set_hints([leave, ["Space", "Pause"], [", .", "Step"], ["← →", "Prev / next play"], ["H", "Highlights"], ["[ ]", "Speed"], ["C", "Camera"]])
+	var b := Controls.bound()   # the player's bound keys (#215); , . arrows [ ] are fixed
+	var v := Controls.hint("replay", b)
+	var leave := [v, "Exit"] if main.replay_viewer else ([v + " / " + Controls.hint("next", b), "Skip" if main.replay_auto or main.replay_reel else "Back to game"])
+	_set_hints([leave, [Controls.hint("snap", b), "Pause"], [", .", "Step"], ["← →", "Prev / next play"],
+		[Controls.hint("pitch", b), "Highlights"], ["[ ]", "Speed"], [Controls.hint("low", b), "Camera"]])
 	_place_hints()
 
 ## Rebuild the hint bar only when the key set changes.
