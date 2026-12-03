@@ -52,6 +52,8 @@ func _physics_process(_delta: float) -> void:
 		_to = ctx.replay.time
 		if absf(_to - _from) > SEEK:
 			_from = _to
+			for v in ctx.views:
+				v.snap_carry = true
 
 ## After main placed the views, before they animate. A view stays a replay's until its next live
 ## sync, so it keeps the fall until then and no frame shows him on his feet.

@@ -287,8 +287,8 @@ func _dive_in_case() -> void:
 	await _seek(shot)
 	await _shoot("replay-dive-get-up")
 	var off: Dictionary = _compare(shown, now)
-	check(shot > 0.0 and now["clip"] == "u2/LayToIdle" and off["pelvis"] < MAX_PELVIS,
-		"captured mid-get-up, drawn as live: %s, hips %.4f yd off; %s %.2f deg off (not checked yet: the ball arm) (clip %.3f, live %.3f, frame %.1f)" % [now["clip"], off["pelvis"], off["limb"], off["turn"], now["clip_at"], shown["clip_at"], shot])
+	check(shot > 0.0 and now["clip"] == "u2/LayToIdle" and off["pelvis"] < MAX_PELVIS and off["turn"] < MAX_TURN,
+		"captured mid-get-up, drawn as live: %s, hips %.4f yd off; %s %.2f deg off (< %.1f: a seek snaps the ball arm) (clip %.3f, live %.3f, frame %.1f)" % [now["clip"], off["pelvis"], off["limb"], off["turn"], MAX_TURN, now["clip_at"], shown["clip_at"], shot])
 	await _seek(began - 2.0)
 	check(not view.is_celebrating() and view._cur != "Dance", "replayed, he isn't dancing while he gets up: %s" % view._cur)
 	check(view._cur == "u2/LayToIdle" and view.ball_node != null, "replayed, he gets up as live did, ball in hand: %s" % view._cur)

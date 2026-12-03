@@ -151,6 +151,7 @@ var replay_down := Vector2.ZERO          # his dive or time on the turf, as Repl
 var replay_vel := Vector3.ZERO           # his recorded velocity (view space): the replay speed can't change it (#562)
 var replay_cheer := {}                   # his touchdown celebration, as Replay.active_moves() ({}: none)
 var replay_rise := -1.0                  # s into his recorded get-up before a celebration (#561), or -1
+var snap_carry := false                  # a replay seek: the ball arm takes its pose at once, not eased in (#561)
 var replay_rate := 1.0                   # clip speed (Replay.view_rate; 1 when live)
 var replay_held := false                 # the replay is paused or at its end: a new clip shows at once
 var _skel: Skeleton3D
@@ -718,7 +719,9 @@ func _process(delta: float) -> void:
 		var target := 1.0 if ball_node != null else 0.0
 		if not live and _release_t > 0.0 and ball_node == null:
 			pose.weight = 0.0   # as in throw_release: the throw clip plays untouched
-		pose.weight = lerpf(pose.weight, target, 1.0 - exp(-CARRY_K * delta))
+		var k := 1.0 if snap_carry else 1.0 - exp(-CARRY_K * delta)
+		snap_carry = false
+		pose.weight = lerpf(pose.weight, target, k)
 		if absf(pose.weight - target) < 0.01:
 			pose.weight = target
 		pose.push_weight = lerpf(pose.push_weight, 1.0 if _push else 0.0, 1.0 - exp(-CARRY_K * delta))
@@ -727,7 +730,7 @@ func _process(delta: float) -> void:
 		if not is_falling():   # tackle_fall.gd owns the hug while he goes down
 			# In the air with the ball, both hands secure it: the Jump loop held the free arm out (#425).
 			var hug := 1.0 if ball_node != null and jump_pose.vis_t > 0.0 else 0.0
-			pose.secure = lerpf(pose.secure, hug, 1.0 - exp(-CARRY_K * delta))
+			pose.secure = lerpf(pose.secure, hug, k)
 			if pose.secure < 0.01 and hug == 0.0:
 				pose.secure = 0.0
 		if pose.push_clip and pose.push_weight > 0.0:
