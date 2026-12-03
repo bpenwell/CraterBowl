@@ -13,6 +13,7 @@ const PlayerNode := preload("res://src/game/player.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const Celebration := preload("res://src/game/celebration.gd")
 const ReplayMotion := preload("res://src/game/components/replay_motion.gd")
+const ReplayFall := preload("res://src/game/art/replay_fall.gd")
 const DT := 1.0 / 60.0
 const PATH := "user://test_replay_fall.replay"
 
@@ -228,6 +229,13 @@ func test_bad_falls_are_ignored() -> void:
 	assert_true(FallTrack.sample(zeros, 10.5)["rots"].all(func(q): return q.is_normalized()), "a zero turn is no turn")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 
+## A file's zero hip scale can't zero the drawn hips: the skeleton couldn't pose them.
+func test_zero_hip_scale_still_draws() -> void:
+	for scale in [Vector3.ZERO, Vector3(1.0, 0.0, 1.0)]:
+		var hips := ReplayFall.hips(Quaternion(Vector3.UP, 1.0), scale)
+		assert_true(hips.determinant() > 0.0, "hips at scale %s are drawn" % scale)
+	assert_eq(ReplayFall.hips(Quaternion.IDENTITY, Vector3.ONE), Basis.IDENTITY, "a real scale is kept")
+
 ## Files from before v8 have no falls, celebrations or tail.
 func test_v7_file_has_no_falls_or_tail() -> void:
 	var s := _rec()
@@ -285,6 +293,8 @@ class StubView:
 	var celebrate_t := Celebration.TIME - DT   # the first tick that runs its clock
 	func is_celebrating() -> bool:
 		return celebrate_t > 0.0
+	func rising() -> bool:
+		return false
 
 class StubCtx:
 	var replay

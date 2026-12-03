@@ -112,10 +112,14 @@ func _process_modification() -> void:
 		return
 	var places: Array[Vector3] = _pose["places"]
 	var rots: Array[Quaternion] = _pose["rots"]
-	sk.set_bone_global_pose(_bones[0], Transform3D(_turn(sk).inverse() * Basis(rots[0]) * Basis.from_scale(places[0]),
+	sk.set_bone_global_pose(_bones[0], Transform3D(_turn(sk).inverse() * hips(rots[0], places[0]),
 		sk.global_transform.affine_inverse() * (_pose["pelvis"] + _shift)))
 	for i in range(1, _bones.size()):
 		sk.set_bone_pose_rotation(_bones[i], rots[i])
 		if i < places.size():
 			sk.set_bone_pose_position(_bones[i], places[i])
 	view.pose.secure = _pose["secure"] * influence   # where player.gd ball_local seats the ball
+
+## The hips' turn and scale. A file can hold a zero scale, which the skeleton can't pose.
+static func hips(rot: Quaternion, scale: Vector3) -> Basis:
+	return Basis(rot) * Basis.from_scale(scale.maxf(0.01))
