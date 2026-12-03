@@ -319,8 +319,58 @@ func _dive_in_case() -> void:
 	var moved_live := _motion(drawn.filter(func(p): return p["at"] >= rose))   # a frame here is 2 ticks
 	check(moved.x < MAX_STEP and moved.y < MAX_STEP_TURN, "played, no frame jumps: hips %.3f yd (< %.2f), a limb %.1f deg (< %.0f); live %.3f yd, %.1f deg"
 		% [moved.x, MAX_STEP, moved.y, MAX_STEP_TURN, moved_live.x, moved_live.y])
-	game.stop_replay()
+	await _get_up_controls(drawn.filter(func(p): return p["clip"] == "u2/LayToIdle"))
 	_end()
+
+## The replay keys in the middle of the get-up: a pause holds him, a step on and back returns the
+## same pose, a quarter speed keeps the clip on the replay clock, and V hands him back live at once (#569).
+func _get_up_controls(ups: Array) -> void:
+	var r = game.replay
+	check(ups.size() > 4, "live, he gets up over %d frames" % ups.size())
+	if ups.size() <= 4:
+		return game.stop_replay()
+	var mid: float = ups[ups.size() / 2]["at"]
+	await _seek(mid)
+	var first := now
+	for i in 30:
+		await process_frame
+	check(first["clip"] == "u2/LayToIdle" and now["clip_at"] == first["clip_at"] and _compare(first, now)["pelvis"] == 0.0,
+		"mid-get-up, a pause holds him (%s at %.3f)" % [now["clip"], now["clip_at"]])
+	_key(KEY_PERIOD)
+	await _seek(r.time)
+	check(r.time == mid + 1.0 and now["clip_at"] > first["clip_at"], "a step on gets him further up (%.3f, was %.3f)" % [now["clip_at"], first["clip_at"]])
+	_key(KEY_COMMA)
+	await _seek(r.time)
+	check(r.time == mid and absf(now["clip_at"] - first["clip_at"]) < 0.001 and _compare(first, now)["pelvis"] < 0.001, "and a step back, the same pose")
+	_key(KEY_BRACKETLEFT)
+	_key(KEY_BRACKETLEFT)
+	await _seek(ups[0]["at"] - 1.0)
+	_key(KEY_SPACE)
+	var off := 0.0
+	var seen := 0
+	var start: float = r.time
+	for i in 600:   # a bound: 75 replay frames at a quarter speed
+		if r.time >= ups[-1]["at"]:
+			break
+		var at: float = r.time   # a drawn frame back: playing draws the get-up's first frame one late, as above
+		await process_frame
+		var f := floori(at)
+		if live.has(f) and live.has(f + 1) and live[f]["clip"] == "u2/LayToIdle" and live[f + 1]["clip"] == "u2/LayToIdle":
+			var want: float = lerpf(live[f]["clip_at"], live[f + 1]["clip_at"], at - f)
+			off = maxf(off, absf(now["clip_at"] - want) if now["clip"] == "u2/LayToIdle" else INF)
+			seen += 1
+	_key(KEY_SPACE)
+	var span: float = ups[-1]["at"] - start
+	check(r.speed == 0.25 and seen > span * 3.0 and off < 0.02,
+		"at a quarter speed, the get-up keeps to the replay clock: at most %.3f s off (< 0.02) over %d frames for %.0f replay frames" % [off, seen, span])
+	_key(KEY_BRACKETRIGHT)
+	_key(KEY_BRACKETRIGHT)
+	await _seek(mid)
+	_key(KEY_V)
+	await process_frame
+	await process_frame
+	check(not game.replay_active and view.replay_flags < 0 and view._cur == "Idle" and view.body.rotation == Vector3.ZERO,
+		"V mid-get-up: back live at once, standing (%s)" % view._cur)
 
 ## The replay frame a pose list first shows `clip`, or INF.
 func _first(poses: Array, clip: String) -> float:
