@@ -27,7 +27,6 @@ const LOS := 30.0
 const SNAP_DELAY := 1.8          # blocking/catching auto-snap after this long presnap
 const LEVEL_EVERY := 3           # streak reps per level-up (blocking, catching)
 const MAX_LEVEL := 3
-const POCKET_TIME := [3.0, 3.4, 3.8]          # blocking: seconds the QB must stay clean, per level
 const CB_CUSHION := [10.0, 6.0, 2.0]          # catching: corner's depth off you, per level
 const CATCH_RACE := 15
 const CATCH_ROUTES := ["SLANT", "CURL", "OUT", "IN", "POST", "CORNER", "GO"]
@@ -262,7 +261,7 @@ func _score(ok: bool) -> void:
 
 func _level_text(l: int) -> String:
 	if kind == "blocking":
-		return "%d RUSHER%s · %.1fs POCKET" % [l, "" if l == 1 else "S", POCKET_TIME[l - 1]]
+		return "%d RUSHER%s · %.1fs POCKET" % [l, "" if l == 1 else "S", T.BLOCKING_POCKET_TIME[l - 1]]
 	return ["SOFT COVERAGE", "TIGHT COVERAGE", "PRESS COVERAGE"][l - 1]
 
 func _banner(title: String, sub: String, k: String = "info") -> void:
@@ -373,7 +372,7 @@ func tick(world, dt: float) -> bool:
 	if kind == "tackling" and not rep_over and world.phase == world.Phase.LIVE and world.play_time >= TACKLE_TIMEOUT:
 		_score(false)
 	if kind == "blocking" and world.phase == world.Phase.LIVE: coach.track_bar(world, _rushers, me)
-	if kind == "blocking" and not rep_over and world.phase == world.Phase.LIVE and world.play_time >= POCKET_TIME[level - 1]:
+	if kind == "blocking" and not rep_over and world.phase == world.Phase.LIVE and world.play_time >= T.BLOCKING_POCKET_TIME[level - 1]:
 		var qb = world.get_athlete(_qb)
 		if world.ball.is_held_by(_qb) and qb != null:
 			world._whistle("pocket_clean", {"carrier": _qb, "team": qb.team})
@@ -476,7 +475,7 @@ func card() -> Array:
 		"hub":
 			return ["PICK A STATION", "WALK INTO ITS PORTAL\nBACKSPACE FROM ANY STATION RETURNS HERE"]
 		"blocking":
-			return ["BLOCKING · LEVEL %d" % level, "KEEP THE QB CLEAN FOR %.1fs\nHOLD GRAB (RIGHT MOUSE), READ HIS MOVE AT CONTACT\nMATCH EVERY JUKE TO FILL THE BAR AND PANCAKE HIM%s" % [POCKET_TIME[level - 1], coach.record_text()]]
+			return ["BLOCKING · LEVEL %d" % level, "KEEP THE QB CLEAN FOR %.1fs\nHOLD GRAB (RIGHT MOUSE), READ HIS MOVE AT CONTACT\nMATCH EVERY JUKE TO FILL THE BAR AND PANCAKE HIM%s" % [T.BLOCKING_POCKET_TIME[level - 1], coach.record_text()]]
 		"catching":
 			return ["CATCHING · LEVEL %d" % level, "YOUR ROUTE  %s\nRUN IT, THEN BEAT THE CORNER TO THE BALL\nRACE TO %d CATCHES%s" % [route, CATCH_RACE,
 				("  ·  BEST %s" % clock_text(float(bests["catch_race_time"]))) if bests.has("catch_race_time") else ""]]
@@ -490,7 +489,7 @@ func status(world) -> String:
 			if world.phase == world.Phase.PRESNAP:
 				return "SNAP IN %.1f  ·  {snap} TO SNAP NOW" % maxf(0.0, SNAP_DELAY - _presnap)   # {snap}: the HUD names the bound key (Controls.fill, #215)
 			if kind == "blocking" and world.phase == world.Phase.LIVE and not rep_over:
-				return "POCKET  %.1f%s" % [maxf(0.0, POCKET_TIME[level - 1] - world.play_time), ("  ·  " + coach.tip) if coach.tip != "" else ""]
+				return "POCKET  %.1f%s" % [maxf(0.0, T.BLOCKING_POCKET_TIME[level - 1] - world.play_time), ("  ·  " + coach.tip) if coach.tip != "" else ""]
 			return last_result
 		"field":
 			if dash_t >= 0.0:

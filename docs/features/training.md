@@ -23,7 +23,7 @@ Three portals stand across midfield:
 
 | Portal | Station | What you do |
 |---|---|---|
-| orange | **Blocking** | You play center. The ball auto-snaps to a bot QB. Keep him clean for the pocket clock (`POCKET_TIME` 3.0 / 3.4 / 3.8 s by level). A sack fails the rep. The rusher on you drills Line Play 2.0 reads and mirrors (below). |
+| orange | **Blocking** | You play center. The ball auto-snaps to a bot QB. Keep him clean for the pocket clock (3.0 s at level 1 and 2.5 s at levels 2 and 3). A sack fails the rep. The rusher on you drills Line Play 2.0 reads and mirrors (below). |
 | green | **Practice field** | Throw at rings worth 1 / 2 / 3 points (+1 inside the `BULLSEYE` 1.2 yd), and run the timed 40-yard dash lane on the right side of the field. |
 | cyan | **Catching** | Jugs drill. A bot QB throws a new route each rep (slant, curl, out, in, post, corner, go), and a live corner covers you. Race to 15 catches (`CATCH_RACE`). |
 
@@ -31,6 +31,11 @@ Three portals stand across midfield:
 - Leave a station with **Backspace** (offline only) or by walking into the small purple portal near the left sideline. Both return to the hub.
 
 ### Blocking station: reads and mirrors (#523)
+Levels 2 and 3 use a 2.5 s pocket clock (`Tuning.BLOCKING_POCKET_TIME`, #534). The extra rushers
+and faster jukes supply the added difficulty. The shorter clock gives a player who mirrors the
+coached rusher time to win the rep before a supporting bot lineman commonly loses his block.
+Testing separate lanes for the supporting pairs still left level 3 difficult to win.
+
 The rusher lined up on you is scripted by the drill (`src/sim/blocking_coach.gd` `BlockingCoach.steer`, over the bot AI's input):
 - **At contact** (within `RUSH_READ_RANGE`, 2 yd) he commits to this rep's move from his level's list
   (`RUSH_MOVES`): level 1 **bull** (his natural rush); level 2 adds **rip left / rip right** (a hard cut to one side
@@ -94,6 +99,5 @@ pairs you, `main._end_warmup()` rebuilds the queued match's world and the normal
   and 8600–9200 (training ground, real keys); `tests/visual/training_scoreboard_test.gd` (jumbotron and scorebug in drills, widest line per drill fits the bug, #147/#631); `scripts/mm_test.sh` asserts both queued clients warm up and leave the training ground when matched.
 
 ## Open issues
-- #534 blocking station levels 2-3 near-unwinnable for a Grab blocker
 - #23 C17 1v1 Catching mode
 - #24 C18 Guided tutorial

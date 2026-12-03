@@ -130,6 +130,7 @@ const BLOCK_DRIVE := 0.7       # fraction of defender displacement taken from bl
 const BLOCK_HOLD := 1.5
 const BLOCK_IMMUNITY := 0.75
 const BLOCKER_BEATEN := 1.5   # after a shed, the blocker cannot re-engage for this long
+const BLOCKING_POCKET_TIME := [3.0, 2.5, 2.5]   # clean-pocket seconds per training level (#534)
 # Line Play 2.0 contact read (#518, docs/design/line-play-v2.md): src/sim/line_play.gd
 const READ_SIDE_DEADZONE := 0.35   # move dir across the blocker->rusher axis below this reads MIDDLE
 const READ_WIN_LEVERAGE := 0.4     # a blocker who wins the read grabs with the leverage bar this far his way
