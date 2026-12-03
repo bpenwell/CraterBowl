@@ -6,6 +6,7 @@ const Passing := preload("res://src/sim/passing.gd")
 const Ball := preload("res://src/sim/ball.gd")
 const FallTrack := preload("res://src/sim/fall_track.gd")
 const PlaySummary := preload("res://src/sim/play_summary.gd")
+const ReplayFile := preload("res://src/sim/replay_file.gd")
 const FRAME_EVERY := 2           # physics ticks per frame (60 Hz -> 30 Hz)
 const FPS := Tick.HZ / FRAME_EVERY
 const HEADER := 4                # phase + ball bits, ball x, y, z
@@ -459,27 +460,15 @@ func view_rate(delta: float) -> float:
 		return effective_speed()
 	return moved / delta if paused and delta > 0.0 and absf(moved) < 0.1 else 0.0
 
-# --- persistence ---
+# --- persistence (replay_file.gd) ---
 func save(path: String) -> bool:
-	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
-	if f == null:
-		return false
-	f.store_var({"version": VERSION, "meta": meta, "plays": plays, "moves": moves, "falls": falls, "frames": frames})
-	return true
+	return ReplayFile.write(path, {"version": VERSION, "meta": meta, "plays": plays, "moves": moves, "falls": falls, "frames": frames})
 
 ## False (state untouched, load_error says why) for an unreadable file or one from a newer build.
 func load_file(path: String) -> bool:
-	load_error = ""
-	var f := FileAccess.open_compressed(path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
-	if f == null:
-		load_error = "Couldn't open the replay %s." % path.get_file()
-		return false
-	var d = f.get_var(false)   # never decode objects
-	if not (d is Dictionary) or not (d.get("frames") is Array) or not (d.get("version", 1) is int):
-		load_error = "%s isn't a Crater Bowl replay." % path.get_file()
-		return false
-	load_error = version_problem(d.get("version", 1))
-	if load_error != "":
+	var d = ReplayFile.read(path, VERSION)
+	load_error = d if d is String else ""
+	if d is String:
 		return false
 	frames = d["frames"]
 	plays = d.get("plays", [])
@@ -495,9 +484,5 @@ func load_file(path: String) -> bool:
 	reel = []
 	return true
 
-## Why this build can't play a file stamped `version`, or "" when it can. Files saved before the
-## stamp existed have no version key and count as version 1.
-static func version_problem(version: int) -> String:
-	if version > VERSION:
-		return "This replay is from a newer version of Crater Bowl (replay v%d, this build reads up to v%d). Update the game to watch it." % [version, VERSION]
-	return ""
+static func version_problem(version: int) -> String:   # see replay_file.gd
+	return ReplayFile.version_problem(version, VERSION)
