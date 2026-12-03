@@ -95,6 +95,10 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   scorer who is down gets up first. It starts on its exact tick, which can fall between two frames, and ends with its
   dead ball. `src/game/celebration.gd` has the clips and body motion that live and replayed views share. The flip's clip
   is held at `DIVE_HOLD` in both.
+- That get-up is a move too (`get_up`, #561), recorded on the tick his live view starts it (`player.rising()`, read by
+  `replay_motion.gd`). The replay plays `u2/LayToIdle` at `RISE_RATE` (1.6×) from it, ball in hand, until the
+  celebration takes over, instead of the prone push-up the dive flags alone would show. Like a celebration, it is
+  shown only while the ball is dead. Files without it show the old push-up.
 - Tackle and fumble falls are stored as they were drawn, as `falls` (#561, `src/sim/fall_track.gd`): one sample per frame
   from contact until he is back on his spot. A sample has the pelvis in the world, the turn of each body bone (not the
   fingers), where the ragdoll's joints sit, and how tightly he hugs the ball. It takes 270 bytes. A fall took

@@ -138,6 +138,11 @@ func _record_move(n: String, d: Dictionary) -> void:
 func record_celebration(id: int, kind: String, ago: float) -> void:
 	moves.append([float(_tick) / FRAME_EVERY - 1.0 - ago * FPS, "celebrate", id, Vector2.ZERO, kind])
 
+## Athlete `id`, down at his touchdown, began getting up on the latest tick: the view plays it before
+## the celebration, so the game reports it too (#561).
+func record_get_up(id: int) -> void:
+	moves.append([float(_tick) / FRAME_EVERY - 1.0, "get_up", id, Vector2.ZERO])
+
 ## `view_bits[i]` holds athlete i's F_PUSH / F_CATCH / F_LINE bits. Push and catch windows are view
 ## logic (player.gd replay_bits), so the game passes them in; empty = none. frame_due() says
 ## whether this call records a frame, so the game only computes them then.
@@ -405,7 +410,7 @@ func active_moves() -> Dictionary:
 		if m[0] > time:
 			break
 		var t: float = (time - m[0]) / FPS
-		if t < MOVE_WINDOW and (dead or m[1] != "celebrate"):
+		if t < MOVE_WINDOW and (dead or not m[1] in ["celebrate", "get_up"]):
 			out[m[2]] = {"name": m[1], "t": t, "dir": m[3], "kind": str(m[4]) if m.size() > 4 else ""}
 	return out
 

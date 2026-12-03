@@ -9,12 +9,14 @@ const Tick := preload("res://src/sim/tick.gd")
 const SEEK := 3.0   # frames in one tick: more than this is a seek, so don't draw what's in between
 
 var _falls := {}       # athlete index -> his ReplayFall, or null when his rig can't show one
+var _rising := {}      # athlete index -> true while his live view gets up to celebrate
 var _shown := false    # a fall is on screen
 var _from := 0.0       # replay times as of the last two ticks: draw between them, as the views do
 var _to := 0.0
 
 func on_configure() -> void:
 	_falls = {}   # they went with the old views
+	_rising = {}
 
 func _fall(i: int):
 	if not _falls.has(i):
@@ -35,6 +37,12 @@ func on_world_event(_name: String, data: Dictionary) -> void:
 func on_render() -> void:
 	for i in ctx.views.size():
 		var v = ctx.views[i]
+		if v.rising() and not _rising.has(i):   # he starts getting up on this tick (#561)
+			ctx.replay.record_get_up(i)
+		if v.rising():
+			_rising[i] = true
+		else:
+			_rising.erase(i)
 		if v.is_celebrating() and is_equal_approx(v.celebrate_t, Celebration.TIME - Tick.DT):
 			ctx.replay.record_celebration(i, v.celebrate_kind, Tick.DT)
 

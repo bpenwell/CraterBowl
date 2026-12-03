@@ -275,6 +275,7 @@ func _dive_in_case() -> void:
 	_open(whistle - 5)
 	await _seek(began - 2.0)
 	check(not view.is_celebrating() and view._cur != "Dance", "replayed, he isn't dancing while he gets up: %s" % view._cur)
+	check(view._cur == "u2/LayToIdle" and view.ball_node != null, "replayed, he gets up as live did, ball in hand: %s" % view._cur)
 	await _seek(began + 4.0)
 	check(view.is_celebrating() and view._cur == "Dance" and view.ball_node == null, "then he dances: %s" % view._cur)
 	game.stop_replay()
