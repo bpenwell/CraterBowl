@@ -200,6 +200,47 @@ func test_v4_file_loads_without_a_ball_holder() -> void:
 	assert_eq(r.sample()["phase"], World.Phase.DEAD)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
+func test_kickoff_tee_round_trips_and_follows_the_replay() -> void:
+	var s := _rec()
+	var w: World = s[0]
+	var r: Replay = s[2]
+	w.setup_kickoff(20.0)
+	var spot := w.kicker().position
+	for i in 2: r.capture(w)
+	assert_true(w.snap(), "the kickoff launches")
+	for i in 2: r.capture(w)
+	w.setup_formation(40.0)
+	for i in 2: r.capture(w)
+
+	var path := "user://test_replay_tee.replay"
+	assert_true(r.save(path), "save the kickoff before, during, and after the kick")
+	var replay := Replay.new()
+	assert_true(replay.load_file(path), "load the saved kickoff")
+	assert_true(replay.clip_play(0), "open the kickoff as an instant clip")
+	var flight := replay.ball_state()
+	assert_eq(flight["state"], Ball.State.IN_FLIGHT, "the instant clip starts during flight")
+	assert_eq(flight.get("kickoff_spot", Vector2.INF), spot, "the empty tee stays at the kick's origin")
+	assert_true(not flight.get("on_tee", false), "the ball has left the tee")
+	replay.time = 2.0
+	assert_eq(replay.ball_state().get("kickoff_spot", Vector2.INF), Vector2.INF, "scrimmage has no tee")
+	replay.time = 0.0
+	assert_true(replay.ball_state().get("on_tee", false), "seeking back returns the ball to the tee")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+func test_older_replay_kickoff_has_no_tee_metadata() -> void:
+	var path := "user://test_replay_v7_tee.replay"
+	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	var bits := (Ball.State.HELD + 1) << Replay.BALL_STATE_SHIFT | 1 << Replay.HOLDER_SHIFT
+	f.store_var({"version": 7, "plays": [{"start": 1, "kick": "kickoff"}],
+		"frames": [PackedFloat32Array([bits, 1, 2, 3, 5, 6, 0])]})
+	f.close()
+	var r := Replay.new()
+	assert_true(r.load_file(path), "v7 still loads")
+	assert_eq(r.ball_state()["holder_id"], 0, "the old hold still plays back")
+	assert_true(not r.ball_state().get("on_tee", false), "an old recording has no tee bit")
+	assert_eq(r.ball_state().get("kickoff_spot", Vector2.INF), Vector2.INF, "and no recorded tee spot")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
 ## #558: a throw is recorded with its thrower and direction, on the first frame without the ball
 ## in his hands. It follows the playback time and survives saving. Older files have none.
 func test_throws_are_recorded_and_follow_the_replay_clock() -> void:

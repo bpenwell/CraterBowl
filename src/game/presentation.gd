@@ -317,11 +317,9 @@ func _process(delta: float) -> void:
 		return
 	var w = main.world
 	impact_dust.follow_replay(main.replay_active)
-	kick_art.update(main, w)   # before the ball: a kickoff ball stands on the tee
-	if not main.replay_active:
-		_update_ball(delta, w)
-	else:
-		_update_ball(main.replay.play_delta(delta), w, main.replay.ball_state())
+	var rec: Dictionary = main.replay.ball_state() if main.replay_active else {}
+	kick_art.update(main, w, rec)   # before the ball: a kickoff ball stands on the tee
+	_update_ball(main.replay.play_delta(delta) if main.replay_active else delta, w, rec)
 	_update_rings(w)
 	_update_chains()
 	if barrier:
@@ -388,7 +386,7 @@ func _update_ball(delta: float, w, rec := {}) -> void:
 	var held_view = main.views[b.holder_id] if st in [0, 3] and b.holder_id >= 0 and b.holder_id < main.views.size() else null
 	if live and held_view != null and held_view.is_celebrating():
 		held_view = null
-	if live and held_view != null and KickArt.ball_on_tee(w):   # #68: on the tee, not in his hand
+	if held_view != null and (KickArt.ball_on_tee(w) if live else rec.on_tee):
 		held_view = null   # so the kicker's arm lets go of it below
 		bv.global_transform = kick_art.ball_transform()
 		spin = 0.0

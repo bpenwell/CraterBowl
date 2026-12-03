@@ -77,6 +77,9 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   both hands (`Replay.ball_state`). A replayed carrier holds the ball in the same pose as live. A replayed pass points
   along its flight and spirals at the replay's speed. `Replay.flight_trail` reads its trail from the frames, so the
   trail is right after a pause, a seek or a step back. The landing marker is for live play only.
+- Kickoff frames record a kickoff flag, and the kick records the kicker's spot (#559). Saved playback
+  shows the ball on its tee before the kick. The empty tee stays where the ball left it, including
+  in instant replays that start at the kick. Both states follow the playback position after a seek.
 - Moves that no frame shows are stored beside the frames as `moves` (#558): the frame each starts on, the event name,
   the athlete and the direction. Only throws are recorded so far. `Replay.active_moves` gives the time since the move
   started, on the replay's clock. The passer plays the live release animation from that point and turns to face the
@@ -117,16 +120,18 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - yards (end spot minus LOS, clamped to the goal lines; the offense always attacks +y)
   - a summary, a highlight flag, and the clock/down context
   Label: `Play 7 (Q2 1:12, 3rd & 4 at OWN 30): TOUCHDOWN: pass for 31 yd`.
-- File: zstd-compressed Godot `store_var` of `{version: Replay.VERSION (7), meta: {size, mode}, plays, moves, frames}`. Loading never decodes objects.
+- File: zstd-compressed Godot `store_var` of `{version: Replay.VERSION (8), meta: {size, mode}, plays, moves, frames}`. Loading never decodes objects.
   Version 3 only adds flag bits 4, 8 and 16 in the same float, version 4 the stumble bits, version 5 the ball bits
-  in the phase value, version 6 the Line Play clip bits, and version 7 `moves` and the jump bits. The frame layout is
+  in the phase value, version 6 the Line Play clip bits, version 7 `moves` and the jump bits, and version 8 the
+  kickoff flag and play's kick spot. The frame layout is
   unchanged. Older files load with those bits off (no push, reach, signal, stumble or line clip; before version 5 nobody
-  holds the ball, so it's drawn at its recorded spot; before version 7 nobody throws or jumps). Version-1 files still
+  holds the ball, so it's drawn at its recorded spot; before version 7 nobody throws or jumps; before version 8
+  kickoffs play without tee metadata). Version-1 files still
   load; their plays have no tags, so they have no highlights.
   A file with no `version` key counts as version 1 and loads.
 - A file stamped above `Replay.VERSION` came from a newer build and is refused (#382): `load_file` returns false, keeps
-  what was loaded, and sets `load_error` ("This replay is from a newer version of Crater Bowl (replay v8, this build reads
-  up to v7). Update the game to watch it."). Picking one in **Main menu → Replays** keeps you on the menu with that reason
+  what was loaded, and sets `load_error` ("This replay is from a newer version of Crater Bowl (replay v9, this build reads
+  up to v8). Update the game to watch it."). Picking one in **Main menu → Replays** keeps you on the menu with that reason
   in the status tab. The list doesn't show versions yet (#502).
 - A replay launch whose file won't load (newer build, not a replay, or gone) never starts a match instead (#501). A
   menu launch, such as the post-game **Watch replay** button (which skips the Replays screen's check), goes back to the
@@ -162,7 +167,7 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 - Newer replay files are refused, not loaded with a warning (#382). Every version so far shares one frame layout, but a
   newer one may not, and a misread layout plays garbage with nothing to say why. Refusing is the one behaviour that can't
   mislead. Bump `Replay.VERSION` whenever the file layout or a field's meaning changes; additive flag bits that older
-  builds can safely ignore (v3 to v7) still bumped it, which means an older build now refuses those files too.
+  builds can safely ignore (v3 to v8) still bumped it, which means an older build now refuses those files too.
 - Only highlights auto-replay. Replaying every play would train players to skip.
 - No director AI picking cuts per frame: it needs a lot of tuning and belongs with the free-cam theater (#36).
 - The replay overlay is its own CanvasLayer (`process_priority` 100, after the match overlay). It finds match-overlay
