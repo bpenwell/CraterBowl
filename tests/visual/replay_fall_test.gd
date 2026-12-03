@@ -2,8 +2,8 @@ extends "res://tests/visual/harness.gd"
 ## #561: a replay shows a tackle fall, a fumble's fall and a touchdown celebration as they were
 ## drawn live. Each is staged through the real sim (world.tackle, a run or dive over the goal line)
 ## and presentation.gd, measured live on every recorded frame, then replayed paused and measured on
-## the same frames. Captures: replay-fall, replay-get-up, replay-fumble-fall and replay-celebration,
-## each with a -live one of the same recorded moment from the same camera.
+## the same frames. Captures: replay-fall, replay-get-up, replay-fumble-fall, replay-celebration and
+## replay-dive-get-up (#561: the diving scorer getting up before his dance), each with a -live one of the same recorded moment from the same camera.
 ##
 ## Only the captures are drawn (render_loop_enabled): bones, physics and replays update without
 ## drawing, and software GL takes about 0.1 s a frame.
@@ -20,7 +20,11 @@ const MAX_TURN := 1.0       # deg
 ## Let run, it tucks into a somersault.
 const MAX_FLIP_TURN := 12.0   # deg
 const MAX_BALL := 0.01      # yd, against the pelvis (0.003 measured, for the same reason)
-const MAX_GROUND := 0.001   # yd: ring and shadow, against the live shadow (the live ring is drawn a frame late)
+## A replayed get-up played at 1x, from one drawn frame to the next: 0.036 yd and 22 deg measured (the
+## dance's first frame). Live jumps 0.49 yd and 74 deg as he starts getting up (#587).
+const MAX_STEP := 0.1         # yd, the hips
+const MAX_STEP_TURN := 30.0   # deg, a limb
+const MAX_GROUND := 0.001  # yd: ring and shadow, against the live shadow (the live ring is drawn a frame late)
 const LIMBS := [["pelvis", "spine_03"], ["spine_03", "Head"], ["thigh_l", "calf_l"], ["calf_l", "foot_l"],
 	["thigh_r", "calf_r"], ["calf_r", "foot_r"], ["upperarm_l", "lowerarm_l"], ["lowerarm_l", "hand_l"],
 	["upperarm_r", "lowerarm_r"], ["lowerarm_r", "hand_r"]]
@@ -258,8 +262,15 @@ func _dive_in_case() -> void:
 	if qb == null:
 		return
 	var r = game.replay
+	var shot := -1.0
+	var shown := {}
 	for i in 160:
 		await process_frame
+		if shot < 0.0 and view._cur == "u2/LayToIdle" and view.anim.current_animation_position > 0.6:
+			cam.look_at_from_position(view.position + Vector3(4.2, 1.8, 2.5), view.position + Vector3(0, 0.8, 0))
+			cam.make_current()
+			shot = await _shoot("replay-dive-get-up-live")
+			shown = now
 		if view.celebrate_t == 0.0:
 			break
 	watching = false
@@ -273,13 +284,58 @@ func _dive_in_case() -> void:
 	check(absf(starts[0][0] - began) <= 1.0, "recorded when he starts: frame %.1f, live %d" % [starts[0][0], began])
 	check(r.last_play()["end"] >= danced[-1], "his clip runs to the end of the dance (frame %d, the last live one %d)" % [r.last_play()["end"], danced[-1]])
 	_open(whistle - 5)
+	await _seek(shot)
+	await _shoot("replay-dive-get-up")
+	var off: Dictionary = _compare(shown, now)
+	check(shot > 0.0 and now["clip"] == "u2/LayToIdle" and off["pelvis"] < MAX_PELVIS,
+		"captured mid-get-up, drawn as live: %s, hips %.4f yd off; %s %.2f deg off (not checked yet: the ball arm) (clip %.3f, live %.3f, frame %.1f)" % [now["clip"], off["pelvis"], off["limb"], off["turn"], now["clip_at"], shown["clip_at"], shot])
 	await _seek(began - 2.0)
 	check(not view.is_celebrating() and view._cur != "Dance", "replayed, he isn't dancing while he gets up: %s" % view._cur)
 	check(view._cur == "u2/LayToIdle" and view.ball_node != null, "replayed, he gets up as live did, ball in hand: %s" % view._cur)
 	await _seek(began + 4.0)
 	check(view.is_celebrating() and view._cur == "Dance" and view.ball_node == null, "then he dances: %s" % view._cur)
+	# At playing speed, from the whistle into the dance: the same clips at the same moments, and no
+	# drawn frame jumps once he gets up (without the get-up he pops up off the ground).
+	_open(whistle)
+	await _seek(float(whistle))
+	r.paused = false
+	var played := []
+	while r.time < began + 8.0 and played.size() < 600:
+		await process_frame
+		played.append(now.merged({"at": r.time}))
+	var drawn: Array = range(whistle, began + 9).filter(func(f): return live.has(f)).map(func(f): return live[f].merged({"at": float(f)}))
+	for clip in ["u2/LayToIdle", "Dance"]:
+		var a := _first(drawn, clip)
+		var b := _first(played, clip)
+		check(absf(a - b) <= 1.0, "played, %s starts at frame %.1f, live %.1f" % [clip, b, a])
+	r.paused = true
+	var clip_off := 0.0
+	for p in drawn.filter(func(p): return p["clip"] == "u2/LayToIdle"):
+		await _seek(p["at"])
+		clip_off = maxf(clip_off, absf(now["clip_at"] - p["clip_at"]) if now["clip"] == p["clip"] else INF)
+	check(clip_off < 0.02, "paused, the same part of the get-up as live, at most %.3f s off (< 0.02)" % clip_off)
+	var rose := _first(drawn, "u2/LayToIdle")   # from there on: the dive's landing is #587
+	var moved := _motion(played.filter(func(p): return p["at"] >= rose))
+	var moved_live := _motion(drawn.filter(func(p): return p["at"] >= rose))   # a frame here is 2 ticks
+	check(moved.x < MAX_STEP and moved.y < MAX_STEP_TURN, "played, no frame jumps: hips %.3f yd (< %.2f), a limb %.1f deg (< %.0f); live %.3f yd, %.1f deg"
+		% [moved.x, MAX_STEP, moved.y, MAX_STEP_TURN, moved_live.x, moved_live.y])
 	game.stop_replay()
 	_end()
+
+## The replay frame a pose list first shows `clip`, or INF.
+func _first(poses: Array, clip: String) -> float:
+	for p in poses:
+		if p["clip"] == clip:
+			return p["at"]
+	return INF
+
+## The biggest step between two poses in a row: x = the hips (yd), y = a limb's turn (deg).
+func _motion(poses: Array) -> Vector2:
+	var out := Vector2.ZERO
+	for i in range(1, poses.size()):
+		var d := _compare(poses[i - 1], poses[i])
+		out = Vector2(maxf(out.x, d["pelvis"]), maxf(out.y, d["turn"]))
+	return out
 
 ## The QB takes the snap and scores: he runs in, or dives.
 func _score(kind: String, dive: bool):
