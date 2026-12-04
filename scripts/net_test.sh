@@ -44,31 +44,39 @@ if [ -z "$CID" ] || ! grep -q "NET host got install id $CID" .net-host.log; then
   echo "NET TEST FAIL: host didn't receive the client's install id (client '${CID:-<none>}', host: $(grep 'NET host got install id' .net-host.log | head -1))"; exit 1
 fi
 echo "NET install id reached the host: $CID"
-# Host loss (#56): a client in the match whose host dies (SIGKILL: no goodbye packet)
-# must return to the menu with "Host disconnected". #86: the client's silence watchdog, not
-# ENet's 5-30 s peer timeout, must do it: within DROP_AFTER (+ slack, asserted in net_client.gd).
-PORT2=$((PORT + 1000))
-timeout $((80 + WAIT_SECS)) "$GODOT" --headless --path . -- --host --port="$PORT2" --no-lobby --no-kickoff --profile-file="$host_profile" --leaderboard-file=user://test_net_lb.json --ranked-file=user://test_net_ranked.json > .net-host2.log 2>&1 &
-HOST=$!
-if ! host_up "$HOST" "$PORT2" .net-host2.log; then
-  kill_tree "$HOST"; wait "$HOST" 2>/dev/null
-  echo "NET TEST FAIL (host loss): host never listened on $PORT2 after ${WAITED}s"; show_logs .net-host2.log; exit 1
-fi
-ARMED="$(mktemp -u)"
-timeout $((70 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_client.gd -- --join=127.0.0.1 --port="$PORT2" --host-loss --armed-file="$ARMED" --settings-file=user://test_net_hostloss_settings.cfg --profile-file="$client_profile" > .net-hostloss.log 2>&1 &
-CLIENT=$!
-wait_for "$WAIT_SECS" "$CLIENT" test -f "$ARMED" || echo "NET client never armed for the host loss after ${WAITED}s; killing the host anyway"
-kill_tree "$HOST"   # SIGKILL the host godot: no goodbye packet
-wait "$HOST" 2>/dev/null
-wait "$CLIENT"; status=$?
-rm -f "$ARMED"
-grep -E "NET " .net-hostloss.log
-if [ $status -ne 0 ] || grep -E "SCRIPT ERROR|Parse Error" .net-hostloss.log | grep -q .; then
-  grep -E "SCRIPT ERROR|Parse Error|at: " .net-hostloss.log | head; show_logs .net-hostloss.log .net-host2.log; echo "NET TEST FAIL (host loss)"; exit 1
-fi
-if ! grep -q "NET host lost (silent" .net-hostloss.log; then
-  echo "NET TEST FAIL (host loss): the silence watchdog didn't fire ($(grep 'NET host lost' .net-hostloss.log))"; exit 1
-fi
+# host_loss LABEL PORT HOST_LOG CLIENT_LOG CLIENT_ARGS HOST_ARGS...: a client (net_client.gd
+# --host-loss) whose host dies (SIGKILL: no goodbye packet) once the client says it's armed must
+# return to the menu with "Host disconnected" (#56). #86: the client's silence watchdog, not ENet's
+# 5-30 s peer timeout, must do it: within DROP_AFTER (+ slack, asserted in net_client.gd).
+host_loss() {
+  local label=$1 port=$2 hlog=$3 clog=$4 cargs=$5; shift 5
+  timeout $((80 + WAIT_SECS)) "$GODOT" --headless --path . -- --host --port="$port" "$@" --no-kickoff --profile-file="$host_profile" --leaderboard-file=user://test_net_lb.json --ranked-file=user://test_net_ranked.json > "$hlog" 2>&1 &
+  HOST=$!
+  if ! host_up "$HOST" "$port" "$hlog"; then
+    kill_tree "$HOST"; wait "$HOST" 2>/dev/null
+    echo "NET TEST FAIL ($label): host never listened on $port after ${WAITED}s"; show_logs "$hlog"; exit 1
+  fi
+  ARMED="$(mktemp -u)"
+  # shellcheck disable=SC2086  # $cargs: zero or more flags
+  timeout $((70 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_client.gd -- --join=127.0.0.1 --port="$port" --host-loss $cargs --armed-file="$ARMED" --settings-file=user://test_net_hostloss_settings.cfg --profile-file="$client_profile" > "$clog" 2>&1 &
+  CLIENT=$!
+  wait_for "$WAIT_SECS" "$CLIENT" test -f "$ARMED" || echo "NET client never armed for the $label after ${WAITED}s; killing the host anyway"
+  kill_tree "$HOST"   # SIGKILL the host godot: no goodbye packet
+  wait "$HOST" 2>/dev/null
+  wait "$CLIENT"; status=$?
+  rm -f "$ARMED"
+  grep -E "NET " "$clog"
+  if [ $status -ne 0 ] || grep -E "SCRIPT ERROR|Parse Error" "$clog" | grep -q .; then
+    grep -E "SCRIPT ERROR|Parse Error|at: " "$clog" | head; show_logs "$clog" "$hlog"; echo "NET TEST FAIL ($label)"; exit 1
+  fi
+  if ! grep -q "NET host lost (silent" "$clog"; then
+    echo "NET TEST FAIL ($label): the silence watchdog didn't fire ($(grep 'NET host lost' "$clog"))"; exit 1
+  fi
+}
+host_loss "host loss" $((PORT + 1000)) .net-host2.log .net-hostloss.log "" --no-lobby
+# #175: the host dies while the client waits, unready, in its quiet private lobby. The host's
+# lobby heartbeat arms the same watchdog there (it used to wait for ENet's timeout).
+host_loss "lobby host loss" $((PORT + 4000)) .net-host4.log .net-lobbyloss.log --in-lobby --advertise=127.0.0.1
 # Version handshake (#165): a client forced to protocol v0 must be refused by a current
 # host with the readable reason on its join screen, via the existing refuse() path.
 PORT3=$((PORT + 2000))
@@ -85,12 +93,20 @@ grep -E "NET " .net-version.log
 if [ $status -ne 0 ] || grep -E "SCRIPT ERROR|Parse Error" .net-version.log .net-host3.log | grep -q . || ! grep -q "NET refused peer .*Update Crater Bowl" .net-host3.log; then
   grep -E "SCRIPT ERROR|Parse Error|at: |NET refused" .net-version.log .net-host3.log | head; show_logs .net-version.log .net-host3.log; echo "NET TEST FAIL (version mismatch)"; exit 1
 fi
-# #622: hosts end by kill_tree (no engine teardown), so an engine ERROR: in a host log is real.
-if grep -nE "^ERROR:" .net-host.log .net-host2.log .net-host3.log; then
-  echo "NET TEST FAIL: engine errors in a host log"; exit 1
+# #513: a peer seated mid-down gets the custom calls already in effect (one process: main hosts, a bare client joins).
+timeout $((30 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_late_join.gd -- --port=$((PORT + 3000)) --no-kickoff --profile-file="$host_profile" > .net-late-join.log 2>&1
+status=$?
+grep -E "NET (FAIL|LATE)" .net-late-join.log
+if [ $status -ne 0 ] || grep -E "SCRIPT ERROR|Parse Error" .net-late-join.log | grep -q .; then
+  show_logs .net-late-join.log; echo "NET TEST FAIL (late join)"; exit 1
 fi
+# #622: hosts end by kill_tree (no engine teardown), so an engine ERROR: in a host log is real.
+source scripts/engine_errors.sh   # the matcher smoke.sh and visual_test.sh use (#280)
+for log in .net-host.log .net-host2.log .net-host3.log .net-host4.log; do
+  engine_errors "$log" && { echo "NET TEST FAIL: engine errors in $log"; exit 1; }
+done
 # #645: Godot warns when an unreliable packet (a snapshot) passes ENet's MTU and gets fragmented.
-if grep -n "above the MTU" .net-host.log .net-host2.log .net-host3.log; then
+if grep -n "above the MTU" .net-host.log .net-host2.log .net-host3.log .net-host4.log; then
   echo "NET TEST FAIL: a host sent an unreliable packet over ENet's MTU"; exit 1
 fi
 echo "NET TEST PASS"

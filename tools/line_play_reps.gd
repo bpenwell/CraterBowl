@@ -90,7 +90,7 @@ func _rep(juke_s: float, blocker_at: Callable) -> Dictionary:
 	return {"end": "?", "t": 200 * DT, "mirrors": mirrors, "jukes": jukes, "lev": d.leverage}
 
 func _delay_sweep() -> void:
-	print("MIRROR DELAY SWEEP (MIRROR_WINDOW %.2f s, MIRROR_GAIN %.2f, JUKE_GAIN %.2f, BLOCK_HOLD %.1f s)" % [T.MIRROR_WINDOW, T.MIRROR_GAIN, T.JUKE_GAIN, T.BLOCK_HOLD])
+	print("MIRROR DELAY SWEEP (MIRROR_WINDOW %.2f s, MIRROR_GAIN %.2f, JUKE_GAIN %.2f, pass call: ANCHOR_HOLD %.1f s)" % [T.MIRROR_WINDOW, T.MIRROR_GAIN, T.JUKE_GAIN, T.ANCHOR_HOLD])
 	for juke_s in [0.3, 0.4, 0.5]:
 		for delay_ms in [0, 50, 100, 150, 200, 250, 300, 400]:
 			var k := roundi(delay_ms / 1000.0 / DT)

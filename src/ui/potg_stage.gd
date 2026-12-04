@@ -11,6 +11,8 @@ const Athlete := preload("res://src/sim/athlete.gd")
 const PlayerView := preload("res://src/game/player.gd")
 const C := preload("res://src/ui/ui_theme.gd")
 const Controls := preload("res://src/ui/controls.gd")
+const Teams := preload("res://src/sim/teams.gd")
+const TeamLogos := preload("res://src/game/art/team_logos.gd")
 
 signal finished
 
@@ -23,7 +25,7 @@ const ORDER := {1: [0], 2: [1, 0], 3: [1, 0, 2], 4: [2, 0, 1, 3]}
 
 
 var entries: Array = []
-var info := {}           # score, winner, team_colors, team_names, mode_label
+var info := {}           # score, winner, team_colors, team_names, team_ids, mode_label
 var step := -1           # -1 intro, 0..n-1 spotlight, n group shot, n+1 done
 var step_t := 0.0
 var viewport: SubViewport
@@ -35,6 +37,7 @@ var cards: Array = []    # big spotlight card per entry
 var tags: Array = []     # small name tag per entry (group shot)
 var header: Label
 var sub: Label
+var score_row: HBoxContainer   # team 0 logo, the FINAL line (sub), team 1 logo
 var hint: Label
 var hint_box: PanelContainer
 var confetti: CPUParticles3D
@@ -140,7 +143,7 @@ func _enter(s: int) -> void:
 	var n := entries.size()
 	var group := step >= n
 	header.text = "PLAYERS OF THE GAME" if n > 1 else "PLAYER OF THE GAME"
-	sub.visible = step < 0 or group
+	score_row.visible = step < 0 or group
 	for i in n:
 		var focus := i == step
 		var c: Control = cards[i]
@@ -376,8 +379,15 @@ func _build_ui() -> void:
 	var sc: Array = info.get("score", [0, 0])
 	var names: Array = info.get("team_names", ["HOME", "AWAY"])
 	sub = _label("FINAL  ·  %s %d  –  %d %s" % [names[0], sc[0], sc[1], names[1]], 22, Color(C.CREAM, 0.85))
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	top.add_child(sub)
+	score_row = HBoxContainer.new()
+	score_row.name = "ScoreRow"
+	score_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	score_row.add_theme_constant_override("separation", 12)
+	score_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(score_row)
+	score_row.add_child(_logo(0, 40))
+	score_row.add_child(sub)
+	score_row.add_child(_logo(1, 40))
 	# Backed pill in the bottom-right corner: readable, and off the pedestal rings.
 	hint_box = PanelContainer.new()
 	var hs := C.box(Color(C.SPACE, 0.85), Color(C.CYAN, 0.3), 1, 6)
@@ -396,6 +406,12 @@ func _build_ui() -> void:
 	for i in entries.size():
 		cards.append(_card(entries[i], i))
 		tags.append(_tag(entries[i], i))
+
+## Team `t`'s logo (#235), named Logo<t> for tests.
+func _logo(t: int, px: float) -> TextureRect:
+	var r := TeamLogos.rect(str(info.get("team_ids", Teams.DEFAULT_IDS)[clampi(t, 0, 1)]), px)
+	r.name = "Logo%d" % clampi(t, 0, 1)
+	return r
 
 func _team_name(e: Dictionary) -> String:
 	var names: Array = info.get("team_names", ["HOME", "AWAY"])
@@ -422,7 +438,12 @@ func _card(e: Dictionary, rank: int) -> Control:
 	var nm := _label(str(e.get("name", "")).to_upper(), 52, C.CREAM, italic_font(700))
 	nm.name = "Name"
 	v.add_child(nm)
-	v.add_child(_label("#%d  ·  %s  ·  %s" % [int(e.get("number", 0)), str(e.get("pos", "")), _team_name(e)], 18, Color(C.CREAM, 0.7)))
+	var team_line := HBoxContainer.new()
+	team_line.add_theme_constant_override("separation", 8)
+	team_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(team_line)
+	team_line.add_child(_logo(int(e.get("team", 0)), 30))
+	team_line.add_child(_label("#%d  ·  %s  ·  %s" % [int(e.get("number", 0)), str(e.get("pos", "")), _team_name(e)], 18, Color(C.CREAM, 0.7)))
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 8)
 	v.add_child(gap)

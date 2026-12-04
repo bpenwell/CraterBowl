@@ -64,3 +64,25 @@ if [[ "$status" == 0 || -s "$VISUAL_FILTER_LOG" ]] || ! grep -q 'unknown case(s)
   cat "$scratch/run.out"; echo "VISUAL FILTER FAIL: unknown case must fail before anything runs (status $status)" >&2; exit 1
 fi
 echo "VISUAL FILTER PASS: an unknown case fails, runs nothing and lists the cases"
+
+# #280: a case that exits 0 with its PNG but logs an engine error fails and repeats the error
+# with its at: line after the log. An allowlisted (#657) error alone still passes.
+cat > "$scratch/godot" <<'STUB'
+#!/usr/bin/env bash
+[[ "$*" == *--import* ]] && exit 0
+echo png > "$VISUAL_CASE_OUTPUT/capture.png"
+echo "ERROR: 2 resources still in use at exit (run with --verbose for details)."
+echo "   at: clear (core/io/resource.cpp:604)"
+[[ -z "${PLANT_ERROR:-}" ]] && exit 0
+echo "ERROR: Lambda capture at index 0 was freed. Passed nullptr instead."
+echo "   at: operator() (modules/gdscript/gdscript_lambda_callable.cpp:209)"
+STUB
+VISUAL_OUTPUT="$scratch/out" ./scripts/visual_test.sh kick_meter >"$scratch/run.out" 2>&1 ||
+  { cat "$scratch/run.out"; echo "VISUAL FILTER FAIL: an allowlisted engine error failed the case" >&2; exit 1; }
+status=0
+PLANT_ERROR=1 VISUAL_OUTPUT="$scratch/out" ./scripts/visual_test.sh kick_meter >"$scratch/run.out" 2>&1 || status=$?
+if [[ "$status" == 0 ]] || ! tail -3 "$scratch/run.out" | grep -q 'ERROR: Lambda capture' ||
+    ! tail -2 "$scratch/run.out" | grep -q 'at: operator()' || ! tail -1 "$scratch/run.out" | grep -q 'VISUAL FAIL: kick_meter_test'; then
+  cat "$scratch/run.out"; echo "VISUAL FILTER FAIL: an engine ERROR: line must fail the case (status $status)" >&2; exit 1
+fi
+echo "VISUAL FILTER PASS: an engine ERROR: line fails the case and is shown with its at: line (#280)"

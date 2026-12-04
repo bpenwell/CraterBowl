@@ -5,6 +5,7 @@ const World := preload("res://src/sim/world.gd")
 const Downs := preload("res://src/sim/downs.gd")
 const Clock := preload("res://src/sim/clock.gd")
 const Penalties := preload("res://src/sim/penalties.gd")
+const TwoPointChart := preload("res://src/sim/two_point_chart.gd")
 
 const T := preload("res://src/sim/tuning.gd")
 
@@ -278,9 +279,13 @@ func tick(dt: float, snapper := Callable()) -> void:
 ## #136: the play clock is the one countdown to the next snap. A bot-run offense huddles
 ## `seconds` and then snaps when this clock hits 0, so what the HUD shows is when the
 ## ball goes. Call every presnap tick while the offense is bot-run (idempotent).
+## On a try the bots also make their 1-or-2 call here, from the 2-point chart (#190).
 func huddle(seconds: float) -> void:
 	if world.phase == World.Phase.PRESNAP and state != State.TOSS and not clock.final:
 		clock.play_clock = minf(clock.play_clock, seconds)
+		var off := downs.offense_team
+		if state == State.TRY and try_points == 1 and TwoPointChart.points(score[off] - score[1 - off], clock.remaining, clock.quarter) == 2:
+			choose_try(2)
 
 ## Whole seconds the HUD shows on the play clock, or -1 while it governs no snap (live
 ## or dead ball, coin toss, FINAL). Only synced state goes in, so host and clients agree.

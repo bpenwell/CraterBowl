@@ -164,8 +164,8 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
 - **Custom calls don't ride snapshots.** The first version put the call in every pre-snap snapshot; a 7v7 pre-snap
   snapshot was already 1392 of its then 1400-byte budget (the real limit is 1364, #645) and the calls added up to 940 bytes. Now the host sends a call
   once, as a reliable `custom_call` event, and the snapshot's `pl`/`dc` say `"*"` (smaller than any built-in
-  name). A client that joined after the call shows the play's name as "Custom play" and no drawn-route art until
-  the next call.
+  name). A peer seated mid-match missed those events, so the host sends it the calls in effect (`World.custom_calls`)
+  right after its welcome (#513); before that it showed "Custom play" and no drawn-route art until the next call.
 - **The pitch reuses the snap's flight** (`World._step_snap`) instead of a lateral pass: a thrown ball would be
   catchable by defenders, droppable, and counted as a pass. A pitch can't be intercepted or fumbled in the air.
 - **The menu stays top right and two rows tall** so it never covers the line (the HUD test pins it to the top 45%

@@ -1,7 +1,7 @@
 extends "res://tests/visual/harness.gd"
 ## #347: the QB presses H then F to hot-route the left WR (Mesh: IN to CURL). Captures the
 ## QB's view (pill naming the hot route, the route drawn red and wider) and the hot-routed
-## receiver's view of the same call.
+## receiver's view of the same call, then (#662) the QB's pill after a pad Y picks the next receiver.
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -23,6 +23,7 @@ func _run() -> void:
 	game.do_action({"a": "play", "p": "Mesh"})
 	game.play_picker_open = false
 	var left = w.receivers_in_order()[0]
+	var qb_id: int = game.my_id
 	_key(game, KEY_H)
 	_key(game, KEY_F)
 	_settle(game)
@@ -37,6 +38,23 @@ func _run() -> void:
 	await process_frame
 	check(game.hot_route.pill.visible and game.hot_route.label.text == "QB HOT ROUTE: CURL", "the receiver's pill shows the QB's call")
 	await capture("hot-route-receiver")
+	# #662: back as the QB, a pad Y through the real Launch pad layer picks the next receiver
+	# (the pad has no pitch button; Y stands in for H before the snap) and the pill names Y and B.
+	game.my_id = qb_id
+	game.set_controlled(qb_id)
+	for down in [true, false]:
+		var y := InputEventJoypadButton.new()
+		y.button_index = JOY_BUTTON_Y
+		y.pressed = down
+		root.push_input(y)
+	await process_frame
+	await process_frame
+	_settle(game)
+	await process_frame
+	var right = w.receivers_in_order()[1]
+	check(root.get_node("Launch").pad_last and game.hot_route.target_id == right.id, "pad Y moves the pick to the right WR")
+	check(game.hot_route.label.text == "R WR: %s   ·   B route  ·  Y next" % w.route_of[right.id], "the QB's pill names the pad buttons: %s" % game.hot_route.label.text)
+	await capture("hot-route-qb-pad")
 	finish()
 
 func _key(game, code: int) -> void:

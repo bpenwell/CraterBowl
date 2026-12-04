@@ -9,8 +9,11 @@ const DT := 1.0 / 60.0
 
 class LocalHost extends NetSession:
 	var sent := []   # [target peer, message copy] per send
+	var peers := PackedInt32Array()   # connected peer ids
 	func _send(target: int, msg: Dictionary, _reliable: bool) -> void:
 		sent.append([target, msg.duplicate(true)])
+	func _peers() -> PackedInt32Array:
+		return peers
 
 func _input_host() -> LocalHost:
 	var host := LocalHost.new()
@@ -166,6 +169,18 @@ func test_each_peer_snapshot_carries_only_its_own_ack() -> void:
 	assert_eq(acks, {2: {0: 7}, 3: {5: 11}, 4: {}}, "one snapshot per seated peer, each with only its own ack")
 	host.free()
 
+## #280: a seat whose peer isn't connected (a visual case's stand-in, a peer gone this frame) gets
+## no snapshot. Sending one made SceneMultiplayer log `ERR_BUG` on every snapshot (test.sh fails on it).
+func test_snapshot_skips_a_seat_with_no_connected_peer() -> void:
+	var host := NetSession.new()
+	host.api = SceneMultiplayer.new()
+	host.api.multiplayer_peer = OfflineMultiplayerPeer.new()
+	host.mode = NetSession.Mode.SERVER
+	host.peer_athlete[7] = 0
+	host.broadcast_snapshot({"k": "snap", "t": 1})
+	assert_true(host.api.get_peers().is_empty(), "no peer is connected")
+	host.free()
+
 func test_bursty_inputs_match_delayed_reference_motion() -> void:
 	var host := _input_host()
 	var expected := Athlete.new()
@@ -236,7 +251,7 @@ func test_watchdog_lag_spike_recovers_without_drop() -> void:
 
 func test_watchdog_only_runs_seated_in_a_match() -> void:
 	var c := LocalHost.new()
-	c.mode = NetSession.Mode.CLIENT   # in the lobby: no snapshots expected, ENet's timeout applies
+	c.mode = NetSession.Mode.CLIENT   # unseated, no lobby heartbeat heard (#175): nothing promised, ENet's timeout applies
 	c._watch_us = Time.get_ticks_usec() - 10_000_000
 	c._process(0.0)
 	assert_eq(c.host_silence, 0.0, "unseated client doesn't count silence")
@@ -250,6 +265,48 @@ func test_watchdog_only_runs_seated_in_a_match() -> void:
 	assert_eq(server.host_silence, 0.0, "server never runs the watchdog")
 	c.free()
 	server.free()
+
+## #175: the host beats every LOBBY_BEAT s to its lobby players until the match starts, and a
+## client that heard a beat counts silence in the lobby with the match's thresholds.
+func test_lobby_heartbeat_arms_the_watchdog() -> void:
+	var host := LocalHost.new()
+	host.mode = NetSession.Mode.SERVER
+	host.lobby_mode = true
+	host.lobby = preload("res://src/net/lobby.gd").new()
+	host.lobby.add(1)
+	host.lobby.add(2)
+	host.peers = PackedInt32Array([2, 3])   # 3 is connected but not admitted (no hello yet)
+	host._process(NetSession.LOBBY_BEAT * 0.6)
+	var beats := func(): return host.sent.filter(func(m): return m[1].get("k") == "hb").map(func(m): return m[0])
+	assert_eq(beats.call(), [], "no beat before LOBBY_BEAT")
+	host._process(NetSession.LOBBY_BEAT * 0.6)
+	assert_eq(beats.call(), [2], "one beat per LOBBY_BEAT, to the lobby player only")
+	host.lobby.phase = host.lobby.Phase.IN_GAME
+	host._process(NetSession.LOBBY_BEAT * 3)
+	assert_eq(beats.call(), [2], "no beats once the match started (snapshots take over)")
+	host.free()
+
+	var c := LocalHost.new()
+	c.mode = NetSession.Mode.CLIENT
+	var lost := [0]
+	c.host_lost.connect(func(): lost[0] += 1)
+	c._on_packet(1, var_to_bytes({"k": "hb"}))
+	c._process(0.0)
+	c._watch_us = Time.get_ticks_usec() - 200_000
+	c._process(0.0)
+	assert_true(c.host_silence > 0.1, "an unseated client that heard a beat counts silence (%.2f)" % c.host_silence)
+	c._on_packet(1, var_to_bytes({"k": "hb"}))
+	assert_eq(c.host_silence, 0.0, "the next beat resets it")
+	c.watch_host(NetSession.DROP_AFTER)
+	assert_eq(lost[0], 1, "a lobby host silent for DROP_AFTER is lost")
+	c.free()
+	var stray := LocalHost.new()
+	stray.mode = NetSession.Mode.CLIENT
+	stray._on_packet(2, var_to_bytes({"k": "hb"}))
+	stray._watch_us = Time.get_ticks_usec() - 200_000
+	stray._process(0.0)
+	assert_eq(stray.host_silence, 0.0, "a beat from anyone but the host arms nothing")
+	stray.free()
 
 func test_watchdog_caps_our_own_hitch() -> void:
 	var c := _seated_client()

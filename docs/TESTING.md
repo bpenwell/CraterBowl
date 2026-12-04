@@ -14,7 +14,7 @@ Run the full one before every commit that touches code. The pre-commit hook runs
 | Rules/sim logic is right | `./scripts/test.sh` | ~10s |
 | Nothing got slower (render budget + CPU medians) | `./scripts/perf.sh` | ~30s |
 | Scene boots clean + scripted play works | `./scripts/smoke.sh` (also runs net + mm) | ~2–3 min |
-| Networked behavior | `./scripts/net_test.sh` (host + client flow, then a host-loss phase that SIGKILLs a second host, #56, then a client forced to `--protocol-version=0` that must be refused with the version reason, #165), `./scripts/mm_test.sh`, `./scripts/mm_coop_test.sh` (co-op vs bots host + matched client, #263); lobby seat cap: `godot --headless --path . -s res://tests/net_capacity.gd` (one process, host + 8 joiners; run by smoke.sh) | ~15s each |
+| Networked behavior | `./scripts/net_test.sh` (host + client flow, then host-loss phases that SIGKILL a host with the client in the match, #56, and in a quiet lobby, #175, then a client forced to `--protocol-version=0` that must be refused with the version reason, #165, then `tests/net_late_join.gd`: one process, a bare client joins after the host called a custom play and defense and must resolve both, #513), `./scripts/mm_test.sh`, `./scripts/mm_coop_test.sh` (co-op vs bots host + matched client, #263); lobby seat cap: `godot --headless --path . -s res://tests/net_capacity.gd` (one process, host + 8 joiners; run by smoke.sh) | ~15s each |
 | **What it looks like** (visuals, HUD, camera, art) | `./scripts/shot.sh ...` then view the PNGs | ~30s |
 | **What changed visually** (PR evidence) | `./scripts/before_after.sh ...` then `./scripts/pr_evidence.sh <PR#> <out>` | ~1–4 min |
 
@@ -53,7 +53,7 @@ it on fixture diffs in a temp git repo. Rule and opt-out: `docs/design/netcode.m
 | `lint` | `tools/lint.gd` compiles every `.gd` (src, tests, tools); grep rules: no default-tessellation primitive meshes in `player.gd`, no engine/time/random calls in `src/sim` | parse errors in files no test loads; perf anti-patterns; sim purity breaks (determinism, server safety) |
 | `unit` | `tests/test_*.gd` via `tests/run_tests.gd` | rule/sim regressions. Includes `test_determinism.gd` (two 7v7 and Chaosball bot games stay bit-identical) and `test_render_perf.gd` (view interpolation, cache sharing, low-poly primitives) |
 | `perf` | `tests/render_budget.gd` (triangles, instances, shadow casters, materials, skinned meshes in the real scene: counts, so they never flake) plus `tools/bench.gd` (median per-tick CPU, object growth) | order-of-magnitude slowdowns, per-frame allocation leaks. Budgets: `docs/optimization/README.md` §4 |
-| `smoke-timeout` | `bash tests/smoke_flow_timeout_test.sh`, a disposable gameplay process that hangs or fails an assertion | timeout diagnostics |
+| `smoke-timeout` | `bash tests/smoke_flow_timeout_test.sh`, a disposable gameplay process that hangs, fails an assertion, or passes but logs an engine `ERROR:` | timeout diagnostics; the engine-error check (#280) |
 | `smoke-cleanup` | `bash tests/smoke_cleanup_test.sh`, stub Godot runs of `smoke.sh` that fail at boot, fail in the net test, or get SIGTERM mid-flow | scratch saves left in the user dir (#258) |
 | `smoke` | boot 300 frames, `tests/game_flow.gd`, `tests/menu_flow.gd`, net, matchmaking (casual and competitive), user-data guard | anything player-facing end to end |
 
@@ -134,13 +134,20 @@ your change**, and stage only your own paths (`AGENTS.md` "Shipping").
    Use it for logic, scene flow and anything you can assert in code. Godot 4.3's dummy renderer
    prints `Parameter "m" is null` (`mesh_storage.h`) when a freed MeshInstance3D held the last
    reference to its mesh. `src/game/headless_mesh_guard.gd` (added by Launch only under
-   `--headless`) holds such meshes until the node is gone, so headless runs are clean. smoke.sh
-   fails the boot, game_flow and menu_flow steps if that line reappears (#92). Freeing a mesh node
+   `--headless`) holds such meshes until the node is gone, so headless runs are clean (#92). Freeing a mesh node
    outside the tree skips the guard: keep its mesh referenced until after `free()`
    (see `CharacterArt.instance()`). A Label3D frees its own mesh, so a test that builds and
    frees Label3Ds outside the tree frees them with `HeadlessMeshGuard.free_node()` (#179); in-tree
    Label3Ds are covered by the guard, which flushes when one leaves the tree (#217).
    test.sh fails on any `ERROR:` line in the unit run and names the test that printed it.
+   smoke.sh fails its boot and every single-process run (game_flow, menu_flow, net_capacity,
+   coop_queue_flow) on any `ERROR:` line, mesh spam included, and prints it with its `at:` line
+   (`scripts/engine_errors.sh`, #280). net_test.sh uses the same matcher on its host logs (#622);
+   its client logs and the mm scripts still check only script errors (#659). A sound still playing
+   when a run quits leaks its playback in Godot 4.3's audio teardown (`resources still in use at
+   exit`, #650). So the menu music stays silent under `--headless`, and game_flow ends through
+   `tests/audio_drain.gd`, which stops every player and waits until the audio server has dropped
+   each playback. A new runner that quits mid-match should do the same.
 2. **Xvfb + Mesa software GL** (`scripts/shot.sh`). Real Compatibility (OpenGL 3) renderer on
    `llvmpipe` (CPU) inside a private virtual X display. You get real lighting, shadows, materials
    and HUD, and nothing appears on screen. It is slower (~6–7 fps), so capture a few frames rather
@@ -161,9 +168,14 @@ cases to run only those, in the order given: `./scripts/visual_test.sh kick_mete
 can be written `kick_meter`, `kick_meter_test` or `tests/visual/kick_meter_test.gd`. An unknown name
 fails before anything runs and lists the available cases (#290). `VISUAL_SHARD=k/n` keeps every n-th
 case from the k-th, which is how CI splits the suite (#533). `tests/visual_test_filter_test.sh`
-covers the filter and the shards with stub Godot and `xvfb-run`.
+covers the filter, the shards and the engine-error check with stub Godot and `xvfb-run`.
 Each case gets `VISUAL_CASE_TIMEOUT` seconds (default 180); a case that runs out prints
 `VISUAL FAIL: <case> timed out after Ns` and stops the run (#281).
+A case also fails when it produces no PNG or logs an engine `ERROR:` line, even if every `check()`
+passed; the error is printed again, with its `at:` line, above `VISUAL FAIL` (#280). The
+exceptions are the `known_errors` in `visual_test.sh`, exit-time leaks with open issues (#657,
+#658), and the bind failure `host_port_in_use_test` provokes. Fix one, drop its entry; never add one
+without an issue.
 Each test gets its own output subdirectory and its own fresh, empty Godot user data
 (`XDG_DATA_HOME` and `XDG_CONFIG_HOME`; only the `XDG_CACHE_HOME` shader cache is shared), so a case
 that saves settings, a profile or replays to the default `user://` paths can't leak them into a later

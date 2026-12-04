@@ -103,7 +103,7 @@ that moment. Keyboard rebinds don't move pad buttons, and the pad itself isn't r
 | A | Space | Snap (offense). Defense: double-tap to break stance. Live: jump. Fair catch while a kick is in the air. Coin toss: skip once the result shows. Replay: pause |
 | B | F | Live: dive / tackle. Before the snap: cycle your route |
 | X | Q | Live: spin left. Before the snap: open / close the play picker |
-| Y | E | Spin right |
+| Y | E (H outside live play) | Live: spin right. Outside live play it does H's jobs, since the pad has no pitch button (#662): before the snap the QB picks the hot-route receiver, the instant replay jumps to the next highlight, and the lobby host cycles the quarter length |
 | L3 | Shift | Sprint (LT was a second sprint until #517) |
 | LT (hold) | right mouse | **Grab** (#517) |
 | RT | J | Throw (QB: hold to charge, release to throw) |
@@ -118,6 +118,12 @@ that moment. Keyboard rebinds don't move pad buttons, and the pad itself isn't r
 | Start | Esc | Pause / match menu |
 
 Not on the pad yet (#207): team timeout (T), the taunt wheel (X), the scoreboard (Tab) and the kick call (K).
+The live-play pitch (H) has no pad input either; R3 pitches on a pitch call.
+
+On-screen hints follow the device you last pressed (#309): after a pad press they name the pad input
+(`A ×2 TO ROAM`, `PRESS A FOR A FAIR CATCH`, `PRESS RT TO KICK`, `Y picks a receiver`, post-game
+`L-STICK DOWN TO SKIP`); a key press or mouse click switches them back. Actions with no pad input above
+still show their key.
 
 In game, Pause (Esc / Start) → **Controls** shows the sticks, Start and every gamepad button and trigger.
 The reference is generated from the same gamepad bindings the game uses (#298).

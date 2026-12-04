@@ -1171,6 +1171,7 @@ func _check_look_snaps(context: String) -> void:
 	check(worst < 1.0, "heads snap to the ball after a teleport (%s): worst %.1f m behind" % [context, worst])
 
 var _sorted := false
+var _quitting := false
 func _physics_process(_dt: float) -> bool:
 	if not _sorted and not steps.is_empty():
 		steps.sort_custom(func(a, b): return a[0] < b[0])   # out-of-order steps once silently never ran
@@ -1186,7 +1187,13 @@ func _physics_process(_dt: float) -> bool:
 	for s in steps:
 		if s[0] == frame:
 			s[1].call()
-	if frame > steps[-1][0]:
+	if frame > steps[-1][0] and not _quitting:
+		_quitting = true
 		print("GAME FLOW " + ("PASS" if ok else "FAIL"))
-		quit(0 if ok else 1)
+		_quit_quietly(0 if ok else 1)
 	return false
+
+## A cue still playing at exit leaks in Godot 4.3's audio teardown; smoke fails on that (#280).
+func _quit_quietly(code: int) -> void:
+	await load("res://tests/audio_drain.gd").quiet(self)
+	quit(code)

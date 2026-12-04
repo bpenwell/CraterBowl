@@ -48,7 +48,7 @@ echo "CI SETUP PASS: check.sh diagnoses missing Godot before lint"
 
 # Give the real smoke wrapper a disposable executable. A failed boot must never start flow.
 mkdir -p "$scratch/boot-project/scripts"
-cp scripts/smoke.sh "$scratch/boot-project/scripts/"
+cp scripts/smoke.sh scripts/engine_errors.sh "$scratch/boot-project/scripts/"
 cat > "$scratch/boot-godot" <<'GODOT'
 #!/usr/bin/env bash
 case "$*" in

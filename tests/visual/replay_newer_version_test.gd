@@ -2,11 +2,15 @@ extends "res://tests/visual/harness.gd"
 ## #382: picking a replay a newer build saved (stamped above Replay.VERSION) keeps you in the
 ## Replays menu with the reason in the status tab, instead of launching a viewer that would
 ## misread the file (or a plain match).
+## #502: before any pick, the list shows each file's version, and the newer file's row is greyed and
+## tagged "(newer version)" (capture `replay-list-versions`).
 
 const Replay := preload("res://src/sim/replay.gd")
 const MENU_SCENE := "res://scenes/menu.tscn"
 const DIR := "user://newer_replays"
 const NAME := "2099-01-01T12-00-00.replay"
+const CURRENT := "2026-11-29T14-02-11.replay"
+const UITheme := preload("res://src/ui/ui_theme.gd")
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -21,6 +25,9 @@ func _run() -> void:
 	f.store_var({"version": Replay.VERSION + 1, "meta": {"size": 7}, "plays": [],
 		"frames": [PackedFloat32Array([1, 0, 0, 0])]})
 	f.close()
+	var cur := Replay.new()
+	cur.frames = [PackedFloat32Array([1, 0, 0, 0])]
+	cur.save(DIR.path_join(CURRENT))
 
 	launch.go_to_menu("")
 	var menu = await _menu()
@@ -31,12 +38,23 @@ func _run() -> void:
 	menu.show_screen("replays")
 	await _settle()
 	var row: Button = null
+	var current: Button = null
 	for b in menu.content.find_children("*", "Button", true, false):
-		if b.text == NAME.get_basename().to_upper():
+		if b.text.begins_with(NAME.get_basename().to_upper()):
 			row = b
-	check(row != null, "the newer file is listed")
-	if row != null:
-		row.pressed.emit()
+		elif b.text.begins_with(CURRENT.get_basename().to_upper()):
+			current = b
+	check(row != null and current != null, "both files are listed")
+	if row == null or current == null:
+		finish()
+		return
+	var want_row := "%s · V%d (NEWER VERSION)" % [NAME.get_basename(), Replay.VERSION + 1]
+	check(row.text == want_row, "newer row tagged: '%s'" % row.text)
+	check(row.get_theme_color("font_color") == UITheme.REGOLITH, "newer row greyed")
+	check(current.text == "%s · V%d" % [CURRENT.get_basename(), Replay.VERSION], "current row: '%s'" % current.text)
+	check(not current.has_theme_color_override("font_color"), "current row not greyed")
+	await capture("replay-list-versions")
+	row.pressed.emit()
 	for frame in 30:
 		await process_frame
 	check(current_scene == menu, "still in the menu: no viewer or match launched")
@@ -50,6 +68,7 @@ func _run() -> void:
 	check(want.contains("v%d" % (Replay.VERSION + 1)) and want.contains("v%d" % Replay.VERSION), "reason names both versions")
 	await capture("replay-newer-version-refused")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(DIR.path_join(CURRENT)))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(DIR))
 	finish()
 

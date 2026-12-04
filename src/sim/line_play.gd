@@ -136,19 +136,21 @@ static func struggle(b, d, b_input: Dictionary, d_input: Dictionary, dt: float, 
 		return Bar.PANCAKE
 	return Bar.HOLD
 
-## Seconds down for a pancake that filled the bar in `fill_t` engaged seconds: faster = longer.
-static func pancake_down(fill_t: float) -> float:
-	var k := clampf(inverse_lerp(T.PANCAKE_FAST_FILL, T.BLOCK_HOLD, fill_t), 0.0, 1.0)
+## Seconds down for a pancake that filled the bar in `fill_t` engaged seconds: faster = longer,
+## easing to PANCAKE_DOWN_MIN at the block mode's whole hold (`hold(mode)`, #531).
+static func pancake_down(fill_t: float, mode: int) -> float:
+	var k := clampf(inverse_lerp(T.PANCAKE_FAST_FILL, hold(mode), fill_t), 0.0, 1.0)
 	return lerpf(T.PANCAKE_DOWN_MAX, T.PANCAKE_DOWN_MIN, k)
 
 ## End the block on a full bar. The caller (World) has already released a SHED the usual way
 ## (immunity, BLOCKER_BEATEN); the rusher also gets the burst. A PANCAKE floors the rusher and
-## costs the blocker nothing: no BLOCKER_BEATEN, he can block again at once.
-static func finish(bar: int, b, d) -> void:
+## costs the blocker nothing: no BLOCKER_BEATEN, he can block again at once. `mode` sets the hold
+## the pancake's down-time scales on.
+static func finish(bar: int, b, d, mode: int) -> void:
 	if bar == Bar.SHED:
 		d.burst_t = T.SHED_BURST_TIME
 	elif bar == Bar.PANCAKE:
-		d.recover_t = pancake_down(d.engage_t)
+		d.recover_t = pancake_down(d.engage_t, mode)
 		d.engaged_with = -1
 		b.engaged_with = -1
 		d.immune_t = T.BLOCK_IMMUNITY

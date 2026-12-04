@@ -35,6 +35,10 @@ can't move at all before the snap. Tackling is in
 
 ### Assignments (what bots do; humans are free)
 - **DL:** always rush. On blitz calls the LB rushes too. Rushers chase the ball carrier.
+- **Blitz look (#674):** a blitz call walks its blitzers (rushers other than DL, so the LB) up to the call's `show` depth
+  in `DefensivePlaybook.CALLS` (2 yd, from 5) as it lines the defense up; everyone else keeps the base spots. The
+  pressure shows before the snap, to a human QB and to the bot QB's hot-route read (`ai_hot_route.gd`, #482) alike.
+  Calling another built-in defense walks him back. Custom defenses line up on their own spots.
 - **Man calls:** CBs and LBs play man; safeties take deep zones. At the snap each receiver (left WR, right WR, RB) gets
   the nearest free CB/S/LB; LBs only take backs. An LB without a back spies the QB `AI_SPY_DEPTH` (6 yd) off and
   attacks at `AI_SPY_BLITZ_TIME` (3.5 s) or when the QB crosses the LOS.
@@ -66,7 +70,7 @@ can't move at all before the snap. Tackling is in
   in the status pill (the key is your bound snap key, `Controls.hint`, so a rebind shows). After your first double-tap
   roam the pill stays empty on later plays. The flag is a `static var` in `main.gd`: per session, it survives the
   scene reload between matches and resets on relaunch. Not saved in settings: one reminder per launch is cheap, and a
-  settings key would add schema and save paths for a one-line hint. Pads still see the keyboard key (#309).
+  settings key would add schema and save paths for a one-line hint. After a pad press it names the pad button (`A ×2 TO ROAM`, #309).
 - Text HUD (`presnap_defense_prompt`): `PRE-SNAP: SET` (plus the hint above), then `PRE-SNAP: ROAMING`; DL see
   `PRE-SNAP (hold your stance)`. That debug text HUD is hidden in a match (overlay shows it only in the lobby and
   final), so the steady-state SET/ROAMING text isn't on screen; the pose is the cue (#307).
@@ -104,6 +108,11 @@ can't move at all before the snap. Tackling is in
   uniform arrays because GL-compat has no instance uniforms.
 - An earlier five-second call view with L/X/Y keys is gone; the picker stays open until Q or the snap.
 - `AI_RUSH_DELAY` (2.5 s hold before pursuit) is defined in `tuning.gd` but no longer used.
+- Built-in blitzes show pressure (#674, owner question in the issue): they used to line up exactly like Cover 2, so
+  nothing at the line could read them, human or bot. A 2 yd walk-up is a tell, but a modest one (the DL sits at 1 yd,
+  CBs at 2), and the call can still be changed after the look. No disguise roll: a seeded "sometimes stay deep" would
+  be a hidden rule bots could not read either. The look lives in `World._align_defense`, not `alignment()`, so play
+  diagrams keep drawing every built-in call from the same base spots.
 
 ## Code and tests
 - `src/sim/defensive_playbook.gd` — call catalog and `suggest()`.
@@ -112,11 +121,11 @@ can't move at all before the snap. Tackling is in
 - `src/sim/ai.gd` — coverage, spy, zone drops, breaking on the ball, pursuit.
 - `src/game/main.gd` — `_draw_defense_routes`, pre-snap prompt, Space double-tap. `src/game/overlay.gd` — picker.
 - `src/game/art/los_barrier.gd` + `los_barrier.gdshader` — barrier view. `src/net/protocol.gd` — `defense`, `recall_call`, `snap` routing.
-- Tests: `tests/test_defensive_playbook.gd`, `tests/test_presnap_roam.gd` (offense lock, double-tap),
+- Tests: `tests/test_defensive_playbook.gd` (incl. the blitz look), `tests/visual/blitz_look_test.gd` (`blitz-look-edge`),
+  `tests/test_presnap_roam.gd` (offense lock, double-tap),
   `tests/visual/presnap_locks_test.gd`, `tests/test_bots.gd` (man coverage, break on
   ball, press), `tests/test_turnovers.gd`, `tests/game_flow.gd` (Space on defense), `tests/net_client.gd`.
 
 ## Open issues
 - #35 B02 DB press / jam mechanic
 - #307 visible SET / ROAMING cue in the overlay
-- #309 pad button names in key hints

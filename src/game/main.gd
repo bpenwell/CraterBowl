@@ -803,7 +803,7 @@ func start_postgame() -> void:
 	layer.layer = 60     # over the match HUD, under the Esc menu (90)
 	postgame = PotgStage.new()
 	postgame.setup(potg, {"score": series.score.duplicate(), "winner": series.winner(),
-		"team_colors": TEAM_COLORS, "team_names": Potg.TEAM_NAMES,
+		"team_colors": TEAM_COLORS, "team_names": pres.overlay.TEAM_NAMES.duplicate(), "team_ids": pres.overlay.team_ids.duplicate(),
 		"local_team": world.get_athlete(my_id).team})
 	postgame.finished.connect(finish_postgame)
 	layer.add_child(postgame)
@@ -815,7 +815,7 @@ func match_overview() -> Dictionary:
 	var mine := my_summary if is_client() else stats.player_summary(_player_on_athlete(my_id))
 	var my_team: int = world.get_athlete(my_id).team if world.get_athlete(my_id) else 0
 	return {"score": series.score.duplicate(), "winner": series.winner(), "my_team": my_team,
-		"team_names": Potg.TEAM_NAMES, "mode": match_mode, "size": match_size, "ranked": ranked_match,
+		"team_names": pres.overlay.TEAM_NAMES.duplicate(), "team_ids": pres.overlay.team_ids.duplicate(), "mode": match_mode, "size": match_size, "ranked": ranked_match,
 		"online": net != null, "me": me, "potg": potg, "teams": team_totals,
 		"my_lines": mine,
 		"xp": xp_line, "achievements": achievement_line, "rating": ranked_line, "ranks": my_ranks,
@@ -915,6 +915,8 @@ func _host_game(port: int, opts: Dictionary) -> String:
 		net = null
 		_launch_failed.call_deferred(HOST_BIND_FAILED_STATUS % port)
 		return ""
+	# #513: a peer seated mid-match missed the custom calls in effect (snapshots only say "*").
+	net.peer_joined.connect(func(peer, _aid): net.send_event(peer, "custom_call", world.custom_calls()))
 	if opts.get("no_lobby", false):
 		return ""
 	lobby = Lobby.new()
@@ -1407,8 +1409,8 @@ static func presnap_defense_prompt(a, roam_key := "") -> String:
 ## scene reload between matches, resets on relaunch; nothing is saved).
 static var roamed_once := false
 
-## The bound snap key's name while the local defender is set and hasn't roamed yet this
-## session, else "". Keyboard name only: pads aren't tracked yet (#309).
+## The bound snap key's name (the pad button after a pad press, #309) while the local
+## defender is set and hasn't roamed yet this session, else "".
 func roam_hint_key() -> String:
 	if roamed_once or not world.can_break_stance(world.get_athlete(my_id)):
 		return ""
@@ -1471,7 +1473,7 @@ func _update_camera(delta: float) -> void:
 	var offset := FOLLOW_CAM_OFFSET_BLOCKING if drill != null and drill.kind == "blocking" else FOLLOW_CAM_OFFSET
 	cam_zoom_shown = CameraZoom.ease_toward(cam_zoom_shown, cam_zoom, delta)
 	var follow_pos := camera_follow + rot * offset * (1.0 if replay_active else cam_zoom_shown)   # replays: default framing
-	var follow_look := _framed_look(follow_pos, target + rot * Vector3(0, 0, -aim_distance), target, camera.fov)
+	var follow_look := _framed_look(follow_pos, target + rot * Vector3(0, 0, -aim_distance), player.ground_position(), camera.fov)   # the ring as drawn: the ragdoll while down (#540)
 	if pov_w <= 0.0:
 		camera.global_position = follow_pos
 		camera.look_at(follow_look)
@@ -1544,19 +1546,22 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		return
 	if not (e is InputEventKey and e.pressed and not e.echo):
 		return
+	var code: int = e.keycode
+	if code == KEY_E and Controls.using_pad() and (in_lobby() or replay_active or world.phase != World.Phase.LIVE):
+		code = KEY_H   # #662: no pitch button on a pad, so outside live play its Y (spin right) is H
 	if in_lobby():
 		if not searching():
-			lobby_key(e.keycode)
+			lobby_key(code)
 		return
-	if coin_toss != null and coin_toss.key(e.keycode):
+	if coin_toss != null and coin_toss.key(code):
 		return   # the toss cutscene owns the keys; only 1 / 2 fall through
-	if e.keycode == KEY_V:
+	if code == KEY_V:
 		toggle_replay()
 		return
 	if replay_active:
-		replay_key(e.keycode)
+		replay_key(code)
 		return
-	match e.keycode:
+	match code:
 		KEY_SPACE:
 			# Offense snaps on one press. A set defender needs a double-tap to roam (#142).
 			var breaking := world.can_break_stance(world.get_athlete(controlled_id))
@@ -1598,6 +1603,9 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		KEY_T:
 			if drill == null:
 				do_action({"a": "timeout"})
+		KEY_L, KEY_N:   # #91: the QB's spike / kneel before the snap (src/sim/clock_plays.gd)
+			if drill == null:
+				do_action({"a": "spike" if e.keycode == KEY_L else "kneel"})
 		KEY_J:
 			if pov_active():
 				_set_charging(true)

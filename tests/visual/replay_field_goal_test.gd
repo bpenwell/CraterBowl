@@ -3,6 +3,9 @@ extends "res://tests/visual/harness.gd"
 ## and 2 s of dead ball run through the sim with nothing drawn (main's physics tick is off), and
 ## main's recorder captures every tick. Then V opens the replay, paused on its last frame. Capture:
 ## replay-field-goal-label.
+## #673: that last frame is the ball crossing the plane the sim judged it on, and the drawn crossbar
+## and uprights stand in that plane, so the capture shows the ball over the bar between the uprights
+## (the art used to stand 3.1 m further out).
 
 const T := preload("res://src/sim/tuning.gd")
 const DT := 1.0 / 60.0
@@ -70,6 +73,12 @@ func _run() -> void:
 	game.set_process(false)   # the camera is easing: frame the posts from a fixed spot
 	var posts := Vector3(world.field.width / 2.0, 0.0, -world.field.posts_y())
 	game.camera.look_at_from_position(posts + Vector3(0.0, 6.0, 26.0), posts + Vector3.UP * 5.0)
+	var gp: Node3D = game.field_root.get_node("Goalpost1")
+	var bar: Vector3 = (gp.get_node("Crossbar") as Node3D).global_position
+	check(absf(bar.z + world.field.posts_y()) < 0.03, "the drawn crossbar stands on the judged plane: z %.2f, posts_y %.2f" % [bar.z, world.field.posts_y()])
+	var ball: Vector3 = game.ball_view.global_position
+	check(absf(ball.z - bar.z) < 1.0 and ball.y > bar.y and absf(ball.x - bar.x) < world.field.upright_span() / 2.0,
+		"the replayed ball is over the drawn crossbar between the uprights: ball %s, crossbar %s" % [ball, bar])
 	var shown: String = game.replay_overlay.summary_l.text
 	check(shown == "KICK GOOD FROM %d YD" % int(round(distance)), "the replay shows the result: %s" % shown)
 	check(game.replay.highlights().is_empty(), "and it isn't a highlight")

@@ -3,8 +3,11 @@ extends RefCounted
 ## midfield emblem, pylons, goalposts. Purely visual; sizes come from sim Field.
 
 const Mats := preload("res://src/game/art/materials.gd")
+const Goalpost := preload("res://src/game/art/goalpost.gd")
+const T := preload("res://src/sim/tuning.gd")
 const TEAM_NAMES := ["HELIOS", "NEBULA"]
 const APRON := 14.0
+const BASE_BACK := 1.6   # m the goalpost base stands behind the end line
 
 static func build(root: Node3D, field, team_colors: Array) -> void:
 	var w: float = field.width
@@ -34,8 +37,8 @@ static func build(root: Node3D, field, team_colors: Array) -> void:
 	for y in [0.0, L, -ez, L + ez]:
 		for x in [0.0, w]:
 			_pylon(root, Vector3(x, 0, -y))
-	_goalpost(root, w, -ez, 1.0)
-	_goalpost(root, w, L + ez, -1.0)
+	_goalpost(root, field, -ez, 1.0)
+	_goalpost(root, field, field.posts_y(), -1.0)
 
 static func _flat_label(root: Node3D, text: String, at: Vector3, yaw: float, size: int, px: float, c: Color) -> Label3D:
 	var l := Label3D.new()
@@ -114,27 +117,33 @@ static func _pylon(root: Node3D, at: Vector3) -> void:
 	mi.name = "Pylon"
 	root.add_child(mi)
 
-## Slingshot goalpost on an end line; `dir` points back toward the field.
-static func _goalpost(root: Node3D, w: float, y: float, dir: float) -> void:
-	var gp := Node3D.new()
-	gp.name = "Goalpost"
-	gp.position = Vector3(w / 2.0, 0, -(y - dir * 1.5))
+## Slingshot goalpost on an end line; `dir` is the world z sign pointing away from the field.
+## Goalpost0 stands behind the offense (z > 0), Goalpost1 at the end it attacks.
+## #673: the node sits on the end line, the plane Field.posts_y() judges kicks on. The crossbar
+## and uprights stand in that plane; the base is behind the end line and the neck reaches
+## forward (toward the field, -dir) over it, as on a real field.
+static func _goalpost(root: Node3D, field, y: float, dir: float) -> void:
+	var gp := Goalpost.new()
+	gp.name = "Goalpost0" if dir > 0.0 else "Goalpost1"
+	gp.outward = dir   # #272: hides while the camera is past it looking at the field
+	gp.position = Vector3(field.width / 2.0, 0, -y)
 	root.add_child(gp)
 	var mat := Mats.glossy(Color(1.0, 0.86, 0.2))
-	var span := clampf(w * 0.116, 4.5, 6.2)
+	var span: float = field.upright_span()
 	var up_h := 9.0
-	var bar_h := 3.3
-	_rod(gp, Vector3(0, bar_h * 0.5, 0), 0.2, bar_h, Vector3.ZERO, mat)          # gooseneck base
-	_rod(gp, Vector3(0, bar_h, dir * 0.8), 0.14, 1.6, Vector3(PI / 2, 0, 0), mat) # neck to crossbar
-	_rod(gp, Vector3(0, bar_h, dir * 1.6), 0.1, span, Vector3(0, 0, PI / 2), mat)
+	var bar_h := T.CROSSBAR_HEIGHT
+	var back := dir * BASE_BACK
+	_rod(gp, Vector3(0, bar_h * 0.5, back), 0.2, bar_h, Vector3.ZERO, mat)          # gooseneck base
+	_rod(gp, Vector3(0, bar_h, back * 0.5), 0.14, BASE_BACK, Vector3(PI / 2, 0, 0), mat) # neck to crossbar
+	_rod(gp, Vector3(0, bar_h, 0), 0.1, span, Vector3(0, 0, PI / 2), mat).name = "Crossbar"
 	for sx in [-0.5, 0.5]:
-		_rod(gp, Vector3(span * sx, bar_h + up_h * 0.5, dir * 1.6), 0.08, up_h, Vector3.ZERO, mat)
+		_rod(gp, Vector3(span * sx, bar_h + up_h * 0.5, 0), 0.08, up_h, Vector3.ZERO, mat).name = "Upright%s" % ("L" if sx < 0.0 else "R")
 		var flag := MeshInstance3D.new()
 		var fb := BoxMesh.new()
 		fb.size = Vector3(0.05, 0.9, 0.25)
 		flag.mesh = fb
 		flag.material_override = Mats.emissive(Color(1.0, 0.42, 0.08), 0.8)
-		flag.position = Vector3(span * sx, bar_h + up_h - 0.2, dir * 1.6)
+		flag.position = Vector3(span * sx, bar_h + up_h - 0.2, 0)
 		gp.add_child(flag)
 	var pad := MeshInstance3D.new()
 	var pc := CylinderMesh.new()
@@ -143,10 +152,10 @@ static func _goalpost(root: Node3D, w: float, y: float, dir: float) -> void:
 	pc.height = 2.0
 	pad.mesh = pc
 	pad.material_override = Mats.cloth(Color(0.1, 0.12, 0.2))
-	pad.position = Vector3(0, 1.0, 0)
+	pad.position = Vector3(0, 1.0, back)
 	gp.add_child(pad)
 
-static func _rod(parent: Node3D, at: Vector3, r: float, h: float, rot: Vector3, mat: Material) -> void:
+static func _rod(parent: Node3D, at: Vector3, r: float, h: float, rot: Vector3, mat: Material) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var c := CylinderMesh.new()
 	c.top_radius = r
@@ -158,3 +167,4 @@ static func _rod(parent: Node3D, at: Vector3, r: float, h: float, rot: Vector3, 
 	mi.position = at
 	mi.rotation = rot
 	parent.add_child(mi)
+	return mi

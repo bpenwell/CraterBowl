@@ -11,6 +11,8 @@ const Advertiser := preload("res://src/net/lobby_advertiser.gd")
 const Lobby := preload("res://src/net/lobby.gd")
 const Menu := preload("res://src/ui/main_menu.gd")
 const GameOverview := preload("res://src/ui/game_overview.gd")
+const ReplayList := preload("res://src/ui/replay_list.gd")
+const Replay := preload("res://src/sim/replay.gd")
 
 const TMP := "user://test_ooo"
 
@@ -62,6 +64,15 @@ func test_menu_skipped_for_cli_and_headless() -> void:
 	assert_true(Launch.should_skip_menu(PackedStringArray(["--menu", "--host"]), "x11"), "other flag beside --menu skips")
 	assert_true(Launch.should_skip_menu(PackedStringArray(["--host"]), "x11"), "--host skips")
 	assert_true(Launch.should_skip_menu(PackedStringArray(["--join=ABCDE-FGHJK"]), "windows"), "--join skips")
+
+## #650: a track still playing when a headless run quits leaks its playback ("resources still in
+## use at exit"), which smoke's menu flows now fail on (#280). --headless has no audio device.
+func test_menu_music_silent_headless() -> void:
+	var m = preload("res://src/ui/music_player.gd").new()
+	m._ready()
+	assert_true(not m.tracks.is_empty(), "playlist loads")
+	assert_true(m.player.stream == null and not m.player.playing, "no track starts under --headless")
+	m.free()
 
 func test_settings_roundtrip_and_validation() -> void:
 	var path := TMP + "_settings.cfg"
@@ -179,8 +190,44 @@ func test_replay_listing_newest_first_skips_tests() -> void:
 	_rm(TMP + "_rp")
 	for f in ["2026-11-20_a.json", "2026-11-25_b.json", "test_x.json"]:
 		_write(TMP + "_rp/" + f, "{}")
-	var l := Menu.list_replays(TMP + "_rp")
+	var l := ReplayList.list(TMP + "_rp")
 	assert_eq(l.map(func(p): return p.get_file()), ["2026-11-25_b.json", "2026-11-20_a.json"], "order")
+	_rm(TMP + "_rp")
+
+func _store_replay(path: String, d: Dictionary) -> void:
+	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	f.store_var(d)
+	f.close()
+
+## #502: each Replays row shows its file's version, read from the first bytes Replay.save() writes
+## (no full decode), and tags a newer build's file. Files whose stamp can't be read that way (none,
+## not first, too big, not a replay, gone) list with no version (load_file still decides on a pick).
+func test_replay_rows_show_file_version() -> void:
+	_rm(TMP + "_rp")
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(TMP + "_rp"))
+	var r := Replay.new()
+	r.frames = [PackedFloat32Array([1, 0, 0, 0, 5.0, 6.0, 2.0])]
+	r.meta = {"size": 7}
+	var cur := TMP + "_rp/2026-11-29T14-02-11.replay"
+	assert_true(r.save(cur))
+	assert_eq(ReplayList.peek_version(cur), Replay.VERSION, "save() leads with the version stamp")
+	assert_eq(ReplayList.label(cur, Replay.VERSION), "2026-11-29T14-02-11 · v%d" % Replay.VERSION, "current row")
+	var newer := TMP + "_rp/2099-01-01T12-00-00.replay"
+	_store_replay(newer, {"version": Replay.VERSION + 1, "meta": {}, "plays": [], "frames": []})
+	assert_eq(ReplayList.peek_version(newer), Replay.VERSION + 1, "a newer build's stamp")
+	assert_eq(ReplayList.label(newer, Replay.VERSION + 1),
+		"2099-01-01T12-00-00 · v%d (newer version)" % (Replay.VERSION + 1), "newer row is tagged")
+	assert_eq(ReplayList.label(newer, 1), "2099-01-01T12-00-00 · v1", "an older version isn't tagged")
+	var odd := TMP + "_rp/odd.replay"
+	for d in [{"meta": {}, "frames": []}, {"frames": [], "version": 3}, {"version": 1 << 40, "frames": []}]:
+		_store_replay(odd, d)
+		assert_eq(ReplayList.peek_version(odd), -1, "unknown: %s" % str(d.keys()))
+	_store_replay(odd, {"version": "8", "frames": []})
+	assert_eq(ReplayList.peek_version(odd), -1, "a non-integer stamp")
+	_write(TMP + "_rp/plain.json", "{}")
+	assert_eq(ReplayList.peek_version(TMP + "_rp/plain.json"), -1, "not a compressed file")
+	assert_eq(ReplayList.peek_version(TMP + "_rp/gone.replay"), -1, "missing file")
+	assert_eq(ReplayList.label(odd, -1), "odd", "an unknown version shows the name only")
 	_rm(TMP + "_rp")
 
 func test_game_overview_box_score_keeps_readable_team_columns() -> void:

@@ -36,7 +36,9 @@ func _ready() -> void:
 	player = AudioStreamPlayer.new()
 	player.finished.connect(next)
 	add_child(player)
-	if tracks.is_empty():
+	# --headless has no audio device. A track still playing when such a run quits (menu_flow,
+	# coop_queue_flow) leaks its playback in Godot 4.3's audio teardown (#650), so stay silent.
+	if tracks.is_empty() or DisplayServer.get_name() == "headless":
 		if widget:
 			widget.visible = false
 		return

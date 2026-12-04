@@ -157,6 +157,32 @@ func test_head_on_is_plain_tackle() -> void:
 	_run(w, 0.3, s[2])
 	assert_true(events.has("tackle") and not events.has("fumble"), "tackle: %s" % str(events))
 
+## #119: a QB sprinting back toward his own goal, away from a rusher in front of him, isn't hit from
+## behind: he may be backpedaling, eyes on the rusher. By travel facing alone it was a 97% rear strip.
+func test_retreating_carrier_is_not_stripped_from_behind_by_the_rusher() -> void:
+	var strips := 0
+	for k in 12:
+		var m := _match()
+		var w := m.world
+		_snap(w)
+		var qb = w.find_role(0, R.QB)
+		var lb = w.find_role(1, R.LB)
+		_clear_field(w, [qb.id, lb.id])
+		qb.position = Vector2(26, 40)
+		var inp := {qb.id: {"dir": Vector2(0, -1), "sprint": true}}   # facing his own goal
+		_run(w, 0.3 + k * DT, inp)
+		lb.position = qb.position + Vector2(0, 1.2)
+		lb.facing = Vector2(0, -1)
+		w.tackle(lb.id)
+		for i in 30:
+			w.step(inp, DT)
+			if events.has("fumble") or events.has("tackle"):
+				break
+		assert_true(events.has("fumble") or events.has("tackle"), "hit resolved: %s" % str(events))
+		if events.has("fumble"):
+			strips += 1
+	assert_eq(strips, 0, "no rear strip on a carrier retreating from the rusher")
+
 func test_fumble_recovered_by_defense_is_turnover() -> void:
 	var m := _match()
 	var w := m.world

@@ -15,7 +15,7 @@ case "$(uname -s)" in
 esac
 trap 'rm -rf "$fixture"' EXIT
 mkdir "$fixture/scripts"
-cp scripts/smoke.sh "$fixture/scripts/"
+cp scripts/smoke.sh scripts/engine_errors.sh "$fixture/scripts/"
 # Stand-in for the net test: writes its scratch saves, then fails.
 cat > "$fixture/scripts/net_test.sh" <<'NET'
 #!/usr/bin/env bash

@@ -20,6 +20,7 @@ const DifficultyPicker := preload("res://src/ui/difficulty_picker.gd")
 const PlaybookEditor := preload("res://src/ui/playbook_editor.gd")
 const PlaybookPickers := preload("res://src/ui/playbook_pickers.gd")
 const MenuArt := preload("res://src/ui/menu_art.gd")
+const ReplayList := preload("res://src/ui/replay_list.gd")
 const QUEUE_HOST_PORT := 24566    # fixed so UPnP can map it before queueing
 const SIZES := [3, 5, 7]
 const TOP_H := 78
@@ -703,31 +704,22 @@ func _screen_leaders() -> void:
 
 func _screen_replays() -> void:
 	content.add_child(UITheme.heading("Replays"))
-	var files := list_replays(replay_dir)
+	var files := ReplayList.list(replay_dir)
 	if files.is_empty():
 		_text("No saved replays yet. Every finished match is saved here automatically.")
 		return
 	_text("%s pause · ←/→ previous/next play · [ ] speed · Esc menu" % Controls.hint("snap"))
 	for f in files.slice(0, 30):
-		_button(f.get_file().get_basename().replace("_", " "), func(): _watch_replay(f))
+		var v := ReplayList.peek_version(f)
+		var b := _button(ReplayList.label(f, v), func(): _watch_replay(f))
+		if v > ReplayList.Replay.VERSION:   # #502: greyed and tagged; picking it still says why (#382)
+			b.add_theme_color_override("font_color", UITheme.REGOLITH)
 
 ## #382: a file this build can't play (a newer build's) shows why in the status tab, not a match.
 func _watch_replay(path: String) -> void:
 	var r = load("res://src/sim/replay.gd").new()
 	if r.load_file(path): launch.start_game({"replay": path})
 	else: _status(r.load_error)
-
-static func list_replays(dir_path: String) -> Array:
-	var out := []
-	var d := DirAccess.open(dir_path)
-	if d == null:
-		return out
-	for f in d.get_files():
-		if not f.begins_with("test_"):
-			out.append(dir_path.path_join(f))
-	out.sort()
-	out.reverse()   # newest first (timestamped names)
-	return out
 
 func _screen_settings() -> void:
 	var s := settings()

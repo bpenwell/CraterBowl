@@ -72,7 +72,7 @@ func _run() -> void:
 	var seen_d = game.world.athletes[d.id]
 	var view = game.views[d.id]
 	var engaged_at := -1
-	for i in 40:   # well inside BLOCK_HOLD (1.5 s)
+	for i in 40:   # well inside the hold (DRIVE_HOLD 1.2 s / ANCHOR_HOLD 1.8 s)
 		await _advance(1)
 		if engaged_at < 0 and seen_b.engaged_with == d.id and seen_d.engaged_with == b.id:
 			engaged_at = tick

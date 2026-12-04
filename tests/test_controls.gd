@@ -16,7 +16,8 @@ func test_default_keys_match_gridiron() -> void:
 		"move_up": KEY_W, "move_down": KEY_S, "move_left": KEY_A, "move_right": KEY_D,
 		"sprint": KEY_SHIFT, "snap": KEY_SPACE, "throw": KEY_J, "lob": KEY_CTRL,
 		"tackle": KEY_F, "spin_left": KEY_Q, "spin_right": KEY_E,
-		"dash": KEY_R, "handoff": KEY_G, "pitch": KEY_H, "timeout": KEY_T, "low": KEY_C, "taunt": KEY_X,
+		"dash": KEY_R, "handoff": KEY_G, "pitch": KEY_H, "timeout": KEY_T, "spike": KEY_L, "kneel": KEY_N,
+		"low": KEY_C, "taunt": KEY_X,
 		"scoreboard": KEY_TAB, "next": KEY_ENTER, "replay": KEY_V, "try1": KEY_1, "try2": KEY_2,
 	}
 	for action in want:
@@ -131,6 +132,7 @@ func test_controls_page_gamepad_matches_pad_map() -> void:
 	assert_eq(_row(pad, "Grab")["keys"], ["LT"], "LT grabs")
 	assert_eq(_row(pad, "Low")["keys"], ["LB"], "LB is Low")
 	assert_eq(_row(pad, "Next play")["keys"], ["D-Up"], "d-pad up next play")
+	assert_eq(_row(pad, "Hot route")["keys"], ["Y", "B"], "#662: Y picks the hot-route receiver, B its route")
 
 func test_migration_untouched_player_gets_new_defaults() -> void:
 	assert_eq(Controls.migrate_bindings({}, 1), {}, "never rebound: empty overrides = new defaults")
@@ -148,6 +150,15 @@ func test_migration_keeps_custom_bindings() -> void:
 	assert_eq(Controls.migrate_bindings({"timeout": KEY_T, "taunt": KEY_Y}, 1), {"taunt": KEY_Y}, "T timeout is now the default")
 	# Already-migrated files are left alone.
 	assert_eq(Controls.migrate_bindings({"dash": KEY_C}, Controls.BINDINGS_VERSION), {"dash": KEY_C}, "current version untouched")
+
+## #91 (v3 -> v4): spike takes L and kneel N, unless the player already uses one of them;
+## then both start unbound rather than share a key.
+func test_migration_v3_adds_spike_and_kneel() -> void:
+	var b := Controls.migrate_bindings({}, 3)
+	assert_eq([Controls.key_for("spike", b), Controls.key_for("kneel", b)], [KEY_L, KEY_N], "untouched v3 player: L spike, N kneel")
+	var clash := Controls.migrate_bindings({"throw": KEY_N}, 3)
+	assert_eq([Controls.key_for("throw", clash), Controls.key_for("spike", clash), Controls.key_for("kneel", clash)],
+		[KEY_N, KEY_NONE, KEY_NONE], "N taken: throw keeps it, spike and kneel unbound")
 
 ## #517 (v2 -> v3): taunt leaves C for X and the new Low takes C, unless the player's keys
 ## are in the way; then taunt stays on C and Low starts unbound (bind it in Settings).

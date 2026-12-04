@@ -1,5 +1,5 @@
 extends "res://src/game/component.gd"
-## #347: the QB's pre-snap hot route. H cycles which eligible receiver the QB points at
+## #347: the QB's pre-snap hot route. H (Y on a pad, #662) cycles which eligible receiver the QB points at
 ## (left WR, right WR, RB, none; kept on this client only), and F sends the host a `hot`
 ## action moving that receiver to their next route. A pill at the top of the screen tells
 ## the QB the target and route, and tells the hot-routed receiver the QB's call. Route art

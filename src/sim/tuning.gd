@@ -127,7 +127,6 @@ const ENGAGE_FACING_DOT := 0.3
 const ENGAGE_FOE_MOVING := 1.0
 const ENGAGE_FOE_HEADING_DOT := 0.2
 const BLOCK_DRIVE := 0.7       # fraction of defender displacement taken from blocker
-const BLOCK_HOLD := 1.5
 const BLOCK_IMMUNITY := 0.75
 const BLOCKER_BEATEN := 1.5   # after a shed, the blocker cannot re-engage for this long
 # Line Play 2.0 contact read (#518, docs/design/line-play-v2.md): src/sim/line_play.gd

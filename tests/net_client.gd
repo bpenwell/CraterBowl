@@ -7,6 +7,8 @@ extends SceneTree
 ## packet, after the "Connection to host lost…" banner (ENet alone took 5.8-9.7 s).
 ## #279: measured like the watchdog measures it: wall time from the last packet minus our own
 ## frame hitches beyond SILENCE_STEP_MAX, which the watchdog deliberately doesn't count.
+## --host-loss --in-lobby (#175): the same, but armed after sitting unready in a quiet private
+## lobby for QUIET_LOBBY (longer than DROP_AFTER: the host's heartbeat must keep it up).
 
 var main
 var f := 0
@@ -81,6 +83,8 @@ var sideline_incomplete := false
 var saw_grounded_breakup := false
 var shared_td_line := false   # the host Ann's touchdown sits in the name-keyed summary (#200)
 var host_loss := false      # #56 mode
+var in_lobby := false       # #175: the host dies while we wait in its lobby
+var lobby_since_us := -1    # wall clock of the first lobby state
 var armed_at := -1
 var armed_us := -1          # wall clock at arming (physics frames lag it under load, #279)
 var last_host_us := -1      # #86: wall clock of the last packet from the host (what resets the watchdog)
@@ -92,6 +96,7 @@ var lost_silence := -1.0    # the watchdog's own clock (host_silence) when host_
 var _frame_us := -1         # wall clock of the previous process frame
 const NetSession := preload("res://src/net/net_session.gd")
 const HOST_LOSS_SLACK := 0.75   # s over DROP_AFTER: frame granularity + the kill landing mid-gap
+const QUIET_LOBBY := NetSession.DROP_AFTER + 1.0   # s nothing changes in the lobby before the kill (#175)
 
 func check(cond: bool, msg: String) -> void:
 	print(("  NET OK   " if cond else "  NET FAIL ") + msg)
@@ -174,6 +179,7 @@ func _on_event(n: String, _d: Dictionary) -> void:
 
 func _initialize() -> void:
 	host_loss = OS.get_cmdline_user_args().has("--host-loss")
+	in_lobby = OS.get_cmdline_user_args().has("--in-lobby")
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	if host_loss:
@@ -395,6 +401,9 @@ func _host_loss_step() -> bool:
 		main.net.welcomed.connect(_on_welcome)
 		main.net.snapshot_received.connect(_on_snap)
 		main.net.api.peer_packet.connect(_on_host_packet)
+		main.net.lobby_received.connect(func(_st):
+			if lobby_since_us < 0:
+				lobby_since_us = Time.get_ticks_usec())
 		process_frame.connect(_count_own_hitch)
 		main.net.host_stalled.connect(func():
 			var b = main.get_node_or_null("LinkBanner")
@@ -403,7 +412,10 @@ func _host_loss_step() -> bool:
 			lost_after = (Time.get_ticks_usec() - last_host_us) / 1000000.0
 			lost_hitch = own_hitch
 			lost_silence = main.net.host_silence)
-	if armed_at < 0 and aid >= 0 and snaps > 5:
+	var quiet := 0.0 if lobby_since_us < 0 else (Time.get_ticks_usec() - lobby_since_us) / 1000000.0
+	var lobby_ready: bool = in_lobby and aid < 0 and quiet >= QUIET_LOBBY and is_instance_valid(main) and main.in_lobby()
+	var match_ready := not in_lobby and aid >= 0 and snaps > 5
+	if armed_at < 0 and (lobby_ready or match_ready) and current_scene == main:
 		armed_at = f
 		armed_us = Time.get_ticks_usec()
 		print("NET HOSTLOSS ARMED")
@@ -415,7 +427,10 @@ func _host_loss_step() -> bool:
 	if on_menu or f == 3000:
 		var silent := (Time.get_ticks_usec() - last_host_us) / 1000000.0
 		print("NET HOSTLOSS detected %.2fs after the host's last packet, %.2fs of it our own hitches past %.2fs/frame; watchdog clock %.2fs (menu up after %.2fs)" % [lost_after, lost_hitch, NetSession.SILENCE_STEP_MAX, lost_silence, silent])
-		check(armed_at > 0, "in the match (athlete %d, %d snapshots) before the host died" % [aid, snaps])
+		if in_lobby:
+			check(armed_at > 0, "%.0fs in a quiet lobby without a drop before the host died (%.1fs in the lobby in all)" % [QUIET_LOBBY, quiet])
+		else:
+			check(armed_at > 0, "in the match (athlete %d, %d snapshots) before the host died" % [aid, snaps])
 		check(on_menu, "client left the frozen match for the menu after losing the host (%.1fs after arming)" % ((Time.get_ticks_usec() - armed_us) / 1000000.0))
 		var status: String = scene.status_label.text if on_menu else ""
 		check(status == "Host disconnected", "menu status says why: '%s'" % status)

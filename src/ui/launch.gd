@@ -32,6 +32,7 @@ var _xlate := {}             # pressed key -> default key (rebinding)
 var _key_held := {}          # pressed key -> default key we synthesized a press for
 var _pad_held := {}          # synthesized key -> mask of held gamepad sources
 var _stick := Vector2.ZERO
+var pad_last := false        # the player's last press came from a gamepad: hints name pad buttons (#309)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -154,7 +155,10 @@ func _advertise(game: Node) -> void:
 	print("ADVERTISE via %s: %s" % [settings.matchmaker, error_string(a.setup(game, settings.matchmaker, "%s's match" % who))])
 
 func _input(e: InputEvent) -> void:
-	if e.device == Controls.SYNTH_DEVICE or not in_game():
+	if e.device == Controls.SYNTH_DEVICE:
+		return
+	_track_device(e)
+	if not in_game():
 		return
 	var esc: bool = (e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_ESCAPE) \
 		or (e is InputEventJoypadButton and e.pressed and e.button_index == Controls.PAD_PAUSE)
@@ -193,6 +197,14 @@ func _input(e: InputEvent) -> void:
 				_pad(k, want[k], PadSource.STICK)
 		elif Controls.PAD_TRIGGERS.has(e.axis):
 			_pad(Controls.default_key(Controls.PAD_TRIGGERS[e.axis]), e.axis_value > Controls.TRIGGER_ON, PadSource.TRIGGER)
+
+## #309: a pad button or a stick/trigger pushed past the deadzone means pad; a key or mouse
+## click means keyboard. Releases, stick drift and mouse motion don't flip it.
+func _track_device(e: InputEvent) -> void:
+	if (e is InputEventJoypadButton and e.pressed) or (e is InputEventJoypadMotion and absf(e.axis_value) > Controls.STICK_DEADZONE):
+		pad_last = true
+	elif (e is InputEventKey or e is InputEventMouseButton) and e.pressed:
+		pad_last = false
 
 ## Press on the first source and release after the last (a key two pad sources share, #404).
 ## Repeated samples from one source are idempotent.

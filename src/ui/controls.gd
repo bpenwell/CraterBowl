@@ -16,6 +16,7 @@ const ACTIONS := [
 	["spin_left", "Spin left (pre-snap: play picker)", KEY_Q], ["spin_right", "Spin right", KEY_E],
 	["dash", "Dash (when charged)", KEY_R], ["handoff", "Handoff", KEY_G], ["pitch", "Pitch (QB pre-snap: pick hot-route receiver)", KEY_H],
 	["timeout", "Team timeout", KEY_T],
+	["spike", "Spike (QB pre-snap: stop the clock, use a down)", KEY_L], ["kneel", "Kneel (QB pre-snap: keep the clock running)", KEY_N],
 	["low", "Low: chop (blocker) / dip (rusher) at contact, hold", KEY_C],
 	["taunt", "Taunt wheel (hold, drag, release)", KEY_X],
 	["scoreboard", "Show scoreboard (hold)", KEY_TAB],
@@ -63,6 +64,10 @@ const PAGE_MORE := [
 		["Look around", ["@Middle drag"], "Orbit the camera before the snap"],
 		["Break stance", ["snap", "+x2"], "Defense: double-tap to leave your stance early"],
 	]],
+	["Clock plays", [
+		["Spike", ["spike"], "QB, before the snap: throw it into the turf. Stops the clock, uses a down"],
+		["Kneel", ["kneel"], "QB, before the snap: take a knee 1 yd back. The clock keeps running"],
+	]],
 	["Kicks and tries", [
 		["Fair catch", ["snap"], "Returner: signal before the ball lands"],
 		["Kick call", ["@K"], "Kicking team: cycle the kick play"],
@@ -81,6 +86,7 @@ const PAGE_GAMEPAD := [
 	["Ball", [
 		["Aim", ["@R-Stick"], "Passer aim"], ["Snap", ["snap"], ""], ["Throw", ["throw"], ""],
 		["Lob", ["lob"], ""], ["Handoff", ["handoff"], "On a pitch call it pitches"],
+		["Hot route", ["pitch", "tackle"], "QB before the snap: pick a receiver, then change their route"],
 	]],
 	["Line", [
 		["Grab", ["grab"], "Hold to grab"], ["Low", ["low"], "Hold at contact: chop / dip"],
@@ -115,6 +121,11 @@ const PAD_TRIGGERS := {JOY_AXIS_TRIGGER_RIGHT: "throw", JOY_AXIS_TRIGGER_LEFT: "
 ## Pad-only actions: no keyboard action of their own, so the pad synthesizes this key and the
 ## match reads it next to the mouse button (Grab is right mouse on keyboard, main.gd).
 const PAD_ONLY_KEYS := {"grab": KEY_F13}
+## Pad names for inputs PAD_BUTTONS can't list (#662): the left stick's moves, and Y for pitch.
+## The pad has no pitch button. Outside live play main.gd reads its Y (spin right, which only
+## acts live) as H, so a pad picks the hot-route receiver, replay highlights and quarter length.
+const PAD_EXTRA := {"move_up": "L-Stick Up", "move_down": "L-Stick Down", "move_left": "L-Stick Left",
+	"move_right": "L-Stick Right", "pitch": "Y"}
 const PAD_PAUSE := JOY_BUTTON_START
 ## Keys the match reads literally, outside ACTIONS (#649): key -> what it does. Launch would
 ## translate a key bound to an action before main.gd saw it, so rebind() refuses these.
@@ -128,13 +139,15 @@ const RESERVED_KEYS := {
 
 ## Saved bindings are stored as overrides of the default keys, so a default change
 ## needs a migration. Version 1 = before #138 (C dash, U timeout, T taunt, R next).
-## Version 2 = before #517 (C taunt, no Low). Each step is [old defaults, new defaults] of
-## the actions it changed; KEY_NONE = the action didn't exist yet.
-const BINDINGS_VERSION := 3
+## Version 2 = before #517 (C taunt, no Low). Version 3 = before #91 (no spike / kneel).
+## Each step is [old defaults, new defaults] of the actions it changed; KEY_NONE = the action
+## didn't exist yet.
+const BINDINGS_VERSION := 4
 const V1_DEFAULTS := {"dash": KEY_C, "timeout": KEY_U, "taunt": KEY_T, "next": KEY_R}
 const MIGRATIONS := [
 	[V1_DEFAULTS, {"dash": KEY_R, "timeout": KEY_T, "taunt": KEY_C, "next": KEY_ENTER}],
 	[{"taunt": KEY_C, "low": KEY_NONE}, {"taunt": KEY_X, "low": KEY_C}],
+	[{"spike": KEY_NONE, "kneel": KEY_NONE}, {"spike": KEY_L, "kneel": KEY_N}],
 ]
 
 static func default_key(action: String) -> int:
@@ -243,22 +256,35 @@ static func key_name(k: int) -> String:
 
 ## The local player's bindings: the Launch autoload's settings ({} = the defaults without it).
 static func bound() -> Dictionary:
-	var tree := Engine.get_main_loop() as SceneTree
-	var launch: Node = tree.root.get_node_or_null("Launch") if tree != null else null
+	var launch := _launch()
 	return launch.settings.bindings if launch != null else {}
 
+## True while the local player's last press came from a gamepad (Launch tracks it, #309).
+static func using_pad() -> bool:
+	var launch := _launch()
+	return launch != null and launch.pad_last
+
+static func _launch() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null("Launch") if tree != null else null
+
 ## The key a hint names for an action (#215): the player's bound key, never a literal default.
-## Every in-match hint goes through here. Keyboard only: pad-aware hints (#309) switch here.
+## Every in-match hint goes through here. On a pad (#309) it names the pad input instead (A, RT,
+## L-Stick Down); an action with no pad input (timeout, taunt, scoreboard, #207) keeps its key name.
 ## Fixed keys that aren't actions (RESERVED_KEYS: K kick call, Backspace, replay , . [ ] arrows) stay literal.
-static func hint(action: String, bindings: Dictionary = bound()) -> String:
+static func hint(action: String, bindings: Dictionary = bound(), pad: bool = using_pad()) -> String:
+	if pad:
+		var inputs := pad_inputs(action)
+		if not inputs.is_empty():
+			return inputs[0]
 	return key_name(key_for(action, bindings))
 
 ## Sim text can't see bindings (src/sim is pure), so it writes "{snap}" and the HUD fills in
-## the bound key, upper case like the HUD.
-static func fill(text: String, bindings: Dictionary = bound()) -> String:
+## the bound key (or pad input), upper case like the HUD.
+static func fill(text: String, bindings: Dictionary = bound(), pad: bool = using_pad()) -> String:
 	if text.contains("{"):
 		for a in ACTIONS:
-			text = text.replace("{%s}" % a[0], hint(a[0], bindings).to_upper())
+			text = text.replace("{%s}" % a[0], hint(a[0], bindings, pad).to_upper())
 	return text
 
 ## Gamepad inputs that act as an action (triggers first: RT throw reads better than nothing).
@@ -270,6 +296,8 @@ static func pad_inputs(action: String) -> Array:
 	for button in PAD_BUTTONS:
 		if PAD_BUTTONS[button] == action:
 			out.append(PAD_NAMES[button])
+	if PAD_EXTRA.has(action):
+		out.append(PAD_EXTRA[action])
 	return out
 
 ## A Controls page resolved for display: [[heading, [{label, keys, note, tip}, ...]], ...].

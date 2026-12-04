@@ -30,9 +30,11 @@ case "$boot" in
   124) echo "SMOKE FAIL: boot timed out after ${BOOT_TIMEOUT}s (log: .smoke-output.log)"; exit 1 ;;
   *) echo "SMOKE FAIL: boot exited with status $boot (log: .smoke-output.log)"; exit 1 ;;
 esac
-# Dummy-renderer mesh spam (`Parameter "m" is null`, mesh_storage.h) used to be allowed
-# here; src/game/headless_mesh_guard.gd removes it (#92), so every run below fails on it.
-MESH_NULL='Parameter "m" is null'
+# Every single-process run below fails on any engine `ERROR:` line and prints it with its `at:`
+# line (#280); the boot also fails on a warning's `at:` line. That includes the dummy renderer's
+# mesh spam (`Parameter "m" is null`), which src/game/headless_mesh_guard.gd removes (#92).
+# net_test.sh checks its host logs with it (#622); its client logs and the mm scripts don't yet (#659).
+source scripts/engine_errors.sh
 if grep -E "SCRIPT ERROR|Parse Error|ERROR:|at: " .smoke-output.log | grep -q .; then
   echo "SMOKE FAIL: errors during boot"; exit 1
 fi
@@ -47,25 +49,19 @@ if [ "$flow" -eq 124 ]; then
   exit 1
 fi
 grep -E "FLOW|GAME FLOW" .flow-output.log
-if [ $flow -ne 0 ] || grep -E "SCRIPT ERROR|Parse Error|$MESH_NULL" .flow-output.log | grep -q .; then
-  grep -E "SCRIPT ERROR|Parse Error|$MESH_NULL|at: " .flow-output.log | head; echo "GAME FLOW FAIL"; exit 1
-fi
+if engine_errors .flow-output.log || [ $flow -ne 0 ]; then echo "GAME FLOW FAIL"; exit 1; fi
 # Out-of-game flow: real menu scene + Launch autoload + in-process matchmaker
 timeout 90 "$GODOT" --headless --path . --fixed-fps 60 -s res://tests/menu_flow.gd -- --settings-file=user://test_menu_settings.cfg > .menu-flow.log 2>&1
 menu=$?
 grep -E "MENU (OK|FAIL|FLOW)" .menu-flow.log | grep -vE "MENU OK" ; echo "menu checks ok: $(grep -c 'MENU OK' .menu-flow.log)"
-if [ $menu -ne 0 ] || grep -E "SCRIPT ERROR|Parse Error|$MESH_NULL" .menu-flow.log | grep -q .; then
-  grep -E "SCRIPT ERROR|Parse Error|$MESH_NULL|at: " .menu-flow.log | head; echo "MENU FLOW FAIL"; exit 1
-fi
+if engine_errors .menu-flow.log || [ $menu -ne 0 ]; then echo "MENU FLOW FAIL"; exit 1; fi
 # Two-process online test (host + client over localhost)
 ./scripts/net_test.sh || exit 1
 # Lobby seat cap (#54): in-process host + 8 joiners over localhost, random port
 timeout 60 "$GODOT" --headless --path . -s res://tests/net_capacity.gd -- --port=$((27000 + RANDOM % 2000)) > .net-capacity.log 2>&1
 cap=$?
 grep -E "CAP FAIL|NET CAPACITY" .net-capacity.log
-if [ $cap -ne 0 ] || grep -E "SCRIPT ERROR|Parse Error" .net-capacity.log | grep -q .; then
-  grep -E "SCRIPT ERROR|Parse Error|at: " .net-capacity.log | head; echo "NET CAPACITY FAIL"; exit 1
-fi
+if engine_errors .net-capacity.log || [ $cap -ne 0 ]; then echo "NET CAPACITY FAIL"; exit 1; fi
 # Matchmaking: matchmaker + 2 queued clients
 # A failing run prints its whole output (what never happened + log tails), not just the verdict (#283).
 for mode in casual competitive party chaos dupname; do
@@ -79,9 +75,7 @@ tail -1 .mm-coop-test.log | grep -q "MM COOP TEST PASS" || { cat .mm-coop-test.l
 timeout 90 "$GODOT" --headless --path . --fixed-fps 60 -s res://tests/coop_queue_flow.gd -- --settings-file=user://test_coop_settings.cfg > .coop-flow.log 2>&1
 coop=$?
 grep -E "COOP (FAIL|FLOW)" .coop-flow.log; echo "coop checks ok: $(grep -c 'COOP OK' .coop-flow.log)"
-if [ $coop -ne 0 ] || grep -E "SCRIPT ERROR|Parse Error|$MESH_NULL" .coop-flow.log | grep -q .; then
-  grep -E "SCRIPT ERROR|Parse Error|$MESH_NULL|at: " .coop-flow.log | head; tail -20 .coop-flow.log; echo "COOP FLOW FAIL"; exit 1
-fi
+if engine_errors .coop-flow.log || [ $coop -ne 0 ]; then tail -20 .coop-flow.log; echo "COOP FLOW FAIL"; exit 1; fi
 after=$(ls -l --time-style=+%s "$USERDATA"/{profile,leaderboard,ranked}.json "$USERDATA"/settings.cfg "$USERDATA"/replays 2>/dev/null)
 if [ "$before" != "$after" ]; then echo "USER DATA TOUCHED BY TESTS: $after"; exit 1; fi
 echo "USER DATA UNTOUCHED"

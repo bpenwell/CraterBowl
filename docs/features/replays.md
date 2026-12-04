@@ -153,7 +153,14 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 - A file stamped above `Replay.VERSION` came from a newer build and is refused (#382): `load_file` returns false, keeps
   what was loaded, and sets `load_error` ("This replay is from a newer version of Crater Bowl (replay v9, this build reads
   up to v8). Update the game to watch it."). Picking one in **Main menu → Replays** keeps you on the menu with that reason
-  in the status tab. The list doesn't show versions yet (#502).
+  in the status tab.
+- The Replays list shows each file's version (`2026-11-29T14-02-11 · v7`), and greys a newer build's file and tags it
+  `(newer version)` before you pick it (#502). `src/ui/replay_list.gd` `peek_version` reads the stamp from the file's
+  first 36 bytes, because `save()` has always written `version` as the first key, so it sits at a fixed spot in Godot's
+  binary serialization. Opening a compressed file decompresses only its first 4 KB block: 30 peeks of a 720 KB replay
+  took about 6 ms against about 190 ms for 30 full decodes (2026-12-02, Windows 11, headless). A file whose stamp
+  can't be read that way (a hand-made one without `version` first, or not a replay) lists with no version, and picking
+  it still goes through `load_file`. No format change and no `VERSION` bump: every saved file already leads with its stamp.
 - A replay launch whose file won't load (newer build, not a replay, or gone) never starts a match instead (#501). A
   menu launch, such as the post-game **Watch replay** button (which skips the Replays screen's check), goes back to the
   menu with the reason in the status tab. The game overview stays: the menu reopens on it and the footer still offers
@@ -213,14 +220,17 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - `open_replay`, `_save_replay`, `_render_replay`
 - `src/game/components/replay_motion.gd` records falls and celebrations, and shows the replayed falls.
 - `src/game/replay_overlay.gd` is the broadcast replay overlay.
-- `src/ui/main_menu.gd` has the Replays screen (`list_replays`) and the post-game "Watch replay" button.
+- `src/ui/main_menu.gd` has the Replays screen and the post-game "Watch replay" button; `src/ui/replay_list.gd` lists
+  its files and labels each row with its version (`list`, `peek_version`, `label`).
 - `src/ui/controls.gd` has the V / gamepad Back binding and the viewer help line.
 - Tests:
   - `tests/test_replay.gd`: capture rate, bracketing, interpolation/seek/speed, save/load size, summaries/yards/context,
     highlight tags, slow-mo + reel, frame-step/progress, old files, the block / catch / fair-catch flag bits, v2 files,
     the version check (newer refused with a reason, current / older / unstamped load, save stamps `VERSION`)
-  - `tests/visual/replay_newer_version_test.gd`: picking a newer file in the Replays menu stays on the menu with the
-    reason (capture `replay-newer-version-refused`)
+  - `tests/visual/replay_newer_version_test.gd`: the list shows each file's version with the newer one greyed and tagged
+    (capture `replay-list-versions`), and picking it stays on the menu with the reason (capture
+    `replay-newer-version-refused`); `tests/test_out_of_game.gd` `test_replay_rows_show_file_version`: the version peek
+    and row labels, including files with no readable stamp
   - `tests/visual/replay_load_failed_test.gd`: Watch replay on a newer file, and a menu launch of a missing one, return
     to the menu with the reason (capture `replay-load-failed-menu-status`); `tests/test_replay_launch.gd`: the CLI exits 1
   - `tests/test_stumble.gd` (stumble bits in recorded frames) and `tests/visual/stumble_test.gd` (`stumble-replay`: the

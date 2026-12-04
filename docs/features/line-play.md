@@ -79,8 +79,8 @@ An engaged pair carries `leverage` in [-1, +1] on the defender (`LinePlay.strugg
 - **-1, shed**: the usual release (`BLOCK_IMMUNITY` for him, `BLOCKER_BEATEN` for the blocker) plus `SHED_BURST`
   (1.25x speed for 0.5 s). Events `shed` and `leverage_shed`.
 - **+1, pancake**: the rusher goes down for `PANCAKE_DOWN_MAX` (2.25 s) if the bar filled within `PANCAKE_FAST_FILL`
-  (0.5 s) of the grab, easing to `PANCAKE_DOWN_MIN` (0.75 s) for one that took the whole hold. The block ends and the
-  blocker pays no `BLOCKER_BEATEN`: he can pick up the next man. Event `pancake`.
+  (0.5 s) of the grab, easing to `PANCAKE_DOWN_MIN` (0.75 s) for one that took the mode's whole hold (1.2 s run, 1.8 s
+  pass; #531). The block ends and the blocker pays no `BLOCKER_BEATEN`: he can pick up the next man. Event `pancake`.
 - **Hold timeout** (the mode's hold: 1.2 s run, 1.8 s pass) with neither: a neutral release, as before (no burst). Spin and dash still
   shed at once for a move charge.
 - A rusher who never jukes can't be pancaked or shed by the bar; he waits out the hold. Jukes are his risk to take.
@@ -160,7 +160,8 @@ read rewards the blocker who reads, not the one who waits.
 | 0.5 s | timeout, bar +0.75 (3/3) | timeout, +0.75 | timeout, bar -0.35 | ends at 0.42 s (out of range) |
 
 - The window is a hard cliff at `MIRROR_WINDOW` (0.2 s): every mirror up to 200 ms lands, everything later misses.
-- A rusher juking every 0.5 s or slower can't be pancaked from a tie inside `BLOCK_HOLD` (3 x 0.25 = +0.75); he
+- A rusher juking every 0.5 s or slower can't be pancaked from a tie inside the hold (pass: 3 x 0.25 = +0.75 by
+  `ANCHOR_HOLD` 1.8 s; run: 2 x 0.25 + 0.18 drift = +0.68 by `DRIVE_HOLD` 1.2 s); he
   only risks a pancake by juking faster, which is what he must do to shed. That is the intended trade.
 - Fixed blocker strategies vs 0.3 s jukes: standing square sheds at 1.18 s (0/4); holding one side ties out (2/3,
   timeout); a blocker on his own 0.25 s rhythm happened to phase-lock and pancaked (4/4), so guessing a rhythm
@@ -277,7 +278,7 @@ pipeline (#388).
 - `src/game/main.gd` — Grab (right mouse / LT) and Low (C / LB) input, `World.HUMAN` flag on local and peer inputs, protection/run-block art.
 - `src/game/components/line_hud.gd` (leverage bars, cue labels, `cue` signal), `src/game/line_cues.gd` (cues from synced state),
   `src/game/art/leverage_bar.gdshader` (#523). `tools/line_play_reps.gd` — scripted tuning reps.
-- Tests: `tests/test_blocking.gd`, `tests/test_live_controls.gd` (Grab, spin shed), `tests/test_line_play.gd` (contact read table + each outcome, leverage bar: pancake, shed, timeout, spin/dash; block modes: `block_mode` per call, the mode table, hold, push/give, drive, chop, bar drift), `tests/test_line_pose.gd` (each result's clip kind on both sides, joiner and replay copies, distinct clips), `tests/visual/line_play_clips_test.gd` (a capture per result), `tests/test_low_input.gd` (`low` on the wire), `tests/test_controls.gd` (keys, pad map), `tests/test_line_hud.gd` (cues on host and joiner, bars),
+- Tests: `tests/test_blocking.gd`, `tests/test_live_controls.gd` (Grab, spin shed), `tests/test_line_play.gd` (contact read table + each outcome, leverage bar: pancake, pancake down-time per mode's hold, shed, timeout, spin/dash; block modes: `block_mode` per call, the mode table, hold, push/give, drive, chop, bar drift), `tests/test_line_pose.gd` (each result's clip kind on both sides, joiner and replay copies, distinct clips), `tests/visual/line_play_clips_test.gd` (a capture per result), `tests/test_low_input.gd` (`low` on the wire), `tests/test_controls.gd` (keys, pad map), `tests/test_line_hud.gd` (cues on host and joiner, bars),
   `tests/visual/line_hud_test.gd` (bar and cue captures), `tests/test_run_game.gd`
   (run-block targets), `tests/test_training.gd` (blocking station), `tests/visual/peer_human_block_test.gd`
   (host flags a joined peer's lineman as human), `tests/test_penalties.gd` (bot linemen stay inside the blocking zone).

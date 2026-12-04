@@ -23,13 +23,13 @@ const Match := preload("res://src/sim/match.gd")
 const C := preload("res://src/ui/ui_theme.gd")
 const Mats := preload("res://src/game/art/materials.gd")
 const MeshGuard := preload("res://src/game/headless_mesh_guard.gd")
+const TeamLogos := preload("res://src/game/art/team_logos.gd")
 
 signal closed
 
-## TODO(#132 child): team names / colors come from main (HELIOS / NEBULA) until the team
-## roster + logo art lands (src/sim/teams.gd); then show each team's logo on the coin faces,
-## the lower third and the choice cards.
-const TEAM_NAMES := ["HELIOS", "NEBULA"]
+## Each side's team (#235): the overlay's roster ids and names, which the team picker (#234) sets.
+var team_ids: Array
+var team_names: Array
 
 # Timeline, in seconds since the toss started. LAND is the sim's TOSS_REVEAL.
 const WALK_END := 1.6           # captains arrive at midfield
@@ -90,6 +90,8 @@ func _ready() -> void:
 	name = "CoinToss"
 	var f = main.field
 	center = Vector3(f.width / 2.0, 0.0, -f.length / 2.0)
+	team_ids = main.pres.overlay.team_ids
+	team_names = main.pres.overlay.TEAM_NAMES
 	_build_stage()
 	_build_ui()
 	_hide_match(true)
@@ -299,7 +301,7 @@ func _build_stage() -> void:
 	coin = _build_coin()
 	stage.add_child(coin)
 
-## A big brass coin: HELIOS face on top, NEBULA underneath, each in its team color.
+## A big brass coin: team 0's logo on top, team 1's underneath, each on its team color.
 func _build_coin() -> Node3D:
 	var n := Node3D.new()
 	n.name = "Coin"
@@ -316,15 +318,12 @@ func _build_coin() -> Node3D:
 		face.position.y = up * (COIN_H * 0.5 + 0.002)
 		face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.add_child(face)
-		var l := Label3D.new()
-		l.text = TEAM_NAMES[team].left(1)
-		l.font = Mats.number_font()
-		l.font_size = 96
-		l.pixel_size = 0.0042
-		l.outline_size = 0
-		l.modulate = Color(0.08, 0.08, 0.12)
+		var l := Sprite3D.new()
+		l.name = "Face%d" % team
+		l.texture = TeamLogos.logo(team_ids[team])
+		l.pixel_size = COIN_R * 1.45 / 512.0   # the 512 px badge, a thin team-colored rim around it
 		l.position.y = up * (COIN_H * 0.5 + 0.006)
-		l.rotation.x = -PI / 2.0 * up
+		l.basis = Basis(Vector3(0, 0, up), Vector3.RIGHT, Vector3(0, up, 0))   # out of the face, top to +x (upright to the result cam)
 		l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.add_child(l)
 	return n
@@ -536,7 +535,8 @@ func _build_ui() -> void:
 		chip.custom_minimum_size = Vector2(8, 34)
 		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		teams.add_child(chip)
-		teams.add_child(_label(TEAM_NAMES[team], 44, C.CREAM, _italic(700)))
+		teams.add_child(TeamLogos.rect(team_ids[team], 44))
+		teams.add_child(_label(team_names[team], 44, C.CREAM, _italic(700)))
 	lower_third = lt
 
 	title = _label("", 84, C.CREAM, _italic(700))
@@ -650,7 +650,7 @@ func _update_ui() -> void:
 		b.offset_bottom = h if i == 0 else 0.0
 	lower_third.visible = t < FLIP_AT + 0.25
 	lower_third.modulate.a = clampf(t / 0.4, 0.0, 1.0) * clampf((FLIP_AT + 0.25 - t) / 0.25, 0.0, 1.0)
-	var wname: String = TEAM_NAMES[winner()]
+	var wname: String = team_names[winner()]
 	var wcol: Color = main.TEAM_COLORS[winner()]
 	var shown := revealed() and not restored
 	title.visible = shown
@@ -664,7 +664,7 @@ func _update_ui() -> void:
 		title.pivot_offset = Vector2(title.size.x * 0.5, title.size.y * 0.5)
 		sub.text = ""
 		if receiver >= 0:
-			var rname: String = TEAM_NAMES[receiver]
+			var rname: String = team_names[receiver]
 			sub.text = ("%s WILL RECEIVE" % rname) if receiver == winner() else ("%s WILL KICK" % wname)
 	var decided := receiver >= 0
 	var pick_i := -1 if not decided else (0 if receiver == winner() else 1)

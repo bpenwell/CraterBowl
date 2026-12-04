@@ -86,6 +86,36 @@ func test_zone_landmarks_and_blitz_pressure() -> void:
 	var inputs := ai.think(m.world, [qb.id])
 	assert_true(inputs[lb.id].dir.dot(lb.position.direction_to(qb.position)) > 0.9)
 
+## #674: a blitz call walks its blitzers (the LB) up to the call's "show" depth pre-snap; every
+## other defender keeps Cover 2's spot. A custom defense keeps its own spots; Cover 2 walks him back.
+func test_blitz_calls_show_pressure_pre_snap() -> void:
+	for size in [3, 5, 7]:
+		for blitz in ["edge_blitz", "goal_blitz"]:
+			var w := World.new()
+			Roster.new().build(w, size)
+			w.setup_formation(25.0)
+			var tag := "%dv%d %s" % [size, size, blitz]
+			assert_true(w.call_defense("cover_2"))
+			var base := {}
+			for a in w.athletes:
+				base[a.id] = a.position
+			assert_true(w.call_defense(blitz))
+			var lb = w.find_role(1, World.Athlete.Role.LB)
+			assert_eq(lb.position.y - w.los_y, 2.0, "%s: the LB walks up to 2 yd" % tag)
+			assert_eq(base[lb.id].y - w.los_y, 5.0, "%s: from Cover 2's 5 yd" % tag)
+			assert_eq(lb.position.x, base[lb.id].x, "%s: on his own x" % tag)
+			for a in w.athletes:
+				if a != lb:
+					assert_eq(a.position, base[a.id], "%s: slot %d keeps Cover 2's spot" % [tag, w.slot_of(a)])
+			assert_true(w.call_defense("cover_2"))
+			assert_eq(lb.position, base[lb.id], "%s: Cover 2 walks him back" % tag)
+	var c := World.new()
+	Roster.new().build(c)
+	c.setup_formation(25.0)
+	var rush := {"name": "All Out", "assign": {0: {"kind": "rush"}}}
+	assert_true(c.call_custom_defense(rush))
+	assert_eq(c.find_role(1, World.Athlete.Role.LB).position.y - c.los_y, 5.0, "a custom defense keeps its own spots")
+
 func test_flip_and_last_play_recall() -> void:
 	var m := _match()
 	m.start()

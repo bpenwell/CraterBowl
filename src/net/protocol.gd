@@ -7,6 +7,7 @@ const Tick := preload("res://src/sim/tick.gd")
 const World := preload("res://src/sim/world.gd")
 const DefensivePlaybook := preload("res://src/sim/defensive_playbook.gd")
 const Playbook := preload("res://src/sim/playbook.gd")
+const ClockPlays := preload("res://src/sim/clock_plays.gd")
 const DIVE_FLAG := 1
 const GROUND_FLAG := 2
 const LOCK_FLAG := 4
@@ -306,7 +307,7 @@ static func sanitize_action(act) -> Dictionary:
 	if not is_action(act):
 		return {}
 	match act.get("a", ""):
-		"snap", "tackle", "recall_call", "flip_play", "handoff", "pitch", "timeout":
+		"snap", "tackle", "recall_call", "flip_play", "handoff", "pitch", "timeout", "spike", "kneel":
 			return {"a": act["a"]}
 		"dash", "spin":
 			if act["a"] == "spin" and act.has("s"):   # Q / E: spin left (-1) / right (+1) of facing
@@ -408,6 +409,8 @@ static func apply_action(m, athlete_id: int, action) -> bool:
 			return w.pitch(athlete_id)
 		"timeout":
 			return m.call_timeout(ath.team)
+		"spike", "kneel":   # #91: the QB's pre-snap clock plays
+			return ClockPlays.run(m, ath, act["a"])
 		"try":
 			return ath.team == w.offense_team and m.choose_try(act["n"])
 		"kick":
@@ -446,7 +449,7 @@ static func _break(w) -> bool:
 ## Wire/sim compatibility version. Bump it in the same PR as any change to the wire format
 ## (message keys or fields, snapshot layout, action shapes) or to sim rules a host and client
 ## must agree on (src/sim). Rule and reasons: docs/design/netcode.md "Version handshake".
-const VERSION := 25
+const VERSION := 28
 const VERSION_FILE := "res://VERSION"
 const VERSION_FLAG := "--protocol-version="   # debug: pretend to be another version (net_test.sh)
 

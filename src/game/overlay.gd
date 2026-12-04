@@ -16,6 +16,7 @@ const Teams := preload("res://src/sim/teams.gd")
 const TeamLogos := preload("res://src/game/art/team_logos.gd")
 const TimeoutMeter := preload("res://src/game/timeout_meter.gd")
 const Controls := preload("res://src/ui/controls.gd")
+const ClockPlays := preload("res://src/sim/clock_plays.gd")
 ## The two teams on the bug (#233): team 0 = HELIOS, team 1 = NEBULA until the team picker
 ## (#234) calls set_teams(). Names/codes come from src/sim/teams.gd, not literals.
 var team_ids: Array = Teams.DEFAULT_IDS.duplicate()
@@ -434,6 +435,8 @@ func _track_play(n: String, d: Dictionary) -> void:
 			_play["carrier"] = int(d.get("carrier", -1))
 			_play["team"] = int(d.get("team", -1))
 			_play["spot"] = d.get("spot", null)
+	if d.has("clock_play"):   # #91: the dead-ball line says SPIKE / KNEEL, not INCOMPLETE / SACK
+		_play["tags"] = [str(d["clock_play"]).to_upper()]
 
 # --- per frame --------------------------------------------------------------
 
@@ -622,10 +625,13 @@ func _status_text(main) -> String:
 				return "YOU WON THE TOSS" if won else "%s IS CHOOSING" % TEAM_NAMES[clampi(s.toss_winner, 0, 1)]
 			# #131: the kicker keeps the J / click hint (the only place a new player learns to
 			# kick; #68's meter shows power, not the key); the return team gets no narration.
+			# On a pad it's RT alone: the pad has no click (#662).
 			if w.kick_play == "kickoff":
-				return ("PRESS %s OR CLICK TO KICK" % Controls.hint("throw").to_upper()) if mine else ""
+				return ("PRESS %s%s TO KICK" % [Controls.hint("throw").to_upper(), "" if Controls.using_pad() else " OR CLICK"]) if mine else ""
 			if w.kick_play != "" and mine:
 				return ("PUNT" if w.kick_play == "punt" else "FIELD GOAL") + "  ·  PRESS K TO CHANGE"
+			if mine:   # #91: the QB's spike / kneel keys, in the last minute of a half
+				return Controls.fill(ClockPlays.prompt(s, w.get_athlete(main.my_id)))
 			# #183: a set defender is told how to roam until they've done it once this session.
 			var roam_key: String = main.roam_hint_key()
 			return "" if roam_key == "" else main.presnap_defense_prompt(w.get_athlete(main.my_id), roam_key)

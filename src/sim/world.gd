@@ -630,24 +630,36 @@ func call_custom_defense(def) -> bool:
 
 ## #542: a call lines the defense up in its formation (custom spots, Base for everyone else), so a
 ## call from another formation always moves them. A defender out of his stance roams where he is;
-## kick downs keep their return alignment.
+## kick downs keep their return alignment. A built-in blitz walks its blitzers up to the call's
+## "show" depth (#674), so the pressure shows pre-snap.
 func _align_defense(spots: Dictionary) -> void:
+	var show: float = DefensivePlaybook.CALLS.get(defensive_call, {}).get("show", 0.0) if custom_defense.is_empty() else 0.0
 	for a in athletes:
 		if a.team != offense_team and kick_play.is_empty() and (a.set_lock or lineup.has(a.id)):
-			set_spot(a, alignment(a, 0, spots))
+			var p := alignment(a, 0, spots)
+			if show > 0.0 and a.role != Athlete.Role.DL and defense_assignment(a).kind == "rush":
+				p.y = los_y + show
+			set_spot(a, p)
 
 ## Custom calls reach clients once, as a reliable "custom_call" event (main relays world events),
 ## not in snapshots (they sit at their byte budget; protocol.gd marks a custom call with "*").
 ## "o" carries the routes in effect, so a Flip play re-sends it.
 func emit_custom_call(side: String) -> void:
-	if side == "d":
-		event.emit("custom_call", {"d": custom_defense})
-		return
-	var o := custom_play.duplicate()
-	o["routes"] = {}
-	for id in route_of:
-		o["routes"][slot_of(get_athlete(id))] = route_of[id]
-	event.emit("custom_call", {"o": o})
+	event.emit("custom_call", {side: custom_calls()[side]})
+
+## Every custom call in effect, as one "custom_call" payload ({} = none). The host also sends it
+## to a peer seated mid-match, which missed the original events (#513).
+func custom_calls() -> Dictionary:
+	var calls := {}
+	if not custom_defense.is_empty():
+		calls["d"] = custom_defense
+	if not custom_play.is_empty():
+		var o := custom_play.duplicate()
+		o["routes"] = {}
+		for id in route_of:
+			o["routes"][slot_of(get_athlete(id))] = route_of[id]
+		calls["o"] = o
+	return calls
 
 ## The active defense: a custom call, else the built-in id ("" = none).
 func defense_call():
@@ -1319,7 +1331,7 @@ func _step_blocks(prev: Array, inputs: Dictionary, dt: float) -> void:
 		if bar != LinePlay.Bar.HOLD:
 			if bar == LinePlay.Bar.SHED:
 				_release_block(d, b)
-			LinePlay.finish(bar, b, d)
+			LinePlay.finish(bar, b, d, mode)
 			event.emit("pancake" if bar == LinePlay.Bar.PANCAKE else "leverage_shed", {"blocker": b.id, "defender": d.id})
 			continue
 		var d_delta: Vector2 = d.position - prev[d.id]
@@ -1490,7 +1502,12 @@ func _is_strip(diver: Athlete, c: Athlete) -> bool:
 	if normal.is_zero_approx():
 		normal = diver.facing
 	var impact := maxf(0.0, (diver.velocity - c.velocity).dot(normal))
-	var risk := fumble_risk(impact, c.stamina, diver.facing.dot(c.facing), c.last_sprinting)
+	# The diver is behind him only if behind both ways he can face: his travel facing and a backpedal,
+	# eyes upfield. They agree for a carrier moving upfield or across; one moving back toward his own goal
+	# could be either, so neither the rusher he gives ground to nor a diver he runs into hits him from behind (#119).
+	var backpedal := Vector2(c.facing.x, absf(c.facing.y) * attack_sign(c.team))
+	var behind := minf(diver.facing.dot(c.facing), diver.facing.dot(backpedal))
+	var risk := fumble_risk(impact, c.stamina, behind, c.last_sprinting)
 	return _impact_roll(diver.id, c.id) < risk
 
 ## Deterministic pseudo-random roll in [0, 1) from the play situation (sim must stay pure).
@@ -1504,7 +1521,7 @@ func _impact_roll(a: int, b: int) -> float:
 static func behind_factor(facing_dot: float) -> float:
 	return clampf((facing_dot - T.FUMBLE_BEHIND_DOT) / (1.0 - T.FUMBLE_BEHIND_DOT), 0.0, 1.0)
 
-## `impact`: closing speed (yd/s); `facing_dot`: diver.facing . carrier.facing;
+## `impact`: closing speed (yd/s); `facing_dot`: diver.facing . carrier.facing, or less for a retreating carrier (_is_strip);
 ## `sprinting`: the carrier was sprinting. Fresh carriers can fumble from big hits;
 ## fatigue multiplies the whole chance.
 static func fumble_risk(impact: float, stamina: float, facing_dot: float = -1.0, sprinting: bool = false) -> float:

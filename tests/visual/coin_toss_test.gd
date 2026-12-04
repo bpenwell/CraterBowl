@@ -3,11 +3,13 @@ extends "res://tests/visual/harness.gd"
 ## cutscene's timeline is pinned with seek(), so every capture shows the same moment:
 ## - coin-toss-captains:     both captains at midfield with the ref (lower third up)
 ## - coin-toss-coin-in-air:  the flip, coin near its apex
+## - coin-toss-coin-landed:  the cut to the coin on the turf, the winner's logo face up (#235)
 ## - coin-toss-you-won:      result title + RECEIVE / KICK cards (no key hints)
 ## - coin-toss-decided:      KICK clicked with the real mouse: the pick holds, "WILL KICK"
 ## - coin-toss-they-choose:  bots won: "<TEAM> WINS THE TOSS", "<TEAM> IS CHOOSING…"
 ## - coin-toss-online-client: a client fed host snapshots plays it too and shows the host's pick
 ## On a base without the cutscene (before_after.sh) the same moments show the plain toss HUD.
+## #235: the lower third shows each team's logo beside its name, and each coin face is that team's logo.
 
 const Main := preload("res://scenes/main.tscn")
 const Protocol := preload("res://src/net/protocol.gd")
@@ -17,6 +19,7 @@ const Roster := preload("res://src/sim/roster.gd")
 const Match := preload("res://src/sim/match.gd")
 ## Via the constant map so before_after.sh can run this on a base without TOSS_REVEAL.
 var REVEAL: float = (load("res://src/sim/match.gd") as Script).get_script_constant_map().get("TOSS_REVEAL", 3.0)
+const LOGO := "res://assets/teams/%s.png"
 const HINTS := ["PRESS", "KEY", "SPACE", "ENTER", "ESC", "CLICK", "[1]", "[2]", " 1 ", " 2 ", "(1", "(2"]
 
 var game
@@ -76,12 +79,26 @@ func _run() -> void:
 		check(ct.lower_third.visible and ct.captains.size() == 2, "captains at midfield, lower third up")
 		var d: float = ct.captains[0].position.distance_to(ct.captains[1].position)
 		check(d > 2.5 and d < 3.6, "captains face off across the coin spot (%.2f)" % d)
+		var logos: Array = ct.lower_third.find_children("*", "TextureRect", true, false)
+		for t in 2:
+			var id: String = ["helios", "nebula"][t]
+			check(logos.size() == 2 and logos[t].is_visible_in_tree() and logos[t].texture != null
+				and logos[t].texture.resource_path == LOGO % id, "lower third shows the %s logo" % id)
+			var face = ct.coin.get_node_or_null("Face%d" % t)
+			check(face is Sprite3D and face.texture != null and face.texture.resource_path == LOGO % id, "coin face %d is the %s logo" % [t, id])
 	await capture("coin-toss-captains")
 	await _at(2.45)
 	if has_cut:
 		check(ct.coin.position.y > 2.8, "coin in the air (%.2f)" % ct.coin.position.y)
 		check(not ct.title.visible, "no result before the coin lands")
 	await capture("coin-toss-coin-in-air")
+	if has_cut:
+		await _at(ct.LAND + 0.45)
+		var face = ct.coin.get_node_or_null("Face0")
+		check(face != null and face.global_transform.basis.z.y > 0.9, "the coin lands HELIOS (the winner's) logo up")
+		var away: Vector3 = (ct.coin.global_position - game.camera.global_position) * Vector3(1, 0, 1)
+		check(face != null and face.global_transform.basis.y.normalized().dot(away.normalized()) > 0.9, "the logo reads upright from the result camera, not sideways")
+		await capture("coin-toss-coin-landed")
 	await _at(ct.CARDS_AT + 1.2 if has_cut else 4.8)
 	if has_cut:
 		check(ct.title.text == "YOU WON THE TOSS", "title: %s" % ct.title.text)

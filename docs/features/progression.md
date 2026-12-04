@@ -12,7 +12,7 @@ Progress is stored in JSON files on each player's own machine. Ratings use a ran
 | Place | What |
 |---|---|
 | Final whistle (text HUD) | match summary lines, `YOUR RANKS: QB #1, …`, `RATING 1024 Silver (1-0) (+24)`, `XP +182 (Level 1 - LEVEL UP!)`, `ACHIEVEMENTS: …` |
-| Menu after a match ("overview") | result, players of the game, team box score, your line, XP/rating/ranks, Watch replay |
+| Menu after a match ("overview") | result, score with both team logos (#235), players of the game, team box score, your line, XP/rating/ranks, Watch replay |
 | Top bar profile chip + home level ring | `LV n · <rating label>`, XP progress to next level |
 | Locker room tab | level, XP, equip cosmetics and jersey number |
 | Leaderboard tab | your ranked label, per-position career table (top 20 shown, 100 kept) |

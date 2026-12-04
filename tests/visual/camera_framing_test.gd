@@ -3,7 +3,8 @@ extends "res://tests/visual/harness.gd"
 ## above the scorebug (pre-snap on defense, live while backpedalling toward the camera, and
 ## the dead-ball whistle after a sack). The passer's over-the-shoulder POV keeps every
 ## nearby offensive teammate whole; only a far wideout may leave the frame.
-## Every capture waits for the camera to stop moving first (reproducible, #124).
+## Every capture waits for the camera to stop moving first (reproducible, #124), except the sack:
+## the camera frames the ragdoll (#540), which never rests before the get-up.
 
 const RING_R := 1.1        # PlayerRing quad half-size (presentation.gd): outer bound of the glow
 const BODY_HALF_W := 0.55  # athlete silhouette half-width incl. shoulder pads
@@ -96,8 +97,18 @@ func _run() -> void:
 		if game.world.phase == game.World.Phase.DEAD:
 			break
 	check(game.world.phase == game.World.Phase.DEAD, "whistle: dead ball")
-	await _settle()
-	check(game.pov_w <= 0.0, "dead ball uses the follow camera")
+	# #540: the ring is drawn under the ragdoll, wherever it slides and rests. Every frame he
+	# lies there, it must stay inside the camera's bound (_check_ring), not merely clear the
+	# scorebug. Captured lying, 0.2 s before the get-up: the ragdoll never settles before it.
+	var qv = game.player
+	check(qv.is_falling(), "the sacked QB is down")
+	var lowest := -INF
+	while qv.is_falling() and not qv.fall.rising() and qv.fall.t < qv.fall.RISE_DEAD - 0.2:
+		await process_frame
+		if game.pov_w <= 0.0:
+			lowest = maxf(lowest, _ring_rect().end.y)
+	check(game.pov_w <= 0.0 and qv.is_falling(), "dead ball uses the follow camera while he lies")
+	check(lowest <= _ring_max_y(), "dead ball (sack): lowest ring edge %.0f px while he lies is within the framing bound %.0f px" % [lowest, _ring_max_y()])
 	_check_ring("dead ball (sack)")
 	await capture("camera-framing-dead-ball-sack")
 	finish()
@@ -145,12 +156,17 @@ func _ring_rect() -> Rect2:
 		r = r.expand(cam.unproject_position(ring.global_position + Vector3(cos(t), 0, sin(t)) * RING_R))
 	return r
 
+## Lowest screen row the follow camera lets the ring reach (main._framed_look), +1 px rounding.
+func _ring_max_y() -> float:
+	return game.FRAME_FEET_MAX * _view_rect().size.y + 1.0
+
 func _check_ring(what: String) -> void:
 	var ov = game.pres.overlay
 	var bug: Rect2 = ov.bug.get_global_rect()
 	var ring := _ring_rect()
 	check(_view_rect().encloses(ring), "%s: ring %s is on screen" % [what, ring])
 	check(ring.end.y < bug.position.y, "%s: ring bottom %.0f px is above the scorebug top %.0f px" % [what, ring.end.y, bug.position.y])
+	check(ring.end.y <= _ring_max_y(), "%s: ring bottom %.0f px is within the framing bound %.0f px (main.FRAME_FEET_MAX)" % [what, ring.end.y, _ring_max_y()])
 	if ov.status_pill.visible:
 		check(not ring.intersects(ov.status_pill.get_global_rect()), "%s: ring clears the status pill" % what)
 

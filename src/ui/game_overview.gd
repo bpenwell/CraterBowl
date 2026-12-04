@@ -4,6 +4,8 @@ extends RefCounted
 ## dictionary main.gd hands to Launch (match_overview()). Pure view builder.
 
 const C := preload("res://src/ui/ui_theme.gd")
+const Teams := preload("res://src/sim/teams.gd")
+const TeamLogos := preload("res://src/game/art/team_logos.gd")
 const TEAM_COLORS := [Color(0.95, 0.75, 0.15), Color(0.3, 0.8, 0.95)]
 const BOX_ROWS := [["pass_yds", "PASS YDS"], ["rush_yds", "RUSH YDS"], ["td", "TOUCHDOWNS"],
 	["turnovers", "INT THROWN"], ["sack", "SACKS"], ["tkl", "TACKLES"]]
@@ -47,7 +49,7 @@ static func build(box: Container, ov: Dictionary) -> VBoxContainer:
 	var head := _label(res, 44, C.GOLD if res == "VICTORY" else (C.ORANGE if res == "DEFEAT" else C.CREAM), 700)
 	head.name = "Result"
 	root.add_child(head)
-	root.add_child(_scoreline(names, sc, int(ov.get("my_team", -1))))
+	root.add_child(_scoreline(names, ov.get("team_ids", Teams.DEFAULT_IDS), sc, int(ov.get("my_team", -1))))
 
 	var potg: Array = ov.get("potg", [])
 	if not potg.is_empty():
@@ -89,7 +91,7 @@ static func _section(t: String) -> Control:
 	v.add_child(rule)
 	return v
 
-static func _scoreline(names: Array, sc: Array, my_team: int) -> Control:
+static func _scoreline(names: Array, ids: Array, sc: Array, my_team: int) -> Control:
 	var h := HBoxContainer.new()
 	h.name = "Score"
 	h.add_theme_constant_override("separation", 14)
@@ -101,11 +103,13 @@ static func _scoreline(names: Array, sc: Array, my_team: int) -> Control:
 		chip.custom_minimum_size = Vector2(6, 34)
 		var nm := _label("%s%s" % [names[t], " (YOU)" if t == my_team else ""], 22, Color(C.CREAM, 0.9))
 		var n := _label(str(sc[t]), 36, C.CREAM, 700)
+		var logo := TeamLogos.rect(str(ids[t]), 40)
+		logo.name = "Logo%d" % t
 		if t == 0:
-			for c in [chip, nm, n]:
+			for c in [chip, logo, nm, n]:
 				h.add_child(c)
 		else:
-			for c in [n, nm, chip]:
+			for c in [n, nm, logo, chip]:
 				h.add_child(c)
 	return h
 

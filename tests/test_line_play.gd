@@ -281,7 +281,7 @@ func test_unmirrored_jukes_shed_with_a_burst() -> void:
 	var d: Athlete = w.athletes[3]
 	var at := _juke_run(w, false, 60)
 	assert_true(at >= 0 and _has_event("leverage_shed"), "the bar emptied: shed (tick %d)" % at)
-	assert_true(at < roundi(T.BLOCK_HOLD / DT), "before the hold ran out")
+	assert_true(at < roundi(LinePlay.hold(w.block_mode()) / DT), "before the hold ran out")
 	assert_true(d.burst_t > 0.0 and d.immune_t > 0.0, "burst and immunity")
 	assert_true(w.athletes[2].immune_t > T.BLOCK_IMMUNITY, "blocker beaten")
 
@@ -303,10 +303,26 @@ func test_spin_and_dash_still_shed() -> void:
 		assert_eq(d.engaged_with, -1, "%s sheds" % ("spin" if spin else "dash"))
 		assert_eq(d.move_charge, 1.0, "at one charge")
 
+## #531: the ease runs from PANCAKE_FAST_FILL to the mode's own hold, not a fixed 1.5 s.
 func test_pancake_down_scales_with_fill_speed() -> void:
-	assert_near(LinePlay.pancake_down(0.2), T.PANCAKE_DOWN_MAX, 0.0001, "fast fill: max")
-	assert_near(LinePlay.pancake_down(T.BLOCK_HOLD), T.PANCAKE_DOWN_MIN, 0.0001, "whole hold: min")
-	assert_true(LinePlay.pancake_down(0.8) < LinePlay.pancake_down(0.6), "slower fill, shorter down")
+	var D := LinePlay.Mode.DRIVE
+	var A := LinePlay.Mode.ANCHOR
+	for mode in [D, A]:
+		assert_near(LinePlay.pancake_down(0.2, mode), T.PANCAKE_DOWN_MAX, 0.0001, "fast fill: max (mode %d)" % mode)
+		assert_true(LinePlay.pancake_down(0.8, mode) < LinePlay.pancake_down(0.6, mode), "slower fill, shorter down (mode %d)" % mode)
+	assert_near(LinePlay.pancake_down(T.DRIVE_HOLD, D), T.PANCAKE_DOWN_MIN, 0.0001, "run block, whole DRIVE_HOLD: min")
+	assert_true(LinePlay.pancake_down(1.6, A) > T.PANCAKE_DOWN_MIN + 0.1, "pass block at 1.6 s: still above min (%.2f)" % LinePlay.pancake_down(1.6, A))
+	assert_near(LinePlay.pancake_down(T.ANCHOR_HOLD, A), T.PANCAKE_DOWN_MIN, 0.0001, "pass block, whole ANCHOR_HOLD: min")
+
+## World passes the block mode through: a run-call pancake on the hold's last tick is down about the minimum.
+func test_late_run_block_pancake_is_down_the_least() -> void:
+	var w := _engaged(RUN)
+	var d: Athlete = w.athletes[3]
+	d.engage_t = T.DRIVE_HOLD - 2.0 * DT
+	d.leverage = 0.999   # DRIVE_BAR_BIAS tips it over this tick
+	w.step({2: _grab(Vector2.ZERO)}, DT)
+	assert_true(_has_event("pancake") and d.is_grounded(), "pancake on the last tick of the hold")
+	assert_near(d.recover_t, T.PANCAKE_DOWN_MIN, 0.06, "down about PANCAKE_DOWN_MIN (%.2f)" % d.recover_t)
 
 func test_leverage_rides_the_snapshot() -> void:
 	for v in [-1.0, -0.3, 0.0, 0.4, 1.0]:

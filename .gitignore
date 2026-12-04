@@ -9,6 +9,7 @@
 .net-host2.log
 .net-hostloss.log
 .net-capacity.log
+.net-late-join.log
 .mm-server.log
 .mm-a.log
 .mm-b.log
@@ -27,3 +28,5 @@ __pycache__/
 .parity-shots.log
 .net-host3.log
 .net-version.log
+.net-host4.log
+.net-lobbyloss.log

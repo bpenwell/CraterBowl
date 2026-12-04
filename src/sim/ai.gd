@@ -11,6 +11,7 @@ const BotDifficulty := preload("res://src/sim/bot_difficulty.gd")
 const Steer := preload("res://src/sim/ai_steer.gd")
 const RunAI := preload("res://src/sim/ai_run.gd")
 const Kick := preload("res://src/sim/ai_kick.gd")
+const HotRoute := preload("res://src/sim/ai_hot_route.gd")
 
 ## Test switches, on in every real game. Off, that side's bots get no input for their off-ball
 ## jobs (routes, blocks, coverage, kick lanes, breaking on a pass in the air #353), so a fixture
@@ -69,6 +70,8 @@ func presnap_tick(world, human_ids: Array, dt: float, down: int = 1, distance: f
 		world.break_huddle()   # the call is in: to the line
 	if world.def_huddle == World.Huddle.IN and _presnap_t >= T.AI_HUDDLE_TIME and not world.defense_picks:
 		world.break_defense_huddle()   # a bot defense has its call (Match suggests it): to the line
+	if not humans_on_offense:
+		HotRoute.read(world, qb)   # #482: a blitz look gets a hot route before the snap
 	if not humans_on_offense and not snaps_on_clock and _presnap_t >= snap_delay and world.motion_t < 0.0:
 		world.snap()   # a motion play (#555): this starts the motion; its cue snaps
 
