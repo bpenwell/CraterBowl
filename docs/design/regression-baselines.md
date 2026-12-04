@@ -182,7 +182,8 @@ Making captures reproducible (#124) is therefore the main work of this step. Fix
    to its target (or waits a fixed frame count), so the frame no longer depends on how many frames
    ran since setup.
 2. `VISUAL_FREEZE=1`, honored by the harness and the game. It pauses shader `TIME`, particles and
-   idle animations at a fixed phase.
+   idle animations at a fixed phase. Landed in #319 (`src/game/visual_freeze.gd`, on by default in
+   `visual_test.sh`); `docs/TESTING.md` has what it pins and what it doesn't.
 3. A mask rect in `thresholds.cfg`, with a reason.
 
 The noise job stays report-only until it has run on main for **5 consecutive days** with zero changed captures.

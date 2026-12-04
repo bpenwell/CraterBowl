@@ -30,6 +30,9 @@ command -v xvfb-run >/dev/null || { echo "Install Xvfb and xauth to run visual t
 output="$(realpath -m "${VISUAL_OUTPUT:-$(mktemp -d)}")"
 mkdir -p "$output"
 case_timeout="${VISUAL_CASE_TIMEOUT:-180}"
+# VISUAL_FREEZE=1 (default) pins randomness, shader TIME, menu music and the lobby drift so two
+# runs render the same pixels (#319, src/game/visual_freeze.gd). VISUAL_FREEZE=0 renders them live.
+export VISUAL_FREEZE="${VISUAL_FREEZE:-1}"
 # VISUAL_SHARD=k/n runs every n-th case from the k-th, so CI splits the suite over parallel jobs (#533).
 shard_n="${VISUAL_SHARD:-1/1}"; shard_k="${shard_n%/*}"; shard_n="${shard_n#*/}"
 # Fresh user:// per process: each case gets its own empty XDG_DATA_HOME (Godot's user:// lives

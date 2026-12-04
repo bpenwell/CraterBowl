@@ -19,7 +19,7 @@ func _run() -> void:
 	game.opening_kickoff = false
 	game.series.start(0, 30.0)
 	game.set_controlled(game.my_id)
-	var port := 30000 + randi() % 20000
+	var port := 30000 + port_rng.randi() % 20000
 	game._host_game(port, {"no_lobby": true})
 	check(game.is_server(), "match is hosted")
 	var ols: Array = game.world.athletes.filter(func(a): return a.team == 0 and a.role == game.Athlete.Role.OL)

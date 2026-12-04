@@ -17,7 +17,7 @@ func _run() -> void:
 	game.ai.offense_enabled = false
 	game.ai.defense_enabled = false
 	game.pov_enabled = false
-	game._host_game(30000 + randi() % 20000, {"no_lobby": true})
+	game._host_game(30000 + port_rng.randi() % 20000, {"no_lobby": true})
 	check(game.is_server(), "match is hosted")
 	if not game.is_server():
 		finish()

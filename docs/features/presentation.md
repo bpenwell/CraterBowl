@@ -229,6 +229,7 @@ score line) (#235). The jumbotron is #135.
 - `src/game/art/football.gd`, `football.gdshader`: the football mesh and its seams, laces and stripes (#159)
 - `src/game/art/`: stadium, field, materials, shaders, quality presets
 - `src/game/render_cache.gd`: shared low-poly meshes and materials (lint forbids default-tessellation meshes)
+- `src/game/visual_freeze.gd`: `VISUAL_FREEZE=1` (set by `scripts/visual_test.sh`) seeds the RNG behind idle phase, shake and particles, holds shader `TIME` near 0, keeps the menu music silent and the home lobby drift still, so captures repeat run to run (#319; `tests/test_harness.gd`). Without the variable the game is unchanged
 - `src/ui/music_player.gd`: menu soundtrack
 - `src/game/components/sfx.gd`: in-match sound cues (#543); files in `assets/sfx/`, bus in `default_bus_layout.tres`
 - Tests:

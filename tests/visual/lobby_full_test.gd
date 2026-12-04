@@ -9,7 +9,7 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
-	var port := 28000 + randi() % 2000
+	var port := 28000 + port_rng.randi() % 2000
 	# A bare host whose 3v3 lobby already seats 6 players.
 	var host = NetSession.new()
 	host.name = "FullHost"

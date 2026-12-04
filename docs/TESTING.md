@@ -265,6 +265,14 @@ from main (`docs/design/regression-baselines.md`, #121), so:
   depend on wall-clock time or on how many frames have run. On 2026-11-25 (WSL, llvmpipe), 20 of 23
   captures differed on more than 0.1 % of pixels between two identical runs, mostly from the camera
   still easing (#124).
+- `visual_test.sh` exports `VISUAL_FREEZE=1` (set `VISUAL_FREEZE=0` to render live), and
+  `harness.gd` applies `src/game/visual_freeze.gd` before the case builds anything (#319). It seeds
+  `randf()`/`randi()` and the engine's particle seeds (idle-animation phase, camera shake, tackle dust,
+  fireworks, confetti, coin toss, lobby codes) and keeps shader `TIME` under 0.1 ms (crowd, ribbon
+  boards, rings). The menu music stays silent (its clock is wall time) and the home lobby's camera
+  drift holds still. It doesn't stop easing that depends on frame count: wait a fixed number of
+  frames, not until a condition. Net cases take ports from the harness's own unseeded `port_rng`
+  so parallel runs don't collide.
 - Capture names are the comparison keys. Don't rename or delete one to hide a diff.
 - Every player-visible state a PR adds or changes gets a capture. A bug fix for something visible
   adds the capture that would have shown it.

@@ -26,7 +26,7 @@ func _run() -> void:
 	var launch = root.get_node("Launch")
 	launch.settings_path = "user://test_version_mismatch_settings.cfg"
 	launch.settings.player_name = "Rookie"
-	var port := 30000 + randi() % 2000
+	var port := 30000 + port_rng.randi() % 2000
 	var newer := ours + 1
 	var want := "Update Crater Bowl to play online (server is v%d, you have v%d)" % [newer, ours]
 
