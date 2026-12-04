@@ -460,7 +460,7 @@ func _measure() -> void:
 		"ring": Vector2(game.pres.ring.global_position.x, game.pres.ring.global_position.z),
 		"shadow": Vector2(view._shadow.global_position.x, view._shadow.global_position.z),
 		"cheer": view.is_celebrating(), "held": view.ball_node != null, "clip": view._cur,
-		"clip_at": view.anim.current_animation_position, "turn": view.body.rotation, "lift": view.body.position}
+		"clip_at": view.anim.current_animation_position if view.anim.current_animation != "" else 0.0, "turn": view.body.rotation, "lift": view.body.position}
 	var frame: int = game.replay.frames.size() - 1
 	if watching and not live.has(frame):
 		live[frame] = now
