@@ -3,8 +3,9 @@ extends "res://tests/visual/harness.gd"
 ## HUD status pill. #307: the pill always carries the stance: "PRE-SNAP: ROAMING" once he
 ## double-taps, nothing while his huddle is still in, plain "PRE-SNAP: SET" on later plays.
 ## Driven through the real key handler, like a player would.
+const Tick := preload("res://src/sim/tick.gd")
 
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 const HINT := "PRE-SNAP: SET  ·  SPACE ×2 TO ROAM"
 
 func _initialize() -> void:
@@ -69,4 +70,4 @@ func _line_up(game) -> void:
 	for i in 400:
 		if game.world.huddle == game.world.Huddle.NONE and game.world.def_huddle == game.world.Huddle.NONE:
 			break
-		game.world.step({}, 1.0 / 60.0)
+		game.world.step({}, Tick.DT)

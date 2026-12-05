@@ -7,7 +7,6 @@ const PlayerNode := preload("res://src/game/player.gd")
 const CharacterArt := preload("res://src/game/art/character_art.gd")
 const Uniforms := preload("res://src/game/art/football_uniforms.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
-const Tick := preload("res://src/sim/tick.gd")
 
 func test_cache_shares_meshes_and_materials() -> void:
 	assert_true(RC.sphere(0.3) == RC.sphere(0.3), "same sphere key -> same mesh")

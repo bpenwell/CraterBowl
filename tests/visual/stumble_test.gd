@@ -7,6 +7,7 @@ extends "res://tests/visual/harness.gd"
 ## - stumble-recover: 0.45 s in, nearly back in the run.
 ## - stumble-replay: the same 0.1 s moment rebuilt from the recording's flags alone (the live
 ##   athlete is long upright by then), via the real V instant replay (half speed), paused on that frame.
+const Tick := preload("res://src/sim/tick.gd")
 
 const T := preload("res://src/sim/tuning.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
@@ -97,7 +98,7 @@ func _replay_part(qb, view) -> void:
 	for f in range(int(p["start"]), int(p["end"]) + 1):
 		var st := Replay.stumble_of(int(r.frames[f][Replay.HEADER + qb.id * Replay.PER_ATHLETE + 2]))
 		if st[0] == Athlete.Stumble.STUMBLE:
-			var off := absi(roundi((Athlete.stumble_time(st[0]) - st[1]) * 60.0) - ONSET_TICK)
+			var off := absi(roundi((Athlete.stumble_time(st[0]) - st[1]) * Tick.HZ) - ONSET_TICK)
 			if off < best:
 				best = off
 				at = f

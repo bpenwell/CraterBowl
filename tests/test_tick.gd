@@ -3,7 +3,6 @@ extends "res://tests/test_case.gd"
 ## tick <-> seconds conversion must agree with it. Changing the physics rate in one place only
 ## used to silently break interpolation and replay timing.
 
-const Tick := preload("res://src/sim/tick.gd")
 const Interp := preload("res://src/net/interpolator.gd")
 const Replay := preload("res://src/sim/replay.gd")
 
@@ -44,3 +43,23 @@ func test_no_hardcoded_rate_in_derived_sites() -> void:
 			var code: String = line.split("#")[0]
 			if re.search(code):
 				errors.append("%s:%d spells the tick rate out (%s); use Tick.RATE/HZ/DT" % [path, n, line.strip_edges()])
+
+## #301: test harnesses, tools and scripts read the rate too (Tick in GDScript, scripts/tick_rate.sh
+## in shell), so a rate change can't leave them stepping or forcing 60 Hz. Comments may say 60.
+func test_harnesses_read_the_rate() -> void:
+	var re := RegEx.create_from_string("\\b1\\.0 ?/ ?60\\b|[*/] ?60\\.0\\b|fixed-fps\"?,? \"?60\\b")
+	for path in _files("res://tests") + _files("res://tools") + _files("res://scripts"):
+		var n := 0
+		for line in FileAccess.get_file_as_string(path).split("\n"):
+			n += 1
+			if re.search(line.split("#")[0]):
+				errors.append("%s:%d spells the tick rate out (%s); use Tick.DT/HZ/RATE or $TICK_RATE" % [path, n, line.strip_edges()])
+
+func _files(dir: String) -> Array[String]:
+	var out: Array[String] = []
+	for f in DirAccess.get_files_at(dir):
+		if f.ends_with(".gd") or f.ends_with(".sh"):
+			out.append(dir.path_join(f))
+	for d in DirAccess.get_directories_at(dir):
+		out.append_array(_files(dir.path_join(d)))
+	return out

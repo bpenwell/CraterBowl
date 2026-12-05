@@ -5,6 +5,7 @@ extends SceneTree
 ## `Lambda capture at index 0 was freed` when they fired.
 ## 1. Fireworks in a live match: all 6 bursts ignite on their 0.25 s stagger.
 ## 2. Fireworks again, then free the match scene before any timer fires; run past them all.
+const Tick := preload("res://src/sim/tick.gd")
 
 const FIRE := 5        # frame the first fireworks go off
 const LOOK := 84       # 1.4 s later: every burst has ignited (last at 1.25 s, lifetime 1.6 s)
@@ -30,7 +31,7 @@ func _process(_dt: float) -> bool:
 		_check(lit == 6, "all 6 fireworks bursts ignited (%d)" % lit)
 		pres._fireworks()   # what a touchdown (or the coin-toss roar, #129) runs
 		main.queue_free()   # leave the match before the new ignition timers fire
-	elif frame == FIRE + LOOK + 4 * 60:   # 4 s: past every fireworks timer (3.5 s max)
+	elif frame == FIRE + LOOK + 4 * Tick.RATE:   # 4 s: past every fireworks timer (3.5 s max)
 		_check(not is_instance_valid(main), "match scene freed")
 		print("FIREWORKS FREE DONE")
 		quit(0 if ok else 1)

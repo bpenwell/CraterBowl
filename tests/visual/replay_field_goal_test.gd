@@ -6,9 +6,10 @@ extends "res://tests/visual/harness.gd"
 ## #673: that last frame is the ball crossing the plane the sim judged it on, and the drawn crossbar
 ## and uprights stand in that plane, so the capture shows the ball over the bar between the uprights
 ## (the art used to stand 3.1 m further out).
+const Tick := preload("res://src/sim/tick.gd")
 
 const T := preload("res://src/sim/tuning.gd")
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 
 var game
 var world

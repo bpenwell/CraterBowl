@@ -7,7 +7,7 @@ const MatchConfig := preload("res://src/sim/match_config.gd")
 const Downs := preload("res://src/sim/downs.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const AI := preload("res://src/sim/ai.gd")
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 const R := Athlete.Role
 
 func _match(size: int) -> Match:

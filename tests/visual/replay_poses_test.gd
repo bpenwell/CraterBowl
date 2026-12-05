@@ -4,6 +4,7 @@ extends "res://tests/visual/harness.gd"
 ## player.gd replay_bits as main.gd does every tick, then the live state is cleared so only the
 ## recording can drive the pose. The replay pauses at a fixed frame and the blends settle before
 ## each check and capture, so the shots don't depend on frame timing.
+const Tick := preload("res://src/sim/tick.gd")
 
 const PlayerNode := preload("res://src/game/player.gd")
 const Replay := preload("res://src/sim/replay.gd")
@@ -92,7 +93,7 @@ func _block_part() -> void:
 		d.engaged_with = b.id
 		b.velocity = Vector2(0.0, 2.0)   # below PUSH_MAX_SPEED: a push
 		d.velocity = b.velocity
-		b.position = at + Vector2(0.0, 2.0 * t / 60.0)
+		b.position = at + Vector2(0.0, 2.0 * t / Tick.HZ)
 		d.position = b.position + Vector2(0.0, 1.0))
 	b.engaged_with = -1
 	d.engaged_with = -1
@@ -126,7 +127,7 @@ func _catch_part() -> void:
 	var keep_pos: Vector3 = ball.position
 	var keep_vel: Vector3 = ball.velocity
 	var i := _stage(60, func(t: int) -> void:
-		var s := t / 60.0
+		var s := t / Tick.HZ
 		wr.position = at
 		ball.state = Ball.State.IN_FLIGHT
 		ball.position = from + v0 * s + 0.5 * acc * s * s

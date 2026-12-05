@@ -3,6 +3,7 @@ extends "res://tests/visual/harness.gd"
 ## points along its flight. Each hold is drawn live first, then recorded through replay.capture;
 ## the live ball then moves away, so only the recording can put it in his hands. Poses settle
 ## and the replay is paused before each capture, so the shots don't depend on frame timing.
+const Tick := preload("res://src/sim/tick.gd")
 
 const PlayerNode := preload("res://src/game/player.gd")
 const Ball := preload("res://src/sim/ball.gd")
@@ -117,7 +118,7 @@ func _flight_part() -> void:
 	_record(60, 0, func(t: int) -> void:
 		world.ball.state = Ball.State.IN_FLIGHT
 		world.ball.holder_id = -1
-		world.ball.position = from + vel * (t / 60.0))
+		world.ball.position = from + vel * (t / Tick.HZ))
 	world.ball.state = keep
 	world.ball.holder_id = keep_holder
 	game.replay.paused = false

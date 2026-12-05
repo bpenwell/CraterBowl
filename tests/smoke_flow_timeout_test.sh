@@ -7,7 +7,8 @@ cd "$(dirname "$0")/.."
 fixture="$(mktemp -d)"
 trap 'rm -rf "$fixture"' EXIT
 mkdir "$fixture/scripts"
-cp scripts/smoke.sh scripts/engine_errors.sh "$fixture/scripts/"
+cp scripts/smoke.sh scripts/engine_errors.sh scripts/tick_rate.sh "$fixture/scripts/"
+cp project.godot "$fixture/"   # tick_rate.sh reads the rate from it (#301)
 cat > "$fixture/godot" <<'GODOT'
 #!/usr/bin/env bash
 if [[ "$*" == *res://tests/game_flow.gd* ]]; then

@@ -136,8 +136,8 @@ func test_ai_passes_before_clock() -> void:
 	wr.position = qb.position + Vector2(6, 8)
 	var ai := AI.new()
 	ai.defense_enabled = false
-	for i in int((T.PASS_CLOCK + 0.5) * 60):
-		w.step(ai.think(w, []), 1.0 / 60)
+	for i in int((T.PASS_CLOCK + 0.5) * Tick.RATE):
+		w.step(ai.think(w, []), Tick.DT)
 		if events.has("throw"):
 			break
 	assert_true(events.has("throw") and not events.has("explode"), "passed before the clock: %s" % str(events))

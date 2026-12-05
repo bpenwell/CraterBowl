@@ -9,6 +9,7 @@ extends "res://tests/visual/harness.gd"
 ## yd, and no bone moves more than MAX_BONE_STEP yd in a frame (the feet against the pelvis:
 ## a sprinting swing foot moves about that fast in the clip alone). Then the V
 ## instant replay must take the same path: the ragdoll starts from the recording's bits.
+const Tick := preload("res://src/sim/tick.gd")
 
 const T := preload("res://src/sim/tuning.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
@@ -175,7 +176,7 @@ func _cap_part() -> void:
 		v.stumble.tier = Athlete.Stumble.STUMBLE
 		v.stumble.weight = 0.5
 		v.stumble.elapsed = 0.01
-		v.stumble_rag.update(1.0 / 60.0)
+		v.stumble_rag.update(Tick.DT)
 		started += 1 if v.stumble_rag.running else 0
 	check(started == StumbleRagdoll.CAP, "cap: %d of 3 started (CAP %d)" % [started, StumbleRagdoll.CAP])
 	for id in [1, 2, 3]:
@@ -185,7 +186,7 @@ func _cap_part() -> void:
 	v.stumble.tier = Athlete.Stumble.STUMBLE
 	v.stumble.weight = 0.5
 	v.stumble.elapsed = 0.01
-	v.stumble_rag.update(1.0 / 60.0)
+	v.stumble_rag.update(Tick.DT)
 	check(not v.stumble_rag.running and v.stumble_rag._sim == null, "medium: no simulator built")
 	Quality.set_level("high")
 

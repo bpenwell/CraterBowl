@@ -303,7 +303,7 @@ Flags (all optional; implemented in `tools/capture.gd`):
 Env: `RES=1920x1080` (default 1280x720), `TIMEOUT=240`, `GODOT=/path/to/godot`.
 
 Notes:
-- Frames run at `--fixed-fps 60`, so frame N is the same game moment as frame N in
+- Frames run at `--fixed-fps` the sim tick rate (`scripts/tick_rate.sh`, 60), so frame N is the same game moment as frame N in
   `tests/game_flow.gd`. Shots are deterministic up to AI randomness.
 - shot.sh passes `test_shot_*` profile/leaderboard/ranked/replay paths unless you override them,
   so screenshots never touch the player's real save data.

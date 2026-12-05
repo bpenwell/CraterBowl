@@ -8,7 +8,7 @@ const Duel := preload("res://src/sim/catch_duel.gd")
 const AI := preload("res://src/sim/ai.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const MatchConfig := preload("res://src/sim/match_config.gd")
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 
 func _duel() -> Array:
 	var w := World.new()

@@ -7,6 +7,7 @@ extends "res://tests/visual/harness.gd"
 ## 2. Live: an engaged blocker and defender moving at sprint pace together played the Push
 ##    clip, sprinting with both hands stuck out. Now the push is an upper-body layer
 ##    (athlete_pose.gd) over the leg clip, and only below PUSH_MAX_SPEED.
+const Tick := preload("res://src/sim/tick.gd")
 
 const LOCOMOTION := ["Idle", "Jog_Fwd", "Sprint"]
 
@@ -138,7 +139,7 @@ func _drive(b, d, speed: float, frames: int, shot: String) -> String:
 		for a in [b, d]:
 			a.engaged_with = d.id if a == b else b.id
 			a.velocity = Vector2(0.0, speed)
-			a.position += a.velocity / 60.0
+			a.position += a.velocity / Tick.HZ
 		game._render()
 		var mid: Vector3 = bv.global_position + Vector3(0.0, 1.0, -0.5)   # between blocker and defender
 		cam.global_position = mid + Vector3(-5.0, 1.2, 1.0)

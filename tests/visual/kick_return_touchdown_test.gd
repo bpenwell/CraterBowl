@@ -1,5 +1,6 @@
 extends "res://tests/visual/harness.gd"
 ## #172: a kick return touchdown has its own postgame card and summary line.
+const Tick := preload("res://src/sim/tick.gd")
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -28,7 +29,7 @@ func _run() -> void:
 	check(world.kick(kicker.id, Vector2(world.field.width / 2.0, 90.0), 0.75), "opponent kicks off")
 	world.ball.hold(returner.id)
 	returner.position = Vector2(world.field.width / 2.0, -0.5)
-	world.step({}, 1.0 / 60.0)
+	world.step({}, Tick.DT)
 	game.next_play()
 	check(game.series.score == [6, 7], "return adds six to the correct team")
 	game.series.last_result = {"type": "field_goal", "good": false, "team": 0}

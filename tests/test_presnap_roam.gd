@@ -11,7 +11,7 @@ const Predictor := preload("res://src/net/client_predictor.gd")
 const T := preload("res://src/sim/tuning.gd")
 const AI := preload("res://src/sim/ai.gd")
 const DoubleTap := preload("res://src/sim/double_tap.gd")
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 const R := Athlete.Role
 
 func _match() -> Match:

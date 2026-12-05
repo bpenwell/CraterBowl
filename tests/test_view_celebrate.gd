@@ -31,7 +31,7 @@ func test_down_scorer_gets_up_then_celebrates() -> void:
 	for i in 120:
 		v.sync()
 		v._choose_anim(0.0, true)
-		v.anim.advance(1.0 / 60.0)
+		v.anim.advance(Tick.DT)
 		if v._cur == "Dance":
 			break
 		frames_down += 1

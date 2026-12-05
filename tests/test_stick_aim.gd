@@ -21,7 +21,7 @@ func test_deadzone_and_rim() -> void:
 
 func test_step_eases_toward_the_stick_and_rests_at_exact_zero() -> void:
 	var s := StickAim.new()
-	var dt := 1.0 / 60.0
+	var dt := Tick.DT
 	var first := s.step(Vector2(1, 0), dt)
 	assert_true(first.x > 0.0 and first.x < dt, "first frame moves a little, not full tilt (%.4f)" % first.x)
 	assert_near(s.tilt.x, 1.0 - exp(-StickAim.RATE * dt), 0.0001, "1 - exp(-k*dt) easing")
@@ -43,7 +43,7 @@ func test_easing_is_frame_rate_independent() -> void:
 	var a := StickAim.new()
 	var b := StickAim.new()
 	for i in 6:
-		a.step(Vector2(0, -1), 1.0 / 60.0)
+		a.step(Vector2(0, -1), Tick.DT)
 	for i in 15:
 		b.step(Vector2(0, -1), 1.0 / 150.0)
 	assert_near(a.tilt.y, b.tilt.y, 0.0001, "0.1 s of tilt at 60 and 150 Hz agree")

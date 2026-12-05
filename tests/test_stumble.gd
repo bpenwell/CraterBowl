@@ -11,7 +11,7 @@ const AI := preload("res://src/sim/ai.gd")
 const T := preload("res://src/sim/tuning.gd")
 const R := Athlete.Role
 const S := Athlete.Stumble
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 const CX := 26.0
 const SPRINT_UP := {0: {"dir": Vector2(0, 1), "sprint": true}}
 const RUN_UP := {0: {"dir": Vector2(0, 1)}}
@@ -268,12 +268,12 @@ func test_replay_frames_carry_the_stumble() -> void:
 	for f in rec.frames:
 		var st := Replay.stumble_of(int(f[Replay.HEADER + 2]))
 		if st[0] != S.NONE:
-			seen[roundi(st[1] * 60.0)] = st[0]
+			seen[roundi(st[1] * Tick.HZ)] = st[0]
 	assert_true(not seen.is_empty(), "stumble frames recorded")
 	for k in seen:
 		assert_eq(seen[k], S.STUMBLE, "tier in the frame")
 	assert_true(seen.keys().max() >= roundi(T.STUMBLE_TIME / DT) - 2, "starts near the full length (%d)" % seen.keys().max())
-	assert_eq(Replay.stumble_of(Replay.stumble_bits(S.BOBBLE, 0.1)), [S.BOBBLE, 6.0 / 60.0], "bits round-trip")
+	assert_eq(Replay.stumble_of(Replay.stumble_bits(S.BOBBLE, 0.1)), [S.BOBBLE, 6.0 / Tick.HZ], "bits round-trip")
 	assert_eq(Replay.stumble_of(Replay.F_PUSH | Replay.F_DIVING), [S.NONE, 0.0], "other bits are not a stumble")
 
 ## Bots dive a lot, so a bot game must hit the rule (else the determinism test never covers it).
@@ -286,7 +286,7 @@ func test_bot_game_has_stumbles() -> void:
 	var n := [0]
 	w.event.connect(func(name, _d): if name == "stumble": n[0] += 1)
 	var dead_t := 0.0
-	for i in 60 * 60:
+	for i in 60 * Tick.RATE:
 		m.tick(DT)
 		ai.presnap_tick(w, [], DT, m.downs.down, m.downs.distance())
 		w.step(ai.think(w, []), DT)

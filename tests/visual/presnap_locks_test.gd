@@ -2,8 +2,9 @@ extends "res://tests/visual/harness.gd"
 ## #142: before the snap the whole offense holds its line-up spot (turning only),
 ## and a set defender needs a Space double-tap to roam: one press does nothing.
 ## Driven through the real key handler and physics step, like a player would.
+const Tick := preload("res://src/sim/tick.gd")
 
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -113,4 +114,4 @@ func _line_up(game) -> void:
 	for i in 400:
 		if game.world.huddle == game.world.Huddle.NONE and game.world.def_huddle == game.world.Huddle.NONE:
 			break
-		game.world.step({}, 1.0 / 60.0)
+		game.world.step({}, Tick.DT)

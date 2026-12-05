@@ -3,8 +3,9 @@ extends "res://tests/visual/harness.gd"
 ## onside-kicks (C27 mutator), Ace falls on it and takes it to the end zone, all through the sim
 ## with main's physics tick off. "Your game" shows `1 ret TD` and no carry (it used to read
 ## `1 car 65yd 1TD`, the kick's travel counted as rushing). Capture: onside-stats-your-game.
+const Tick := preload("res://src/sim/tick.gd")
 
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 
 var world
 

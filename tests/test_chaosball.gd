@@ -202,8 +202,8 @@ func test_chaos_bot_game() -> void:
 	var longest := 0.0
 	var play_t := 0.0
 	var dead_t := 0.0
-	for i in int(120.0 * 60):
-		var dt := 1.0 / 60.0
+	for i in int(120.0 * Tick.RATE):
+		var dt := Tick.DT
 		m.tick(dt)
 		ai.presnap_tick(w, [], dt, m.downs.down, m.downs.distance())
 		w.step(ai.think(w, []), dt)

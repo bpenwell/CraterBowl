@@ -20,8 +20,8 @@ func _run(size: int, mode: String, seconds: float) -> Array:
 	var ai := AI.new()
 	var prints := []
 	var dead_t := 0.0
-	var dt := 1.0 / 60.0
-	for i in int(seconds * 60.0):
+	var dt := Tick.DT
+	for i in int(seconds * Tick.HZ):
 		m.tick(dt)
 		ai.presnap_tick(w, [], dt, m.downs.down, m.downs.distance())
 		w.step(ai.think(w, []), dt)

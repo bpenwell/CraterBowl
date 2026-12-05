@@ -8,6 +8,7 @@ extends "res://tests/visual/harness.gd"
 ## Every frame the displayed pelvis (after the ragdoll and pose modifiers) may not jump: the swap
 ## from physics to the get-up clip and the move of the view root under the body must not show.
 ## Then the next snap teleports a fallen carrier cleanly.
+const Tick := preload("res://src/sim/tick.gd")
 const Ball := preload("res://src/sim/ball.gd")
 const TackleFall := preload("res://src/game/art/tackle_fall.gd")
 const JOG_FRAMES := 5
@@ -52,7 +53,7 @@ func _case(kind: String, lb_at: Vector2, lb_face: Vector2) -> void:
 	var lb = game.world.find_role(1, game.Athlete.Role.LB)
 	var y := 44.0
 	for i in JOG_FRAMES:
-		y += game.T.RUN_SPEED / 60.0
+		y += game.T.RUN_SPEED / Tick.HZ
 		c.position = Vector2(cx, y)
 		c.velocity = Vector2(0, game.T.RUN_SPEED)
 		c.facing = Vector2(0, 1)
@@ -121,7 +122,7 @@ func _case(kind: String, lb_at: Vector2, lb_face: Vector2) -> void:
 			await capture("tackle-getup-rising" if kind == "dead" else "fumble-getup-rising")
 		if rise_at >= 0 and not v.is_falling() and not v.chase_sim:
 			break
-	var rise_s := float(rise_at) / 60.0
+	var rise_s := float(rise_at) / Tick.HZ
 	var want := TackleFall.RISE_FUMBLE if kind == "fumble" else TackleFall.RISE_DEAD
 	check(rise_at >= 0 and absf(rise_s - want) < 0.25, "%s: gets up %.2f s after the hit (want ~%.2f)" % [kind, rise_s, want])
 	check(max_step < MAX_PELVIS_STEP, "%s: no pop, pelvis moves at most %.3f yd/frame (< %.2f)" % [kind, max_step, MAX_PELVIS_STEP])

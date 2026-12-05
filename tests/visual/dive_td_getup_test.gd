@@ -1,6 +1,7 @@
 extends "res://tests/visual/harness.gd"
 ## #436: a carrier who dives across the goal line gets up during the dead ball. The sim held
 ## the dead ball's holder with his dive timer frozen, so he lay in the dive until the next play.
+const Tick := preload("res://src/sim/tick.gd")
 
 const T := preload("res://src/sim/tuning.gd")
 
@@ -53,7 +54,7 @@ func _run() -> void:
 		if not qb.is_diving() and not qb.is_grounded():
 			up_at = i
 			break
-	check(up_at >= 0 and up_at <= roundi((T.DIVE_TIME + T.DIVE_RECOVER) * 60.0) + 2, "up during the dead ball (%d ticks)" % up_at)
+	check(up_at >= 0 and up_at <= roundi((T.DIVE_TIME + T.DIVE_RECOVER) * Tick.HZ) + 2, "up during the dead ball (%d ticks)" % up_at)
 	check(qb.position == spot, "held at the spot")
 	for i in 20:   # the view finishes its get-up clip
 		await physics_frame

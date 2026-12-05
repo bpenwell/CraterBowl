@@ -2,6 +2,7 @@ extends "res://tests/visual/harness.gd"
 ## #482: a bot QB answers a blitz look. You play the LB and walk up into the box before the snap;
 ## the bot QB hot-routes the WR on your side from IN to SLANT. Captured from that WR's view: the
 ## pill names the QB's hot route and the team route art draws it red and wider.
+const Tick := preload("res://src/sim/tick.gd")
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -24,7 +25,7 @@ func _run() -> void:
 	var me = w.get_athlete(game.my_id)
 	check(me.team != w.offense_team and me.role == me.Role.LB, "you are the defense's LB")
 	me.position = Vector2(w.field.width * 0.5 + 2.0, w.los_y + 1.5)   # walked up, right of the ball
-	game.ai.presnap_tick(w, [game.my_id], 1.0 / 60.0, 1, 10.0)
+	game.ai.presnap_tick(w, [game.my_id], Tick.DT, 1, 10.0)
 	var right = w.receivers_in_order()[1]
 	check(w.play_name == "Mesh" and w.hot_route_id == right.id and w.route_of[right.id] == "SLANT",
 		"the bot QB calls Mesh and hot-routes the right WR from IN to SLANT")

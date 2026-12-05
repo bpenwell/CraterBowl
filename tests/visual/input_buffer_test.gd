@@ -1,9 +1,10 @@
 extends "res://tests/visual/harness.gd"
 ## #53: two movement packets reach a hosted match between ticks. The host should
 ## apply the cut and release on successive ticks and acknowledge them as applied.
+const Tick := preload("res://src/sim/tick.gd")
 
 const PEER := 7
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 const PAIRS := 24
 
 func _initialize() -> void:

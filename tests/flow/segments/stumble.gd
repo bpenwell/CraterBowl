@@ -3,6 +3,7 @@ extends "res://tests/flow/segment.gd"
 ## dove across his path and missed. Crossing the body on the turf is a STUMBLE: the event names
 ## the QB and the diver, the next tick is at most 0.45 x sprint, the view leans, and the sprint
 ## comes back once the stumble runs out. The play goes on.
+const Tick := preload("res://src/sim/tick.gd")
 
 const T := preload("res://src/sim/tuning.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
@@ -75,5 +76,5 @@ func _watch() -> void:
 		min_after = qb.speed()
 	var v = main.views[qb.id]
 	max_lean = maxf(max_lean, v.stumble.weight if v.stumble else 0.0)
-	if flow.frame > stumble_frame + roundi(T.STUMBLE_TIME * 60.0) + 2 and qb.speed() >= T.SPRINT_SPEED - 0.001:
+	if flow.frame > stumble_frame + roundi(T.STUMBLE_TIME * Tick.HZ) + 2 and qb.speed() >= T.SPRINT_SPEED - 0.001:
 		back_to_sprint = true

@@ -82,6 +82,6 @@ func test_looks_never_touch_sim() -> void:
 	var ai := [AI.new(), AI.new()]
 	for i in 240:
 		for k in 2:
-			ws[k].step(ai[k].think(ws[k], []), 1.0 / 60.0)
+			ws[k].step(ai[k].think(ws[k], []), Tick.DT)
 	for j in ws[0].athletes.size():
 		assert_true(ws[0].athletes[j].position.distance_to(ws[1].athletes[j].position) < 0.0001, "athlete %d identical" % j)

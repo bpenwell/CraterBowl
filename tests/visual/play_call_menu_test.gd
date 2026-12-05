@@ -3,6 +3,7 @@ extends "res://tests/visual/harness.gd"
 ## playbook with formations, the RUN tab and a pitch call picked with a real click (its route art:
 ## the toss, the back's path and a pulling guard); a custom defense playbook on defense; a new match
 ## opens on ALL even though the last one was left on RUN (#551).
+const Tick := preload("res://src/sim/tick.gd")
 
 const Playbook := preload("res://src/sim/playbook.gd")
 
@@ -125,7 +126,7 @@ func _settle(game) -> void:
 	for i in 400:   # a call broke the huddle: let them jog to the line (no process, so step by hand)
 		if game.world.huddle != game.world.Huddle.BREAK:
 			break
-		game.world.step({}, 1.0 / 60.0)
+		game.world.step({}, Tick.DT)
 	game.play_picker_open = true   # Q: a pick closes the menu; reopen it to show the call
 	var cx: float = game.world.field.width / 2.0   # frame the line the same way every time (no process)
 	game.camera.global_position = Vector3(cx, 24, -(game.world.los_y - 14.0))

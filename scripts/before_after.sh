@@ -19,6 +19,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
+. scripts/tick_rate.sh   # TICK_RATE for --fixed-fps (#301)
 GODOT="${GODOT:-godot}"
 RES="${RES:-1280x720}"
 command -v xvfb-run >/dev/null || { echo "before_after.sh needs xvfb-run: sudo apt install xvfb"; exit 2; }
@@ -70,7 +71,7 @@ run_side() {
   (cd "$tree" && "$GODOT" --headless --path . --import >/dev/null 2>&1)
   local render=(env -u WAYLAND_DISPLAY timeout "${TIMEOUT:-240}" xvfb-run -a -s "-screen 0 ${RES}x24"
     "$GODOT" --path "$tree" --display-driver x11 --rendering-driver opengl3 --audio-driver Dummy
-    --resolution "$RES" --fixed-fps 60)
+    --resolution "$RES" --fixed-fps "$TICK_RATE")
   case "$KIND" in
     menu) "${render[@]}" -s res://tools/menu_capture.gd -- --out="$dest/menu" \
             --settings-file=user://ba_settings.cfg >"$log" 2>&1 || status=$? ;;

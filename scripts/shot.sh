@@ -11,6 +11,7 @@
 # Exits non-zero on script errors or if no PNG was written. See docs/TESTING.md.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+. scripts/tick_rate.sh   # TICK_RATE for --fixed-fps (#301)
 GODOT="${GODOT:-godot}"
 RES="${RES:-1280x720}"
 # Native Windows (Git Bash): no Xvfb there, so render on the real GPU in a window parked
@@ -38,13 +39,13 @@ LOG="$(mktemp "${TMPDIR:-/tmp}/shot.XXXXXX.log")"
 if [ $WINDOWS = 1 ]; then
   timeout "${TIMEOUT:-240}" \
     "$GODOT" --path . --rendering-driver opengl3 --audio-driver Dummy --position -20000,-20000 \
-    --resolution "$RES" --fixed-fps 60 -s res://tools/capture.gd -- "${args[@]}" > "$LOG" 2>&1
+    --resolution "$RES" --fixed-fps "$TICK_RATE" -s res://tools/capture.gd -- "${args[@]}" > "$LOG" 2>&1
 else
   # -a picks a free display number, so parallel sessions don't collide.
   env -u WAYLAND_DISPLAY timeout "${TIMEOUT:-240}" \
     xvfb-run -a -s "-screen 0 ${RES}x24" \
     "$GODOT" --path . --display-driver x11 --rendering-driver opengl3 --audio-driver Dummy \
-    --resolution "$RES" --fixed-fps 60 -s res://tools/capture.gd -- "${args[@]}" > "$LOG" 2>&1
+    --resolution "$RES" --fixed-fps "$TICK_RATE" -s res://tools/capture.gd -- "${args[@]}" > "$LOG" 2>&1
 fi
 status=$?
 grep -E "^SHOT |^CAPTURE " "$LOG"

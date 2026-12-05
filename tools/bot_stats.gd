@@ -1,6 +1,7 @@
 extends SceneTree
 ## Dev tool: simulate an all-bot game and print outcome stats.
 ## godot --headless --path . -s res://tools/bot_stats.gd [-- --minutes=4]
+const Tick := preload("res://src/sim/tick.gd")
 const World := preload("res://src/sim/world.gd")
 const Match := preload("res://src/sim/match.gd")
 const Roster := preload("res://src/sim/roster.gd")
@@ -19,11 +20,11 @@ func _initialize() -> void:
 		ev[n] = ev.get(n, 0) + 1
 		if n == "tackle" or n == "out_of_bounds": gains.append(snappedf(d["spot"].y - los0[0], 0.1)))
 	var dead_t := 0.0
-	for i in int(minutes * 60.0 * 60):
-		m.tick(1.0 / 60); ai.presnap_tick(w, [], 1.0 / 60, m.downs.down, m.downs.distance())
-		w.step(ai.think(w, []), 1.0 / 60)
+	for i in int(minutes * 60 * Tick.RATE):
+		m.tick(Tick.DT); ai.presnap_tick(w, [], Tick.DT, m.downs.down, m.downs.distance())
+		w.step(ai.think(w, []), Tick.DT)
 		if w.phase == World.Phase.DEAD:
-			dead_t += 1.0 / 60
+			dead_t += Tick.DT
 			if dead_t > 0.5: m.next_play(); dead_t = 0.0; los0[0] = w.los_y
 	var throws: int = ev.get("throw", 0)
 	print("events: ", ev)

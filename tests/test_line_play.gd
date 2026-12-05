@@ -7,7 +7,7 @@ const Athlete := preload("res://src/sim/athlete.gd")
 const LinePlay := preload("res://src/sim/line_play.gd")
 const P := preload("res://src/net/protocol.gd")
 const T := preload("res://src/sim/tuning.gd")
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 
 const L := LinePlay.Height.LOW
 const M := LinePlay.Height.MID
@@ -196,7 +196,7 @@ func test_read_and_burst_ride_the_snapshot() -> void:
 	var copy := Athlete.new(3, 1, Athlete.Role.DL)
 	P.apply_athlete_state(copy, snap, 3)
 	assert_eq(copy.last_read, O.SLIP, "read outcome round-trips")
-	assert_true(absf(copy.burst_t - w.athletes[3].burst_t) <= 1.0 / 60.0 + 0.0001, "burst ticks round-trip")
+	assert_true(absf(copy.burst_t - w.athletes[3].burst_t) <= Tick.DT + 0.0001, "burst ticks round-trip")
 	for outcome in range(O.size()):
 		w.athletes[3].last_read = outcome
 		P.apply_athlete_state(copy, P.encode_snapshot(m, 1), 3)

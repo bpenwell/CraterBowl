@@ -3,8 +3,9 @@ extends "res://tests/visual/harness.gd"
 ## (the real "defense" action); your LB walks up from 5 yd to the call's "show" depth (2 yd), right
 ## behind the DL, and the bot QB reads that look and hot-routes a WR to a SLANT (#482). Captured
 ## from behind the offense, the QB's side of the ball. Huddles off and no process: same frame each run.
+const Tick := preload("res://src/sim/tick.gd")
 
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 
 func _initialize() -> void:
 	_run.call_deferred()

@@ -66,7 +66,8 @@ or `MMClient` child. Key functions:
 
 - **Sim: fixed 60 Hz.** The rate has one source: `src/sim/tick.gd` (`Tick.RATE`, `Tick.HZ`, `Tick.DT`).
   `project.godot` sets `physics/common/physics_ticks_per_second` to the same value explicitly; sim runs only
-  in `_physics_process(delta)`. Tests force it with `--fixed-fps 60`, and `test_determinism.gd` steps `dt = 1/60`.
+  in `_physics_process(delta)`. Tests force it with `--fixed-fps` at that rate (the scripts source `scripts/tick_rate.sh`, which reads
+  `project.godot`), and `test_determinism.gd` steps `Tick.DT`.
 - **Render: display rate.** `_render()` (per tick) calls `views.sync()` and `_place_ball` to record
   targets; `_render_frame()` (per frame, from `_process`) interpolates by
   `Engine.get_physics_interpolation_fraction()`. Big jumps snap (`PlayerNode.TELEPORT_DIST`).
@@ -74,8 +75,10 @@ or `MMClient` child. Key functions:
 - Tick <-> seconds conversions derive from `Tick`: `interpolator.gd` `TICK_RATE`, `replay.gd` `FPS`
   (`Tick.HZ / FRAME_EVERY`) and `SLOWMO_TAIL`, `world.gd` ball look-ahead and impact-roll tick, `player.gd` timers.
   `tests/test_tick.gd` fails if `project.godot`, the engine or those sites diverge from `Tick.RATE` (#61).
-  Changing the rate means editing `tick.gd` and `project.godot` together (the test enforces it); test
-  harnesses still hard-code `1/60` and `--fixed-fps 60` (#301).
+  Changing the rate means editing `tick.gd` and `project.godot` together (the test enforces it). Test
+  harnesses, tools and scripts follow (#301): tests read `Tick` (`tests/test_case.gd` exports it), scripts
+  read `TICK_RATE` from `scripts/tick_rate.sh`, and `test_tick.gd` fails on a literal `1.0 / 60`, `* 60.0` or
+  `--fixed-fps 60` in `tests/`, `tools/` or `scripts/`.
 
 ## Determinism
 

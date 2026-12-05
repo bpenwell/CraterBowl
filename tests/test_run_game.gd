@@ -9,7 +9,7 @@ const Stats := preload("res://src/sim/stats.gd")
 const Protocol := preload("res://src/net/protocol.gd")
 const T := preload("res://src/sim/tuning.gd")
 const R := Athlete.Role
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 
 func _match(size: int = 7) -> Match:
 	var world := World.new()

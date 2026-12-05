@@ -1,6 +1,7 @@
 extends SceneTree
 ## Scripted end-to-end flow through the real main scene (presentation glue).
 ## Each step: [physics frame @60Hz, callable]. Exits 1 on failed check.
+const Tick := preload("res://src/sim/tick.gd")
 
 const Emotes := preload("res://src/sim/emotes.gd")
 const RIVAL_INSTALL := "feedfacecafebeef"   # #102: the ranked rival's install id
@@ -160,7 +161,7 @@ func _initialize() -> void:
 			var shown: int = main.series.play_clock_shown()
 			check(shown >= 0 and shown <= int(main.T.HUDDLE_SECONDS) and main.pres.overlay.play_clock_l.text == "PLAY :%02d" % shown,
 				"bot huddle on the scorebug (%s)" % main.pres.overlay.play_clock_l.text)],
-		[4171 + int(60 * 5.0) + 10, func():
+		[4171 + int(Tick.RATE * 5.0) + 10, func():
 			check(main.world.phase != main.World.Phase.PRESNAP, "bot offense snapped by itself")
 			check(bot_snap_clock <= 0.0, "bot snap waited for the shown play clock (%.2f s left)" % bot_snap_clock)],
 		# A15: rebuild as 3v3 in place
@@ -244,7 +245,7 @@ func _initialize() -> void:
 		# A20: streak HUD + pass clock explosion through the real game
 		[6000, func(): main.configure(3, "", "chaosball"); main.ai.defense_enabled = false; main.ai.offense_enabled = false],
 		[6002, func(): check(main.hud.text.find("STREAK 0 -> TD 2") >= 0, "HUD shows streak + TD value"); _key(KEY_SPACE)],
-		[6002 + int(60 * 5.3), func(): check(main.last_whistle == "EXPLODE", "held too long: ball exploded (%s)" % main.last_whistle); main.ai.defense_enabled = true; main.ai.offense_enabled = true],
+		[6002 + int(Tick.RATE * 5.3), func(): check(main.last_whistle == "EXPLODE", "held too long: ball exploded (%s)" % main.last_whistle); main.ai.defense_enabled = true; main.ai.offense_enabled = true],
 		# A21: stats from a real completion -> final whistle -> HUD summary
 		[6400, func(): main.configure(7); main.ai.defense_enabled = false; main.world.call_play("Verticals")],
 		[6401, func(): _key(KEY_SPACE)],
@@ -439,7 +440,7 @@ func _initialize() -> void:
 			main.replay_active = true
 			check(not main.zoom_camera(1.0) and is_equal_approx(main.cam_zoom, 1.1), "wheel ignored during a replay")
 			main.camera_follow = main.player.global_position
-			main._update_camera(1.0 / 60.0)
+			main._update_camera(Tick.DT)
 			var d: float = main.camera.global_position.distance_to(main.player.global_position)
 			check(absf(d - main.FOLLOW_CAM_OFFSET.length()) < 0.01, "the replay Player cam uses the default framing (%.2f m)" % d)
 			main.replay_active = false
@@ -877,7 +878,7 @@ func _check_kick_return_touchdown() -> void:
 		return
 	world.ball.hold(returner.id)
 	returner.position = Vector2(world.field.width / 2.0, -0.5)
-	world.step({}, 1.0 / 60.0)
+	world.step({}, Tick.DT)
 	check(main.stats.summary_lines().any(func(line): return line.ends_with("1 ret TD")),
 		"match summary records the kick return touchdown")
 	main.next_play()
