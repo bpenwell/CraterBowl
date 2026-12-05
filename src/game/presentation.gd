@@ -41,6 +41,7 @@ var _carrier = null   # view carrying the ball (player.gd), for the carry pose
 var barrier: LosBarrier
 var _pass_thrower := -1
 var exchange := BallExchange.new()   # #556: handoff / pitch on screen
+var snap_art := preload("res://src/game/art/snap_art.gd").new()
 var kick_art: KickArt    # #68: kick power meter + kickoff tee
 var _ends_behind := 0    # #89: end painted behind the offense (FieldArt.orient_ends)
 var _period := 0         # #89: SWITCH ENDS banner on period change
@@ -194,7 +195,6 @@ func _crew_part(parent: Node3D, at: Vector3, dimensions: Vector3, material: Mate
 	return part
 
 # --- events -----------------------------------------------------------------
-
 func on_event(n: String, d: Dictionary) -> void:
 	if not is_inside_tree():
 		return
@@ -226,7 +226,9 @@ func on_event(n: String, d: Dictionary) -> void:
 				_tackle_fall(c, int(d.get("by", -1)), true)   # stripped: down hard, then scrambles up
 		"catch":
 			excite = maxf(excite, 0.35)
-		"snap": _pass_thrower = -1
+		"snap":
+			_pass_thrower = -1
+			snap_art.start(main.world, main.views, int(d.get("qb", -1)), main.is_client())
 		"throw":
 			_pass_thrower = int(d.get("by", -1))
 			if _pass_thrower >= 0 and _pass_thrower < main.views.size():
@@ -236,6 +238,7 @@ func on_event(n: String, d: Dictionary) -> void:
 		"breakup":
 			impact_dust.spawn(_athlete_pos(int(d.get("by", -1))), 8, main.replay_active)
 		"handoff", "pitch":
+			snap_art.stop()
 			exchange.on_event(n, d, main.views)
 	overlay.on_event(n, d)
 
@@ -381,7 +384,7 @@ func _update_ball(delta: float, w, rec := {}) -> void:
 		_set_carrier(null, false)
 		return
 	var b = w.ball if live else rec
-	var st := int(b.state)
+	var st := 1 if snap_art.update(delta, w, bv, main.replay_active) else int(b.state)
 	var unheld_dead_ball: bool = live and st == 3 and b.holder_id < 0
 	if live and not unheld_dead_ball:
 		_dead_ball_start_y = -1.0

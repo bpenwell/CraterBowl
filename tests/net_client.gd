@@ -23,6 +23,7 @@ var replay_start_frame := -1
 var replay_frame_count := 0
 var replay_input_seq := 0
 var got_snap_event := false
+var saw_snap_hike := false
 var got_opening_tip := false
 var opening_dead_snapshots := 0
 var got_opening_interception := false
@@ -247,6 +248,12 @@ func _physics_process(_dt: float) -> bool:
 	if aid >= 0 and main.input_override == Vector2(1, 0) and last_server_x != INF and main.world.phase == 0:
 		if main.world.get_athlete(aid).position.x - last_server_x > 0.02:
 			lead_samples += 1
+	if got_snap_event and not saw_snap_hike and main.world.phase == main.World.Phase.LIVE:
+		var center = main.world.find_role(main.world.offense_team, main.Athlete.Role.C)
+		if center != null:
+			var pose = main.views[center.id].pose
+			saw_snap_hike = pose != null and pose.hike_weight > 0.4 \
+				and main.ball_view.global_position.y < main.T.BALL_CARRY_HEIGHT - 0.08
 	if got_opening_tip and replay_start_frame < 0 and main.world.phase == main.World.Phase.DEAD:
 		_key(KEY_V)
 		check(main.replay_active and not main.replay.last_play().is_empty(), "V opens the host's first finished down")
@@ -312,6 +319,7 @@ func _physics_process(_dt: float) -> bool:
 		check(lead_samples > 10, "own athlete predicted ahead of server state (%d frames)" % lead_samples)
 		check(replay_start_frame >= 0 and f > replay_start_frame + 12, "instant replay exercised on the connected joiner")
 		check(saw_live and got_snap_event, "host auto-snap reached client (snapshot LIVE + reliable event)")
+		check(saw_snap_hike, "the joiner draws the snap below carry height while the center follows through")
 		check(got_opening_tip and not got_opening_interception, "host's opening short pass reaches the client as a breakup")
 		check(opening_dead_snapshots >= 4, "snapshots continue through the host's instant replay (%d)" % opening_dead_snapshots)
 		check(opening_play_clock > 0.0 and opening_play_clock <= 4.0,

@@ -155,7 +155,11 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
 - **Crossing the line commits to the run (#312).** The same down-level flag lifts the blocking zone and closes the
   first-person passing view and aim preview. Retreating behind the line keeps the play live as a run. Disabling the
   throw at the input and sim gates gives the runner immediate feedback and avoids a separate penalty ruling.
-- The snap is a short visible flight, not a teleport, so its timing is readable.
+- **The center hikes from his drawn palm (#470).** The short flight blends from that
+  socket onto the existing snap path as both arms swing back toward the quarterback.
+  The center's feet can move into the blocking assignment as the arms return to the
+  normal pose. Keeping the hand offset in presentation lets online viewers follow the
+  interpolated ball while preserving the existing possession tick. The 3v3 snap is instant.
 - Aim point plus solved arc over homing passes or golf-style angle/power. The aim arc previews the throw. The
   in-flight marker calls the same ballistic time-to-height helper with the live ball's position and velocity.
 - Charged power was removed in the live-controls rework, then came back for the QB with Gridiron-style POV aiming:
