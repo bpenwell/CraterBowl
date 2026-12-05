@@ -214,3 +214,15 @@ func test_client_refuses_lobby_without_version() -> void:
 	client.free()
 	other.free()
 	ok.free()
+
+## #698: a 1v1 Catching welcome seats the client on one of the duel's 3 athletes, and its
+## snapshots are checked against 3 athletes, not a team size.
+func test_client_seated_in_a_duel() -> void:
+	var client := _client(5)
+	client._on_packet(1, var_to_bytes({"k": "welcome", "aid": 3, "size": 7, "mode": "duel", "v": 5}))
+	assert_eq(client.my_athlete, -1, "aid 3 is past the duel's 3 athletes")
+	client._on_packet(1, var_to_bytes({"k": "welcome", "aid": 2, "size": 7, "mode": "duel", "v": 5}))
+	assert_eq([client.my_athlete, client.host_mode, client.host_athletes], [2, "duel", NetSession.DUEL_ATHLETES])
+	client._on_packet(1, var_to_bytes({"k": "welcome", "aid": 2, "size": 7, "mode": "dodgeball", "v": 5}))
+	assert_eq(client.host_mode, "duel", "an unknown mode leaves the seat as it was")
+	client.free()

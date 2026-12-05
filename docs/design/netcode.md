@@ -65,7 +65,7 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
 | `act` | C→S | reliable, ch 0 | `act` (action dict) | sender has an athlete; `P.is_action(act)` (Dictionary with a String `a`, else dropped); queued as `[peer, aid, act]`, fields validated when applied; ≤ 30/s per peer with `lact` (#55) |
 | `lact` | C→S | reliable, ch 0 | `act` = `{"a":"ready"}` / `{"a":"name","n":…}` / `{"a":"seat","s":…}` (queue matches, #59) / `{"a":"id","i":…}` (install id, 16–32 hex chars, #102) | sender is in `lobby.players` and the lobby is open; `act` is a Dictionary; ≤ 30/s per peer with `act` (#55) |
 | `refused` | S→C | reliable, ch 0 | `why` (reason text), `v` (server protocol version, only on a version mismatch) | from peer 1; cut to 120 chars. Client stores `refused_reason` (and `version_refused` when `v` is present), emits `refused`, closes its peer and ignores later packets |
-| `welcome` | S→C | reliable, ch 0 | `aid`, `size`, `mode`, `v` (host's protocol version, #224) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host (see [Version handshake](#version-handshake-165)); `aid` must index an athlete, `size` is 3, 5 or 7 (default 7), and `mode` is classic (default) or chaosball. Invalid fields leave the current assignment intact |
+| `welcome` | S→C | reliable, ch 0 | `aid`, `size`, `mode`, `v` (host's protocol version, #224) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host (see [Version handshake](#version-handshake-165)); `aid` must index an athlete (3 in a `duel`, `NetSession.DUEL_ATHLETES`; that count also sizes the snapshot check), `size` is 3, 5 or 7 (default 7), and `mode` is classic (default), chaosball or duel (1v1 Catching, #698). Invalid fields leave the current assignment intact |
 | `snap` | S→each seated peer (if connected: `_send` skips an id SceneMultiplayer doesn't know, #280) | unreliable-ordered, ch 1, 30 Hz | see Snapshots | from peer 1; tick `t` > last seen |
 | `ev` | S→each admitted peer | reliable, ch 0 | `n` (event name), `d` | from peer 1; `d` forced to Dictionary |
 | `lobby` | S→each admitted peer | reliable, ch 0 | `s` = `lobby.to_dict()`, with host settings including booleans `pass_marker` (#108) and `opponent_names` (#505); `v` (host's protocol version, #317) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host as on `welcome`; `s` is a Dictionary |
@@ -78,6 +78,14 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
 entry (`NetSession.broadcast_snapshot`, #645).
 The host re-broadcasts every world event from `main.gd:_on_world_event`, plus match-level `looks`,
 `ranked`, `awards`, `summary`, and the rematch vote's `rematch_vote` / `rematch` (below).
+
+**1v1 Catching (#698, protocol 34).** Lobby mode `duel` (2 seats): the host and every client build
+`src/sim/catch_duel.gd` (`configure()` turns mode `duel` into the duel drill, so both get its open-catch
+rule), and the host seats the joiner on the rival. The race runs on the host only; a client's world runs
+no drill. `components/duel_result.gd` sends the host's `CatchDuel.state()` as the event `duel`
+`{s: [host catches, rival catches], w: winner -1/0/1, o: rep over, th: thrown, t: race clock}` whenever
+anything but `t` changes (about three per rep). The client checks `s` (two ints, else the whole event is
+dropped), clamps the rest (`CatchDuel.apply_state`) and shows it from the rival's side.
 
 **Rematch (#26, protocol 30).** At `final` (not ranked) the host opens a vote to its own player and every
 seated peer (`components/rematch.gd`, tally `src/net/rematch_vote.gd`) and sends `rematch_vote`

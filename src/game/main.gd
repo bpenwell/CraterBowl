@@ -103,7 +103,7 @@ var banner_t := 0.0
 var series: Match
 var roster := Roster.new()
 var match_size := 7
-var match_mode := "classic"     # classic | chaosball
+var match_mode := "classic"     # classic | chaosball | duel (1v1 Catching online, #698)
 var lobby := Lobby.new()      # server: authoritative; client: mirror
 var debug_playclock := -1.0
 var drill: Drills = null        # offline practice drill (null = normal match)
@@ -308,7 +308,8 @@ func configure(size: int, practice: String = "", mode: String = "classic") -> vo
 	play_picker_open = true
 	scoreboard_held = false
 	camera_orbit = 0.0
-	match_mode = "chaosball" if mode == "chaosball" else "classic"
+	match_mode = mode if mode in ["chaosball", "duel"] else "classic"
+	practice = "duel" if match_mode == "duel" else practice   # #698: the duel drill on the host and every client
 	match_size = 3 if match_mode == "chaosball" else MatchConfig.normalize(size)
 	drill = null
 	if practice != "":
@@ -920,7 +921,7 @@ func _setup_net() -> void:
 func host_options(args: Dictionary) -> Dictionary:
 	return {"playclock": float(args.get("playclock", -1.0)), "no_lobby": args.has("no-lobby"),
 		"start_when_ready": args.has("start-when-ready"), "advertise": str(args.get("advertise", _local_ipv4())),
-		"game": "chaosball" if str(args.get("mode", "")) == "chaosball" else "classic"}
+		"game": str(args.get("mode", "")) if str(args.get("mode", "")) in ["chaosball", "duel"] else "classic"}
 
 func _ensure_net() -> void:
 	if net == null:
@@ -955,8 +956,8 @@ func _host_game(port: int, opts: Dictionary) -> String:
 	var quarter_minutes := series.clock.quarter_length / 60.0   # e.g. from --quarter-minutes
 	if Lobby.valid_quarter_minutes(quarter_minutes):
 		lobby.settings["quarter_minutes"] = quarter_minutes
-	if opts.get("game", "classic") == "chaosball":
-		lobby.settings["mode"] = "chaosball"
+	if opts.get("game", "classic") in ["chaosball", "duel"]:
+		lobby.settings["mode"] = opts["game"]
 		lobby.settings["size"] = 3
 	lobby.expected = int(opts.get("expected", 0))
 	lobby.code = InviteCode.encode(str(opts.get("advertise", _local_ipv4())), port)
@@ -1174,7 +1175,7 @@ func lobby_key(keycode: int) -> void:
 		KEY_5: changed = lobby.set_setting(LOCAL_PLAYER, "size", 5)
 		KEY_7: changed = lobby.set_setting(LOCAL_PLAYER, "size", 7)
 		KEY_M:
-			changed = lobby.set_setting(LOCAL_PLAYER, "mode", "chaosball" if lobby.settings.get("mode", "classic") == "classic" else "classic")
+			changed = lobby.set_setting(LOCAL_PLAYER, "mode", Lobby.MODES[(Lobby.MODES.find(lobby.settings["mode"]) + 1) % Lobby.MODES.size()])
 		KEY_I:
 			changed = lobby.set_setting(LOCAL_PLAYER, "pass_marker", not lobby.settings["pass_marker"])
 		KEY_O: changed = lobby.set_setting(LOCAL_PLAYER, "opponent_names", not lobby.settings["opponent_names"])   # #505
@@ -1219,7 +1220,7 @@ func _start_from_lobby() -> void:
 		if id == LOCAL_PLAYER:
 			continue
 		var t := Matchmaker.drafted_team(str(peer_seats.get(id, "")), lobby.players[id]["name"], pending_seats, pending_teams)
-		var aid := roster.auto_assign_team(id, t) if t >= 0 else roster.auto_assign(id)
+		var aid: int = drill.get("rival") if drill != null else (roster.auto_assign_team(id, t) if t >= 0 else roster.auto_assign(id))   # #698
 		if aid >= 0:
 			net.set_assignment(id, aid)
 	net.broadcast_lobby(lobby.to_dict())

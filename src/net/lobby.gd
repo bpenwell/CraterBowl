@@ -9,6 +9,9 @@ const SIZES := [3, 5, 7]
 const QUARTER_MINUTES := [1.0, 2.0, 2.5, 3.0]
 const DEFAULT_QUARTER_MINUTES := 2.5
 const MatchConfig := preload("res://src/sim/match_config.gd")
+## The host's [M] cycles these. "duel" is 1v1 Catching (#698, src/sim/catch_duel.gd): two players.
+const MODES := ["classic", "chaosball", "duel"]
+const MODE_NAMES := {"classic": "", "chaosball": "Chaosball ", "duel": "1v1 Catching "}
 
 var phase: Phase = Phase.LOBBY
 var host_id := 1
@@ -19,8 +22,10 @@ var players := {}   # id -> {"name": String, "ready": bool}
 var expected := 0   # queue matches: auto-start only once this many players are present
 var notice := ""    # host-facing: why the last settings change was refused ("" = none)
 
-## Seats in a match of `size` (both teams' slots); defaults to the current setting.
-func capacity(size: int = -1) -> int:
+## Seats in a match of `size` (both teams' slots) and `mode`; default to the current settings.
+func capacity(size: int = -1, mode: String = "") -> int:
+	if (settings["mode"] if mode == "" else mode) == "duel":
+		return 2   # you and your rival
 	return MatchConfig.get_config(settings["size"] if size < 0 else size)["slots"] * 2
 
 func is_full() -> bool:
@@ -28,6 +33,8 @@ func is_full() -> bool:
 
 ## What a joiner turned away from a full lobby is told.
 func full_reason() -> String:
+	if settings["mode"] == "duel":
+		return "Lobby full: 1v1 Catching seats 2 players"
 	return "Lobby full: %dv%d seats %d players" % [settings["size"], settings["size"], capacity()]
 
 func add(id: int, name: String = "") -> void:
@@ -61,6 +68,7 @@ func set_setting(by: int, key: String, value) -> bool:
 	if by != host_id or phase != Phase.LOBBY:
 		return false
 	var new_size: int = settings["size"]
+	var new_mode: String = settings["mode"]
 	match key:
 		"size":
 			if not (value is int and SIZES.has(value)):
@@ -74,15 +82,17 @@ func set_setting(by: int, key: String, value) -> bool:
 			if not (value is bool):
 				return false
 		"mode":
-			if not (value is String and (value == "classic" or value == "chaosball")):
+			if not (value is String and value in MODES):
 				return false
 			if value == "chaosball":
 				new_size = 3   # Chaosball is 3v3
+			new_mode = value
 		_:
 			return false
-	if players.size() > capacity(new_size):
-		notice = "Can't switch to %s%dv%d: %d players here, %d seats. Someone has to leave first." % [
-			"Chaosball " if key == "mode" and value == "chaosball" else "", new_size, new_size, players.size(), capacity(new_size)]
+	if players.size() > capacity(new_size, new_mode):
+		var what: String = "1v1 Catching" if new_mode == "duel" else "%s%dv%d" % [MODE_NAMES[new_mode], new_size, new_size]
+		notice = "Can't switch to %s: %d players here, %d seats. Someone has to leave first." % [
+			what, players.size(), capacity(new_size, new_mode)]
 		return false
 	notice = ""
 	settings["size"] = new_size
@@ -121,7 +131,7 @@ func from_dict(d: Dictionary) -> void:
 		var marker = s.get("pass_marker", true)
 		var opp_names = s.get("opponent_names", true)
 		settings = {"size": int(s.get("size", 7)),
-			"mode": "chaosball" if s.get("mode", "") == "chaosball" else "classic", "quarters": true,
+			"mode": s["mode"] if s.get("mode") is String and s["mode"] in MODES else "classic", "quarters": true,
 			"quarter_minutes": float(qmin) if valid_quarter_minutes(qmin) else DEFAULT_QUARTER_MINUTES,
 			"pass_marker": marker if marker is bool else true,
 			"opponent_names": opp_names if opp_names is bool else true}
@@ -132,7 +142,9 @@ func summary() -> String:
 	var names := []
 	for id in players:
 		names.append("%s%s" % [players[id]["name"], " ✓" if players[id]["ready"] else ""])
-	var mode_txt := "Chaosball " if settings.get("mode", "classic") == "chaosball" else ""
+	if settings["mode"] == "duel":
+		return "1v1 Catching, first to 15 catches | %d/%d players | %s" % [players.size(), capacity(), ", ".join(names)]
+	var mode_txt: String = MODE_NAMES[settings["mode"]]
 	return "%s%dv%d, %s-min quarters | Pass marker %s | Opponent names %s | %d/%d players | %s" % [mode_txt, settings["size"],
 		settings["size"], String.num(settings["quarter_minutes"]), "on" if settings["pass_marker"] else "off",
 		"on" if settings["opponent_names"] else "off",
