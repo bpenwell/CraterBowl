@@ -74,5 +74,4 @@ A kickoff or punt return touchdown counts as a special-teams score in the [postg
   - The scoring, clock and match-size tests expect live kickoffs
 
 ## Open issues
-- #172 Kick and punt return touchdowns are credited as defensive TDs
 - #42 C27 Backyard rules / trick plays (onside kick mutator)

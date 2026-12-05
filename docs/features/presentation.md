@@ -257,15 +257,64 @@ score line) (#235). The jumbotron is #135.
   - `tests/visual/hud_declutter_test.gd` (#131) asserts a live match shows no mode line while the Tab board does, the toss and kickoff show no phase words or toss key hints (the kicker keeps the kick hint), a bot huddle's play clock isn't red, and no `LOFT` text is drawn beside the QB crosshair.
 
 ## Open issues
-- #247 Hold left click to reach: larger catch radius while held
-- #160 Uniform quality pass: jersey/pads materials, numbers, team colors
-- #10 C10 Throw readability: landing marker, aim-zoom
-- #12 C31 Who's who on the field: nameplates, rings, "you" marker (children: #504 name tags; #505's host setting shipped, its tags wait on #504)
-- #22 C16 Audio foundation + live play feed (simple cues split out as #543)
-- #38 B06 Juice: hit-stop, screenshake, crowd stingers (the coin-toss roar's sound)
-- #31 Team voice chat (team-only, host-relayed)
-- #34 C33 Team identity: names, colors, field branding, "ball on <TEAM> 19"
-- #43 C28 Commentary barks
-- #44 C29 Events and variety: weather, time of day, rotating modes
+Open `area:presentation` and `area:audio` issues, checked against GitHub on 2026-12-04 (#343).
+
+**Throw readability, camera and who's who**
+- #11 C10 Throw readability: landing marker, aim-zoom (aim-zoom shipped as #109)
+- #107 C10a Throw readability: landing reticle from the sim's ballistic solver
+- #110 Chaosball: throw reticle/arc ignore arena walls
+- #12 C31 Who's who on the field: nameplates, rings, "you" marker (#505's host setting shipped; its tags wait on #504)
+- #504 C31b Name tags over every athlete: fade with distance, never cover the ball carrier
 - #228 POV passer camera: your own ring sits behind the scorebug
+
+**HUD, banners and polish**
+- #125 UI polish pass: copy, Home consolidation, football typeface (umbrella)
+- #143 Gameplay polish pass: playtest feedback 2026-11-25 (umbrella)
+- #151 Playtest post-whistle credit for clutch blocks and QB pressure
+- #607 Live banner: picking up a blocked kick says RECOVERED / TURNOVER (and a block has no banner)
+- #620 Blocking station: the pancake and contact-read labels can overlap
+
+**Teams, stadium and uniforms**
+- #34 C33 Team identity: names, colors, field branding, "ball on <TEAM> 19"
+- #132 Original team set with logo art on scorebug, Tab board, jumbotron
 - #234 Team picker: host picks teams in the lobby, random for vs-bots, synced over the protocol
+- #135 Jumbotron scoreboard layout broken: logo crowds text, edge-to-edge names, blurry
+- #137 Art quality: helmet doesn't sit on the head; better football + uniforms
+- #160 Uniform quality pass: jersey/pads materials, numbers, team colors
+- #673 Goalpost art stands ~3 m behind the plane the sim judges field goals on
+- #44 C29 Events and variety: weather, time of day, rotating modes
+
+**Athletes and animation**
+- #388 Animation retarget pipeline: Mixamo and other humanoid clips onto the UAL skeleton
+- #537 Purpose-made line-play clips (cut block, rip/swim, lift-and-throw, body slam) via retarget
+- #427 Defenders' pre-snap and block stance holds one arm straight out (needs decision)
+- #470 Snap: the ball jumps from the turf to 1.1 m in one frame; the center has no hike motion
+- #471 Fair-catch arm stays raised through the catch; Flip celebration ends with a pop to Idle
+- #487 Tackled carrier's hugging hand dips ~6 cm into the turf as the ragdoll lands
+- #587 Dive landing: the body pops down when the cross-fade into the prone pose ends
+- #611 Tackle fall: the held football clips into the turf while the carrier is down
+- #687 Retreating carriers turn their back upfield, but the strip rule reads them as backpedaling (needs decision)
+
+**Replays** (also `area:replays`)
+- #561 A clip ends at the tackle or touchdown, so the fall and celebration never show
+- #562 Pausing or slow motion changes the players' poses
+- #563 V before the next snap shows the next play's markers and score over the last play
+- #568 Players' heads don't follow the pass
+- #570 Saved replays: linemen and huddles just stand before the snap
+- #586 The tackler can be lying flat while live he's still mid-dive
+- #608 Draw the center-to-QB snap and the center's hike
+- #624 Replay the recorded line of scrimmage and hide live field art
+- #625 Use replayed roles and end-zone colors after a possession change
+- #626 Show recorded down and score in replays
+
+**Audio**
+- #22 C16 Audio foundation + live play feed (simple cues shipped as #543)
+- #38 B06 Juice: hit-stop, screenshake, crowd stingers (the coin-toss roar's sound)
+- #43 C28 Commentary barks
+- #31 Team voice chat (team-only, host-relayed)
+
+**Tests and code health**
+- #124 Visual test captures aren't reproducible between identical runs (camera easing, animation)
+- #319 Visual captures: VISUAL_FREEZE hook for idle anims, particles, shader TIME and menu/lobby background
+- #405 Bring athlete presentation back within the player.gd size budget
+- #639 presentation.gd and replay.gd sit at the 500-line cap

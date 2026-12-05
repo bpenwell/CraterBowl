@@ -284,6 +284,6 @@ pipeline (#388).
   (host flags a joined peer's lineman as human), `tests/test_penalties.gd` (bot linemen stay inside the blocking zone).
 
 ## Open issues
-- #15 Line Play 2.0 umbrella: #521 bot reads, #522 animations
+- #15 Line Play 2.0 umbrella: #521 bot reads (#522 animations shipped)
 - #535 `MIRROR_WINDOW` vs reaction time and latency (owner decision after a human playtest)
 - #534 blocking station levels 2-3 near-unwinnable for a Grab blocker

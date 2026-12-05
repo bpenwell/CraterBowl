@@ -89,6 +89,7 @@ func _aim_and_throw() -> void:
 func _finish() -> void:
 	check(main.camera_orbit == orbit0 and main.aim_distance == dist0, "stick at rest: the aim holds still")
 	check(main.get_node("/root/Launch").pad_last, "the pad was the last device")
+	main.get_node("/root/Launch").pad_last = false   # later segments expect keyboard hints (#717)
 	main.get_tree().current_scene = previous_scene
 
 func _axis(axis: JoyAxis, value: float) -> void:

@@ -190,6 +190,6 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
   `tests/flow/segments/pitch_key.gd` (real H on Inside Zone).
 
 ## Open issues
-- #9 C07 Catch rules: reach input (#247) and jump catches (#361)
+- #9 C07 Catch rules: reach input (#247); the jump-catch blend (#361) shipped
 - #10 C09 Offense depth: formations, audibles, hot routes, pre-snap motion
 - #11 C10 Throw readability: landing marker, aim-zoom (aim-zoom shipped as #109)
