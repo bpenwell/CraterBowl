@@ -12,8 +12,15 @@ timed hold with a contact read and a leverage bar; this page says which parts ha
 ## How it plays
 
 ### Bodies
-- Every standing athlete is a circle of `BODY_RADIUS` (0.45 yd); overlaps push both apart equally. Grounded
-  (diving or recovering) athletes don't collide.
+- Every athlete is a circle of `BODY_RADIUS` (0.45 yd); overlaps push both apart equally. The push runs
+  `BODY_PASSES` (4) times a tick, so a crowd settles: a scrum on a loose ball, or a rusher a backer drives into his
+  blocker, stays within a few cm of a body apart. One pass left them up to 0.35 yd inside each other (#458).
+- In live play a runner and a body on the turf (down after a dive, a pancake or a fumble) pass through each other:
+  that contact is a trip ([movement.md](movement.md)). Two bodies on the turf push apart like standing ones.
+- After the whistle everyone collides, including bodies on the turf, so a sacker who landed on the QB gets up beside
+  him. The ball holder is frozen at the spot and doesn't move: the other body takes the whole push.
+- Tests: `tests/test_blocking.gd` (`test_scrum_keeps_bodies_apart`, `test_engaged_line_keeps_bodies_apart`,
+  `test_bot_match_keeps_bodies_apart`…); capture `tests/visual/body_spacing_test.gd`.
 
 ### Engagement rules
 - Only the team in possession blocks, only during live play, and never the ball carrier.
@@ -269,8 +276,9 @@ pipeline (#388).
   automatic for everyone.
 
 ## Code and tests
-- `src/sim/world.gd` — `_can_block`, `_can_be_blocked`, `_step_blocks`, `_release_block`, `block_mode` (#520), `_resolve_collisions`,
+- `src/sim/world.gd` — `_can_block`, `_can_be_blocked`, `_step_blocks`, `_release_block`, `block_mode` (#520),
   `protection_target`, `run_block_assignments`, `evade`.
+- `src/sim/bodies.gd` — `resolve`: body collisions, run from `World.step` every tick (#458).
 - `src/sim/player_motion.gd` — Grab speed and frozen facing. `src/sim/athlete.gd` — `blocking`, engagement fields.
 - `src/sim/line_play.gd` — contact read (`height`, `side`, `read`, `read_pair`, `apply`; #518) and leverage bar (`stick_side`, `struggle`, `finish`, `pancake_down`, `quantize_leverage`; #519), block modes (`mode_for`, `hold`, `drive`, `bar_bias`, `slide`; #520). Constants in `src/sim/tuning.gd`.
 - `src/sim/ai.gd` — `_respect_blocking_zone` (#253). `src/sim/ai_steer.gd` — `protect`, `approach_block`, `pursue`, `qb_pocket`.

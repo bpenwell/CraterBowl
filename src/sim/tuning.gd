@@ -119,6 +119,7 @@ const AI_DIVE_RANGE := 2.0
 
 # Bodies + blocking
 const BODY_RADIUS := 0.45
+const BODY_PASSES := 4   # collision passes per tick (#458): one left piles and engaged linemen ~0.3 yd inside each other
 const ENGAGE_DIST := 1.0
 const ENGAGE_FACING_DOT := 0.3
 ## A defender moving faster than ENGAGE_FOE_MOVING (yd/s) is blocked only when his heading . the

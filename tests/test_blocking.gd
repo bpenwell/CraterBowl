@@ -5,6 +5,8 @@ const Athlete := preload("res://src/sim/athlete.gd")
 const AI := preload("res://src/sim/ai.gd")
 const LinePlay := preload("res://src/sim/line_play.gd")
 const T := preload("res://src/sim/tuning.gd")
+const Match := preload("res://src/sim/match.gd")
+const Roster := preload("res://src/sim/roster.gd")
 const DT := 1.0 / 60.0
 
 var events: Array = []
@@ -37,6 +39,102 @@ func test_grounded_ignored() -> void:
 	w.athletes[3].recover_t = 1.0
 	_run(w, {}, 0.1)
 	assert_true(w.athletes[2].position.distance_to(w.athletes[3].position) < 0.5, "no collision while grounded")
+
+## Closest two bodies that should collide (#458). Live, a runner and a body on the turf don't
+## (that contact is a trip), so those pairs are left out. A crowd still driving in settles to
+## within a few cm of a body apart (BODY_PASSES), so the tests allow BODY_GAP.
+const BODY_GAP := T.BODY_RADIUS * 2.0 - 0.05
+
+func _min_gap(w: World) -> float:
+	var out := INF
+	for i in w.athletes.size():
+		for j in range(i + 1, w.athletes.size()):
+			var a: Athlete = w.athletes[i]
+			var o: Athlete = w.athletes[j]
+			if w.phase != World.Phase.LIVE or a.is_grounded() == o.is_grounded():
+				out = minf(out, a.position.distance_to(o.position))
+	return out
+
+func test_scrum_keeps_bodies_apart() -> void:
+	# #458: eight players of both teams driving at one spot (a loose ball) stay a body apart.
+	var spot := Vector2(12, 34)
+	var extra := []
+	for k in 8:
+		extra.append([k % 2, Athlete.Role.LB if k % 2 else Athlete.Role.WR, spot + Vector2.from_angle(TAU * k / 8.0) * 3.0])
+	var w := _setup(extra)
+	var worst := INF
+	for t in 90:
+		var inputs := {}
+		for k in 8:
+			var a: Athlete = w.athletes[2 + k]
+			inputs[a.id] = {"dir": (spot - a.position).normalized(), "sprint": true}
+		w.step(inputs, DT)
+		worst = minf(worst, _min_gap(w))
+	assert_true(worst >= BODY_GAP, "scrum: closest bodies %.3f yd" % worst)
+
+func test_engaged_line_keeps_bodies_apart() -> void:
+	# #458: a rusher with two backers driving him into his blocker never sinks into the blocker.
+	var w := _setup([[0, Athlete.Role.OL, Vector2(40, 24.6)], [1, Athlete.Role.DL, Vector2(40, 25.5)],
+		[1, Athlete.Role.LB, Vector2(39.8, 26.4)], [1, Athlete.Role.LB, Vector2(40.2, 27.3)]])
+	var ol: Athlete = w.athletes[2]
+	var dl: Athlete = w.athletes[3]
+	ol.facing = Vector2(0, 1)
+	var rush := {"dir": Vector2(0, -1), "sprint": true}
+	var worst := INF
+	for t in 60:
+		w.step({3: rush, 4: rush, 5: rush}, DT)
+		if dl.engaged_with == ol.id:
+			worst = minf(worst, dl.position.distance_to(ol.position))
+	assert_true(worst < INF, "the rusher was blocked")
+	assert_true(worst >= BODY_GAP, "engaged pair %.3f yd apart" % worst)
+
+func test_bodies_on_the_turf_lie_apart() -> void:
+	# #458: two players down on one spot lie side by side, not inside each other.
+	var w := _setup([[0, Athlete.Role.WR, Vector2(10, 30)], [1, Athlete.Role.CB, Vector2(10.2, 30)]])
+	w.athletes[2].recover_t = 1.0
+	w.athletes[3].recover_t = 1.0
+	_run(w, {}, 0.1)
+	assert_true(w.athletes[2].position.distance_to(w.athletes[3].position) >= T.BODY_RADIUS * 2.0 - 0.001, "pile spread")
+
+func test_dead_ball_bodies_collide_and_holder_keeps_spot() -> void:
+	# #458: after the whistle a sacker lying on the QB gets up beside him, not inside him,
+	# and the QB (the frozen ball holder) keeps the ball's spot.
+	var w := _setup([[1, Athlete.Role.DL, Vector2(40, 30)]])
+	_run(w, {}, 0.5)   # the snap reaches the QB
+	var qb := w.find_role(0, Athlete.Role.QB)
+	var dl: Athlete = w.athletes[2]
+	assert_true(w.ball.is_held_by(qb.id), "QB has the ball")
+	var spot := qb.position
+	dl.position = spot + Vector2(0.2, 0.1)
+	dl.recover_t = 0.3
+	w.phase = World.Phase.DEAD
+	_run(w, {}, 0.5)
+	assert_eq(qb.position, spot, "holder keeps the spot")
+	assert_true(dl.position.distance_to(spot) >= T.BODY_RADIUS * 2.0 - 0.001, "sacker beside the QB, %.3f yd" % dl.position.distance_to(spot))
+
+func test_bot_match_keeps_bodies_apart() -> void:
+	# #458: a whole bot match (blocks, piles, tackles, dead balls) never leaves two bodies that
+	# should collide inside each other, except on the whistle's own tick.
+	var w := World.new()
+	Roster.new().build(w, 7)
+	var m := Match.new(w)
+	m.start(0, 25.0)
+	var ai := AI.new()
+	var dead_t := 0.0
+	var worst := INF
+	for i in 60 * 60:
+		m.tick(DT)
+		ai.presnap_tick(w, [], DT, m.downs.down, m.downs.distance())
+		var was := w.phase
+		w.step(ai.think(w, []), DT)
+		if w.phase == was:
+			worst = minf(worst, _min_gap(w))
+		if w.phase == World.Phase.DEAD:
+			dead_t += DT
+			if dead_t > 0.5:
+				m.next_play()
+				dead_t = 0.0
+	assert_true(worst >= BODY_GAP, "match: closest bodies %.3f yd" % worst)
 
 func test_ol_engages_and_slows_dl() -> void:
 	# Free DL baseline

@@ -15,6 +15,7 @@ const DefensivePlaybook := preload("res://src/sim/defensive_playbook.gd")
 const Playbook := preload("res://src/sim/playbook.gd")
 const Huddle := preload("res://src/sim/huddle.gd")
 const Motion := preload("res://src/sim/motion.gd")
+const Bodies := preload("res://src/sim/bodies.gd")
 const Penalties := preload("res://src/sim/penalties.gd")
 const LinePlay := preload("res://src/sim/line_play.gd")
 
@@ -1186,8 +1187,7 @@ func step(inputs: Dictionary, dt: float) -> void:
 				_release_block(defender, a)
 	if phase == Phase.LIVE:
 		_step_blocks(prev, inputs, dt)
-	if phase != Phase.DEAD:
-		_resolve_collisions()
+	_fp_frame_push = Bodies.resolve(self)   # after the whistle too (#458)
 	if phase == Phase.PRESNAP:
 		if huddle != Huddle.NONE or def_huddle != Huddle.NONE:
 			Huddle.step(self, dt)   # breaking the huddle: jog to the line (and the defense's call clock)
@@ -1348,30 +1348,6 @@ func _release_block(d: Athlete, b: Athlete) -> void:
 		b.engaged_with = -1
 		b.immune_t = T.BLOCKER_BEATEN
 	event.emit("shed", {"defender": d.id})
-
-func _resolve_collisions() -> void:
-	var min_d := T.BODY_RADIUS * 2.0
-	_fp_frame_push = 0.0
-	var c := carrier()
-	for i in athletes.size():
-		var a: Athlete = athletes[i]
-		if a.is_grounded():
-			continue
-		for j in range(i + 1, athletes.size()):
-			var o: Athlete = athletes[j]
-			if o.is_grounded():
-				continue
-			var delta: Vector2 = o.position - a.position
-			var d := delta.length()
-			if d < min_d:
-				var n := delta / d if d > 0.0001 else Vector2(1, 0)
-				var push := (min_d - d) * 0.5
-				a.position -= n * push
-				o.position += n * push
-				if c and a.team != o.team and (a == c or o == c):
-					# Opponent body contact moving the carrier; + = toward his own goal (driven back).
-					var moved: float = (-n.y if a == c else n.y) * push
-					_fp_frame_push -= moved * attack_sign(c.team)
 
 func _check_tackles() -> void:
 	var c := carrier()
