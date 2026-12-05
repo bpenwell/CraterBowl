@@ -56,6 +56,8 @@ func _run() -> void:
 	if banner != null:
 		banner._refresh()
 		check(banner.sub.text == "Waiting for the host · back to the menu in 2s", "countdown: '%s'" % banner.sub.text)
+	print("DIAG frames=%d cam=%s yaw=%.6f zoom=%.6f fov=%.6f follow=%s player=%s my_id=%d anim=%s" % [Engine.get_frames_drawn(), game.camera.global_position, game.cam_yaw, game.cam_zoom_shown, game.camera.fov, game.camera_follow, game.player.global_position if game.player else Vector3.ZERO, game.my_id, game.player.get("anim").current_animation_position if game.player and game.player.get("anim") else -1.0])
+	for a in game.world.athletes: print("DIAG ath %d %s" % [a.id, a.position])
 	await capture("lobby-host-stall-banner")
 
 	# Still silent: back on the menu after DROP_AFTER, ENet still connected.
