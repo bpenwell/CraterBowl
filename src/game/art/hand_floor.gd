@@ -5,8 +5,9 @@ extends SkeletonModifier3D
 ## pose fading into the clip, joint by joint) swing a hand through the ground, up to 0.09 m deep.
 ## A hand under HAND_FLOOR swings its whole arm up about the shoulder, in the vertical plane, just
 ## far enough: the elbow and hand keep their shape, the body and feet don't move.
-## Runs last: player.gd adds it after the pose modifiers, tackle_fall.gd moves it after its Hold.
-## View-only; returns at once outside the get-up clip, so it costs nothing while standing.
+## The same floor clears the wrists when the tackled carrier settles hugging the ball (#487).
+## Runs last: tackle_fall.gd keeps it after the physical bones and the get-up Hold.
+## View-only; no bone work outside the get-up or held-ball tackle.
 
 const CLIP := "u2/LayToIdle"
 ## m: the lowest a wrist bone centre may sit (the clip's own planted palm, at the smallest scale).
@@ -20,8 +21,11 @@ func _init(v) -> void:
 	view = v
 	name = "HandFloor"   # tackle_fall.gd keeps it after its Hold
 
+static func needs_clearance(clip: String, holding_during_fall: bool) -> bool:
+	return clip == CLIP or holding_during_fall
+
 func _process_modification() -> void:
-	if view._cur != CLIP:
+	if not needs_clearance(view._cur, view.ball_node != null and view.is_falling()):
 		return
 	var sk := get_skeleton()
 	if sk == null:

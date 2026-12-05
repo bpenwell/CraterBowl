@@ -1,5 +1,6 @@
 extends "res://tests/flow/segment.gd"
 ## #362: A tackled carrier falls, gets up in place and returns to the sim position before the next snap.
+## #487: the wrist clearance modifier follows the fall's physical bones while the carrier hugs the ball.
 
 var getup_id := -1
 
@@ -17,7 +18,10 @@ func steps() -> Array:
 		[43, func():
 			check(main.world.phase == main.World.Phase.DEAD and main.last_whistle == "TACKLE", "tackled (%s)" % main.last_whistle)
 			var v = main.views[getup_id]
-			check(v.is_falling() and not v.fall.rising(), "the carrier is down")],
+			check(v.is_falling() and not v.fall.rising(), "the carrier is down")
+			var floor_mod: Node = v._skel.get_node("HandFloor")
+			check(v.fall._sim != null and floor_mod.get_index() > v.fall._sim.get_index(),
+				"wrist clearance runs after the physical bones during the fall")],
 		[113, func():
 			var v = main.views[getup_id]
 			check(v.is_falling() and v.fall.rising(), "about 1 s later he gets up")

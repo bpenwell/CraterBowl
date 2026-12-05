@@ -222,6 +222,7 @@ func _start_ragdoll() -> void:
 	var sk: Skeleton3D = view._skel
 	_sim = PhysicalBoneSimulator3D.new()
 	sk.add_child(_sim)
+	sk.move_child(sk.get_node("HandFloor"), -1)   # clear the wrists in the resulting ragdoll pose
 	var names := Rig.build(sk, _sim, BONES, LAYER_TURF)
 	_bodies = _sim.get_children()
 	_turf = StaticBody3D.new()
