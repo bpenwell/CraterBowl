@@ -391,7 +391,7 @@ a mistyped `enq.mode` or lobby `code`/`size` is refused. Test: `tests/test_mm_wi
 - **Install ids (#102).** Ranked records are keyed by a per-install id (`Cosmetics.install_id`, 8 random
   bytes hex, minted by `main.gd:install_id()`). A joiner sends it as the `id` lobby action next to `name`.
   The host validates it (`Cosmetics.valid_install_id`), keeps it in `peer_installs` (not in the broadcast
-  lobby state), and `_record_ranked` keys each human by `ranked_key(owner, aid)`. The broadcast `ranked`
+  lobby state), and `components/match_awards.gd` `_record_ranked` keys each human by `ranked_key(owner, aid)`. The broadcast `ranked`
   event is keyed by athlete id, so ids never leave the host. An older client sends no id and is keyed by
   name. Test: `net_test.sh` checks that the id the client minted is the one the host received.
 - Disconnect from the MM dequeues the peer and drops its registry entry. An elected host that fails

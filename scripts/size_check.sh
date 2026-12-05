@@ -1,18 +1,24 @@
 #!/usr/bin/env bash
 # File-size ratchet for src/**/*.gd (see scripts/size_budget.txt). No Godot needed.
-# New files over MAX_LINES fail. Budgeted files that grow past their budget only warn for now,
-# so in-flight PRs keep passing; set SIZE_STRICT=1 to make that a failure too.
+# New files over MAX_LINES fail. A budgeted file past its budget fails if it grew since the merge
+# base with SIZE_BASE (default origin/main, #704), else only warns; SIZE_STRICT=1 always fails it.
+# ponytail: no base ref (CI's shallow checkout) = warn only; CI needs the base fetched to enforce it.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 MAX_LINES="${MAX_LINES:-500}"
 BUDGET="${SIZE_BUDGET:-scripts/size_budget.txt}"
 fail=0
+base=$(git merge-base "${SIZE_BASE:-origin/main}" HEAD 2>/dev/null || true)
 while IFS= read -r f; do
 	n=$(wc -l < "$f" | tr -d ' ')
 	b=$(awk -v f="$f" '$1 == f { print $2 }' "$BUDGET")
 	if [ -n "$b" ]; then
 		if [ "$n" -gt "$b" ]; then
-			if [ "${SIZE_STRICT:-0}" = "1" ]; then
+			was=""
+			[ -n "$base" ] && was=$(git show "$base:$f" 2>/dev/null | wc -l | tr -d ' ')
+			if [ -n "$was" ] && [ "$n" -gt "$was" ]; then
+				echo "SIZE FAIL: $f grew from $was to $n lines while over its budget $b. Put new behavior in its own file (AGENTS.md \"Where new code goes\")"; fail=1
+			elif [ "${SIZE_STRICT:-0}" = "1" ]; then
 				echo "SIZE FAIL: $f is $n lines, budget $b"; fail=1
 			else
 				echo "SIZE WARN: $f is $n lines, budget $b. Put new behavior in its own file (AGENTS.md \"Where new code goes\")"

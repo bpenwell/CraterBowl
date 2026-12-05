@@ -97,3 +97,38 @@ var ranked: bool:
 ## #26: a new match in this session, every human on the same athlete (main.start_rematch).
 func start_rematch() -> void:
 	_main.start_rematch()
+
+# --- components/match_awards.gd: final-whistle records (#704) ---
+var stats:
+	get: return _main.stats
+var roster:
+	get: return _main.roster
+var match_mode: String:
+	get: return _main.match_mode
+var local_player: int:   # the local human's player id (main.LOCAL_PLAYER)
+	get: return _main.LOCAL_PLAYER
+var peer_installs: Dictionary:   # host: peer id -> install id (#102)
+	get: return _main.peer_installs
+var profile:   # this machine's Cosmetics profile (XP, achievements, install id)
+	get: return _main.profile
+var profile_path: String:
+	get: return _main.profile_path
+var leaderboard_path: String:
+	get: return _main.leaderboard_path
+var ranked_path: String:
+	get: return _main.ranked_path
+
+## Display name of whoever controls athlete `aid` ("Bot" for AI).
+func owner_name(aid: int) -> String:
+	return _main.owner_name(aid)
+
+## The player id seated on athlete `aid` (-1 = AI).
+func player_on_athlete(aid: int) -> int:
+	return _main._player_on_athlete(aid)
+
+## This install's stable id (#102), minted on first use; persist_install_id() saves it with the profile.
+func install_id() -> String:
+	return _main.install_id()
+
+func persist_install_id() -> void:
+	_main._persist_install_id()
