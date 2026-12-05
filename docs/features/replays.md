@@ -94,6 +94,9 @@ post-game overview or the command line. Online skip votes, a free camera and cli
     smooths it between frames, and `sample()["landed"]` finds the landing and its speed in the frames. The view shows
     both as they are (`jump_pose.show_replay`), so slow motion, a pause, frame steps and seeks stay on the arc and
     never add or miss a landing. A carrier hugs the ball in the air as live, and it rises with his hands.
+- The recorder stores a sparse spin/dash timer beside the frames (#566). The view uses the recorded
+  spin side and remaining time for the live turn easing and dash lean. Pauses and seeks keep or jump
+  to that pose, and slow motion advances it on the replay clock.
 - Replayed animation runs on the replay's clock, not in real time (#562):
   - `sample()["vel"]` is each athlete's recorded speed. It picks idle, jog or sprint, so slow motion doesn't turn a
     sprint into a jog. He also faces the way he ran, so stepping back doesn't turn him around.
@@ -117,16 +120,16 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - yards (end spot minus LOS, clamped to the goal lines; the offense always attacks +y)
   - a summary, a highlight flag, and the clock/down context
   Label: `Play 7 (Q2 1:12, 3rd & 4 at OWN 30): TOUCHDOWN: pass for 31 yd`.
-- File: zstd-compressed Godot `store_var` of `{version: Replay.VERSION (7), meta: {size, mode}, plays, moves, frames}`. Loading never decodes objects.
+- File: zstd-compressed Godot `store_var` of `{version: Replay.VERSION (8), meta: {size, mode}, plays, moves, frames, evasions}`. Loading never decodes objects.
   Version 3 only adds flag bits 4, 8 and 16 in the same float, version 4 the stumble bits, version 5 the ball bits
-  in the phase value, version 6 the Line Play clip bits, and version 7 `moves` and the jump bits. The frame layout is
-  unchanged. Older files load with those bits off (no push, reach, signal, stumble or line clip; before version 5 nobody
-  holds the ball, so it's drawn at its recorded spot; before version 7 nobody throws or jumps). Version-1 files still
-  load; their plays have no tags, so they have no highlights.
+  in the phase value, version 6 the Line Play clip bits, version 7 `moves` and the jump bits, and version 8 the
+  evasion timers. The frame layout stays the same. Older files default missing flags and timers to zero. Before v5
+  the ball is drawn at its recorded spot, before v7 throws and jumps have no pose, and before v8 spin and dash poses
+  are absent. Version-1 files still load. Their plays have no tags, so they have no highlights.
   A file with no `version` key counts as version 1 and loads.
 - A file stamped above `Replay.VERSION` came from a newer build and is refused (#382): `load_file` returns false, keeps
-  what was loaded, and sets `load_error` ("This replay is from a newer version of Crater Bowl (replay v8, this build reads
-  up to v7). Update the game to watch it."). Picking one in **Main menu → Replays** keeps you on the menu with that reason
+  what was loaded, and sets `load_error` ("This replay is from a newer version of Crater Bowl (replay v9, this build reads
+  up to v8). Update the game to watch it."). Picking one in **Main menu → Replays** keeps you on the menu with that reason
   in the status tab.
 - The Replays list shows each file's version (`2026-11-29T14-02-11 · v7`), and greys a newer build's file and tags it
   `(newer version)` before you pick it (#502). `src/ui/replay_list.gd` `peek_version` reads the stamp from the file's
@@ -154,6 +157,8 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   without its camera gate. `main.gd` computes them on frame ticks only (`replay.frame_due()`) and passes them to
   `replay.capture`, so the recorder in `src/sim` stays free of `src/game`. The fair-catch bit comes straight from the sim
   (`fair_catch_id` while live).
+- Spin and dash use sparse per-frame timers (#566). They leave room in the float32 flags and reflect moves
+  interrupted before their full duration. The timers and spin direction already arrive in match snapshots.
 - Facing isn't recorded (#209): a replayed view turns to its motion, except while the recording has it pushing, when it holds
   its facing (as live).
 - The handoff exchange on screen (#556, `ball_exchange.gd`) is live-only. It is driven by live sim events that a
@@ -169,7 +174,7 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 - Newer replay files are refused, not loaded with a warning (#382). Every version so far shares one frame layout, but a
   newer one may not, and a misread layout plays garbage with nothing to say why. Refusing is the one behaviour that can't
   mislead. Bump `Replay.VERSION` whenever the file layout or a field's meaning changes; additive flag bits that older
-  builds can safely ignore (v3 to v7) still bumped it, which means an older build now refuses those files too.
+  builds can safely ignore (v3 to v8) still bumped it, which means an older build now refuses those files too.
 - Only highlights auto-replay. Replaying every play would train players to skip.
 - No director AI picking cuts per frame: it needs a lot of tuning and belongs with the free-cam theater (#36).
 - The replay overlay is its own CanvasLayer (`process_priority` 100, after the match overlay). It finds match-overlay
@@ -210,6 +215,8 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - `tests/test_replay.gd` (a throw is recorded, follows the replay clock, and survives saving) and
     `tests/visual/replay_throw_test.gd`: a real rollout throw, live and replayed (pause, step back, exit): captures
     `replay-throw-live`, `replay-throw`
+  - `tests/test_replay.gd` covers spin direction, dash timing and older files. The `replay_evasion` flow segment
+    exercises the replay controls, and `tests/visual/replay_evasion_test.gd` captures the spin and dash.
   - `tests/test_replay.gd::test_capture_records_the_jump` and `tests/visual/replay_jump_test.gd`: a real Space jump
     replayed with V and paused at the peak: captures `replay-jump-live`, `replay-jump-peak`
   - `tests/test_replay.gd` (recorded speed and time down, `view_rate`) and `tests/visual/replay_clock_test.gd`: a

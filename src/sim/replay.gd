@@ -4,6 +4,7 @@ extends RefCounted
 const Tick := preload("res://src/sim/tick.gd")
 const Passing := preload("res://src/sim/passing.gd")
 const Ball := preload("res://src/sim/ball.gd")
+const ReplayMoves := preload("res://src/sim/replay_moves.gd")
 const FRAME_EVERY := 2           # physics ticks per frame (60 Hz -> 30 Hz)
 const FPS := Tick.HZ / FRAME_EVERY
 const HEADER := 4                # phase + ball bits, ball x, y, z
@@ -49,9 +50,10 @@ const MAX_SPEED := 30.0           # yd/s: faster than this is a move to a new sp
 const MOVE_WINDOW := 1.0         # s of recorded time a move stays in sample(): longer than any the views play
 ## File format version save() stamps. Bump it when the file layout or a field's meaning changes:
 ## load_file refuses a file stamped higher, which a newer build wrote and this one may misread (#382).
-const VERSION := 7
+const VERSION := 8
 
 var frames: Array = []           # Array[PackedFloat32Array]
+var evasions := {}               # frame -> athlete id -> recorded spin/dash timer (v8)
 ## [{start, end, label, summary, highlight, yards, los, off, kind, tags, context}]. Files from
 ## before B04 only have start/end/label, so readers use .get() with defaults.
 var plays: Array = []
@@ -186,6 +188,8 @@ func capture(world, view_bits := PackedInt32Array()) -> void:
 			bits |= stumble_bits(a.stumble_tier, a.stumble_t)
 		if a.jump_t > 0.0:
 			bits |= clampi(roundi(a.jump_t * Tick.HZ), 1, F_JUMP_MAX) << F_JUMP_SHIFT
+		if a.move_t > 0.0 and int(world.phase) == 1:
+			ReplayMoves.record_evasion(evasions, frames.size(), i, a)
 		f.append_array([a.position.x, a.position.y, float(bits)])
 	frames.append(f)
 	if _open >= 0:
@@ -341,7 +345,7 @@ func athlete_count() -> int:
 ## {"ball": Vector3, "pos": Array[Vector2], "flags": Array[int], "phase": int,
 ## "jump": Array[float] (s left in the air, 0 = on the ground), "landed": Array[Vector2] (see
 ## _landed), "down": Array[Vector2] (see _down_since), "vel": Array[Vector2] (recorded yd/s,
-## whatever the playback speed), "moves": active_moves()} at the current time.
+## whatever the playback speed), "moves": active_moves(), "evasions": athlete index -> move timers}.
 func sample() -> Dictionary:
 	if frames.is_empty():
 		return {}
@@ -369,7 +373,8 @@ func sample() -> Dictionary:
 		var v := Vector2(b[o] - before[o], b[o + 1] - before[o + 1]) * FPS
 		vel.append(v if v.length() < MAX_SPEED else Vector2.ZERO)
 	return {"ball": Vector3(lerpf(a[1], b[1], k), lerpf(a[2], b[2], k), lerpf(a[3], b[3], k)), "pos": pos, "flags": flags, "phase": int(a[0]) & PHASE_MASK,
-		"jump": jump, "landed": landed, "down": down, "vel": vel, "moves": active_moves()}
+		"jump": jump, "landed": landed, "down": down, "vel": vel, "moves": active_moves(),
+		"evasions": ReplayMoves.sample_evasions(evasions.get(i, ReplayMoves.EMPTY), k / FPS)}
 
 ## Athlete `n`'s dive or time on the turf as of frame `i`: (s since that state began, 1 when it is
 ## or follows a dive), or zero when he's up. Read from the frames, so a pause or a seek can't change it.
@@ -397,17 +402,8 @@ func _landed(n: int, i: int) -> Vector2:
 				return Vector2((time - f) / FPS, moved.length() * FPS)
 	return Vector2(INF, 0.0)
 
-## athlete id -> {"name", "t": s of recorded time since it started, "dir"}: each athlete's latest
-## move within MOVE_WINDOW. Keyed to the playback time, so pause, slow motion and seeks all work.
 func active_moves() -> Dictionary:
-	var out := {}
-	for m in moves:
-		if m[0] > time:
-			break
-		var t: float = (time - m[0]) / FPS
-		if t < MOVE_WINDOW:
-			out[m[2]] = {"name": m[1], "t": t, "dir": m[3]}
-	return out
+	return ReplayMoves.active_moves(moves, time, FPS, MOVE_WINDOW)
 
 ## The recorded ball at the current time, in the terms presentation.gd draws the live one (#557).
 ## state: a Ball.State, or -1 when the file doesn't say (before v5; then nobody holds it).
@@ -465,7 +461,7 @@ func save(path: String) -> bool:
 	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
 	if f == null:
 		return false
-	f.store_var({"version": VERSION, "meta": meta, "plays": plays, "moves": moves, "frames": frames})
+	f.store_var({"version": VERSION, "meta": meta, "plays": plays, "moves": moves, "frames": frames, "evasions": evasions})
 	return true
 
 ## False (state untouched, load_error says why) for an unreadable file or one from a newer build.
@@ -483,6 +479,7 @@ func load_file(path: String) -> bool:
 	if load_error != "":
 		return false
 	frames = d["frames"]
+	evasions = d.get("evasions", {})
 	plays = d.get("plays", [])
 	moves = d.get("moves", [])
 	meta = d.get("meta", {})

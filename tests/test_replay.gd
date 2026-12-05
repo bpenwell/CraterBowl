@@ -19,6 +19,55 @@ func _rec() -> Array:
 	r.attach(w)
 	return [w, m, r]
 
+func test_replay_evasion_records_both_spin_sides_and_dash() -> void:
+	var s := _rec()
+	var w: World = s[0]
+	var r: Replay = s[2]
+	var qb := w.find_role(0, 0)
+	w.start_live_with(qb.id)
+	for side in [-1, 1, 0]:
+		qb.move_charge = 1.0
+		var start := r.frames.size()
+		assert_true(w.spin(qb.id, side) if side != 0 else w.evade(qb.id, false, qb.facing), "start the move")
+		for i in 10:
+			w.step({}, DT)
+			r.capture(w)
+		r.time = float(start + 2)
+		var pose: Vector2 = r.sample().get("evasions", {}).get(qb.id, Vector2.ZERO)
+		assert_eq(signf(pose.x), float(side), "the replay knows the spin side")
+		assert_true(absf(pose.x) > 0.0 if side != 0 else pose.y > 0.0, "active move time was recorded")
+		r.paused = true
+		r.speed = 0.5
+		r.advance(0.1)
+		assert_eq(r.sample().get("evasions", {}).get(qb.id, Vector2.ZERO), pose, "a pause holds the pose")
+		r.paused = false
+		r.advance(1.0 / Replay.FPS)
+		var stepped: Vector2 = r.sample().get("evasions", {}).get(qb.id, Vector2.ZERO)
+		assert_near(stepped.length(), pose.length() - 0.5 / Replay.FPS, 0.001, "half-speed playback advances half a frame")
+		qb.move_t = 0.0   # simulate a move interrupted before the next sample
+		for i in 2: r.capture(w)
+		r.time = float(r.frames.size() - 1)
+		assert_true(r.sample().get("evasions", {}).is_empty(), "a stopped move releases the pose")
+
+	var path := "user://test_replay_evasion.replay"
+	assert_true(r.save(path), "the captured move data saves")
+	var loaded := Replay.new()
+	assert_true(loaded.load_file(path), "the captured move data loads")
+	loaded.time = 2.0
+	assert_true(loaded.sample().get("evasions", {}).get(qb.id, Vector2.ZERO).x < 0.0, "the saved spin still turns left")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+func test_older_replay_has_no_evasion_pose() -> void:
+	var path := "user://test_replay_v7_evasion.replay"
+	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	f.store_var({"version": 7, "frames": [PackedFloat32Array([0, 1, 2, 3, 5, 6, 0])]})
+	f.close()
+	var r := Replay.new()
+	r.evasions[0] = {0: Vector2(-0.2, 0.0)}
+	assert_true(r.load_file(path), "v7 still opens")
+	assert_true(r.sample().get("evasions", {}).is_empty(), "older files stand or run with no recorded move")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
 func test_relayed_snap_and_ruling_bracket_client_samples() -> void:
 	var s := _rec()
 	var w: World = s[0]

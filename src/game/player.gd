@@ -144,6 +144,7 @@ var exchange_point := Vector3.INF # #556: world point the hands reach for in a h
 ## positions; the live athlete's state (a block still engaged at the whistle, lying on the
 ## turf, a celebration) is not what's on screen, so it must not pick clips or arm poses.
 var replay_flags := -1
+var replay_evasion := Vector2.ZERO
 var replay_jump := 0.0   # the replayed jump's time left (s, #380)
 var replay_landed := Vector2(INF, 0.0)   # and landing, as Replay.sample()["landed"]
 var replay_down := Vector2.ZERO          # his dive or time on the turf, as Replay.sample()["down"]
@@ -739,8 +740,10 @@ func _process(delta: float) -> void:
 	body.position = Vector3(0.0, jump_pose.lift() + _prone_lift, 0.0)
 	if live and athlete.is_spinning():
 		body.rotation.y = TAU * (1.0 - athlete.move_t / T.SPIN_TIME)
-	elif live and athlete.move_t > 0.0 and not athlete.is_grounded() and not is_falling():   # dash (#456): lean into the burst and back up
-		body.rotation.x = -DASH_LEAN * sin(PI * (1.0 - athlete.move_t / T.DASH_TIME))
+	else:
+		var dash_left: float = athlete.move_t if live else replay_evasion.y
+		if dash_left > 0.0 and not (athlete.is_grounded() if live else down) and not is_falling():
+			body.rotation.x = -DASH_LEAN * sin(PI * (1.0 - dash_left / T.DASH_TIME))
 	line_pose.apply_body(body)
 	if live and celebrate_t > 0.0 and not _down():
 		var t := 1.5 - celebrate_t
@@ -750,10 +753,11 @@ func _process(delta: float) -> void:
 			"flip":
 				body.rotation.x = t * TAU / 1.5
 				body.position.y = sin(t / 1.5 * PI) * 1.4
-	elif spin_vis_t > 0.0:
+	elif (live and spin_vis_t > 0.0) or (not live and replay_evasion.x != 0.0):
 		# Spin move: one full turn toward the spin side (left = counter-clockwise from above).
-		var k := 1.0 - spin_vis_t / T.SPIN_TIME
-		body.rotation.y = -float(spin_vis_side) * TAU * ease(k, -1.6)
+		var spin_left := spin_vis_t if live else absf(replay_evasion.x)
+		var side := float(spin_vis_side) if live else signf(replay_evasion.x)
+		body.rotation.y = -side * TAU * ease(1.0 - spin_left / T.SPIN_TIME, -1.6)
 	if is_falling():
 		fall.update(delta)
 	if _shadow and (_shadow_moved or is_falling()):
@@ -926,6 +930,8 @@ func place_replay(p: Vector3, flags: int, smp := {}, i := 0) -> void:
 	replay_landed = smp["landed"][i] if recorded else Vector2(INF, 0.0)
 	replay_down = smp["down"][i] if recorded else Vector2.ZERO
 	replay_vel = Vector3(smp["vel"][i].x, 0.0, -smp["vel"][i].y) if recorded else Vector3.ZERO
+	var evasions = smp.get("evasions")
+	replay_evasion = evasions.get(i, Vector2.ZERO) if evasions != null else Vector2.ZERO
 	var move: Dictionary = smp["moves"].get(i, {}) if recorded else {}
 	_release_t = 0.0
 	if move.get("name") == "throw":
