@@ -42,6 +42,7 @@ var barrier: LosBarrier
 var _pass_thrower := -1
 var exchange := BallExchange.new()   # #556: handoff / pitch on screen
 var kick_art: KickArt    # #68: kick power meter + kickoff tee
+var replay_sides := preload("res://src/game/replay_sides.gd").new()
 var _ends_behind := 0    # #89: end painted behind the offense (FieldArt.orient_ends)
 var _period := 0         # #89: SWITCH ENDS banner on period change
 
@@ -348,7 +349,7 @@ func _process(delta: float) -> void:
 ## #89: switch ends each period; the end zones re-orient whenever the offense or
 ## the period changes (change-driven, no per-frame shader pushes).
 func _update_ends(s, w) -> void:
-	var behind: int = s.defended_end(w.offense_team)
+	var behind: int = replay_sides.field_end if main.replay_active and replay_sides.field_end >= 0 else s.defended_end(w.offense_team)
 	if behind != _ends_behind:
 		_ends_behind = behind
 		FieldArt.orient_ends(main.field_root, behind, main.TEAM_COLORS)

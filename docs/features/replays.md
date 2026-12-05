@@ -42,6 +42,9 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 | C | camera: Broadcast → End zone → Sky → Player |
 
 - Held movement, sprint and block controls on the host apply again when the host closes the replay.
+- The recorded offense selects the two-way roster's offensive and defensive body builds (#625).
+  The period in the recorded clock context also selects the team colors at each end. When either
+  field is missing, the current scene supplies the corresponding builds or colors.
 - Cameras: **Broadcast** is a zoomed shot from high on the near sideline, panning with the ball. **End zone** is
   behind the offense. **Sky** looks down from above. **Player** is the normal follow camera. The view cuts into a
   replay and on every camera change, then tracks smoothly.
@@ -194,6 +197,8 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - `tests/test_replay.gd`: capture rate, bracketing, interpolation/seek/speed, save/load size, summaries/yards/context,
     highlight tags, slow-mo + reel, frame-step/progress, old files, the block / catch / fair-catch flag bits, v2 files,
     the version check (newer refused with a reason, current / older / unstamped load, save stamps `VERSION`)
+  - `tests/test_replay_sides.gd` checks play, period and missing-data handling.
+    `tests/visual/replay_sides_test.gd` captures the recorded and live ends after a turnover.
   - `tests/visual/replay_newer_version_test.gd`: the list shows each file's version with the newer one greyed and tagged
     (capture `replay-list-versions`), and picking it stays on the menu with the reason (capture
     `replay-newer-version-refused`); `tests/test_out_of_game.gd` `test_replay_rows_show_file_version`: the version peek

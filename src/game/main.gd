@@ -1409,6 +1409,8 @@ func _on_world_event(n: String, d: Dictionary) -> void:
 			_queue_postgame()
 	if n == "snap":
 		last_whistle = ""
+		if not is_client():
+			replay.context = "%s, %s" % [series.clock.label(), series.downs.label()]
 	if n in ["interception", "fumble", "recovery"]:
 		banner = {"interception": "INTERCEPTION!", "fumble": "FUMBLE!", "recovery": "RECOVERED!"}[n]
 		banner_t = 2.0
@@ -1734,8 +1736,6 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 				rematch.vote_from(pa[0])
 			else:
 				Protocol.apply_action(series, pa[1], act)
-	if world.phase == World.Phase.PRESNAP:
-		replay.context = "%s, %s" % [series.clock.label(), series.downs.label()]
 	var snap_delay := T.AI_SNAP_DELAY
 	if drill == null and not world.is_chaos() and not humans.is_empty():
 		snap_delay = T.HUDDLE_SECONDS
@@ -1922,6 +1922,8 @@ func _render_replay() -> void:
 	var smp := replay.sample()
 	if smp.is_empty():
 		return
+	pres.replay_sides.update(replay)
+	smp["offense"] = pres.replay_sides.offense
 	var pos: Array = smp["pos"]
 	var flags: Array = smp["flags"]
 	for i in mini(pos.size(), views.size()):

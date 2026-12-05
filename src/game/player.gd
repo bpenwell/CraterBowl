@@ -585,9 +585,12 @@ func _pin_ball() -> void:
 	if held:
 		ball_node.global_transform = _ball_xf
 
-func _role_name() -> String:
-	var r := int(athlete.role)
-	return ROLE_NAMES[r] if r >= 0 and r < ROLE_NAMES.size() else "WR"
+func _show_role_build(role: int) -> void:
+	var name_for_role: String = ROLE_NAMES[role] if role >= 0 and role < ROLE_NAMES.size() else "WR"
+	if name_for_role != _role:
+		_role = name_for_role
+		var build: Array = BUILDS.get(name_for_role, [1.0, 1.0])
+		scale = Vector3(build[0], build[1], (build[0] + 1.0) * 0.5)
 
 ## Mirror the sim position/facing. Animation runs in _process.
 func sync() -> void:
@@ -623,11 +626,7 @@ func sync() -> void:
 	if back:
 		_hand_over(p, Vector3(athlete.velocity.x, 0, -athlete.velocity.y))
 	place(p, yaw, not turn_now)
-	var rn := _role_name()
-	if rn != _role:
-		_role = rn
-		var b: Array = BUILDS.get(rn, [1.0, 1.0])
-		scale = Vector3(b[0], b[1], (b[0] + 1.0) * 0.5)
+	_show_role_build(athlete.role)
 	if celebrate_t > 0.0 and not _down():   # down in the end zone: he gets up, then celebrates (#426)
 		celebrate_t = maxf(0.0, celebrate_t - Tick.DT)
 	var phase: int = int(world.phase) if world != null else -1
@@ -921,6 +920,12 @@ func place_replay(p: Vector3, flags: int, smp := {}, i := 0) -> void:
 		_dove = false
 		_hand_over(p, Vector3.ZERO)
 	replay_flags = flags
+	if athlete != null:
+		var offense: int = smp.get("offense", -1)
+		var role: int = athlete.role
+		if offense >= 0:
+			role = athlete.off_role if athlete.team == offense else athlete.def_role
+		_show_role_build(role)
 	var recorded: bool = not smp.is_empty()
 	replay_jump = smp["jump"][i] if recorded else 0.0
 	replay_landed = smp["landed"][i] if recorded else Vector2(INF, 0.0)
