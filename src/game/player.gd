@@ -147,6 +147,7 @@ var replay_flags := -1
 var replay_jump := 0.0   # the replayed jump's time left (s, #380)
 var replay_landed := Vector2(INF, 0.0)   # and landing, as Replay.sample()["landed"]
 var replay_down := Vector2.ZERO          # his dive or time on the turf, as Replay.sample()["down"]
+var replay_dive_pose := preload("res://src/game/replay_dive_pose.gd").new()
 var replay_vel := Vector3.ZERO           # his recorded velocity (view space): the replay speed can't change it (#562)
 var replay_rate := 1.0                   # clip speed (Replay.view_rate; 1 when live)
 var replay_held := false                 # the replay is paused or at its end: a new clip shows at once
@@ -846,7 +847,7 @@ func _seek_clip(name: String, at: float) -> void:
 ## A replayed view: the recorded dive / lying / fair-catch flags, jump or throw, else running by its recorded
 ## motion, pushing while the recording has it engaged in a block (#374, #198).
 func _choose_replay_anim(spd: float) -> void:
-	if line_pose.play(self, INF):
+	if line_pose.play(self, INF) or replay_dive_pose.play(self):
 		return
 	if replay_flags & Replay.F_DIVING:
 		_play(DIVE_CLIP, 0.08, DIVE_RATE)

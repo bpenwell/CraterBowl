@@ -101,7 +101,9 @@ post-game overview or the command line. Online skip votes, a free camera and cli
     clips by that step (looping clips go backward too). A new clip shows at once while paused, because a cross-fade
     can't run.
   - `sample()["down"]` finds when a dive or a fall began. The dive, lying and push-up timing come from it, so a pause
-    can't get a player up early and a seek shows the right moment.
+    can't get a player up early and a seek shows the right moment. During the tackler's landing (#586),
+    the replay advances the same dive-to-prone blend by the recorded time since the tackler touched the turf.
+    A direct seek reconstructs the blend, so a paused tackler can still be midway through the landing.
   - Arm and head poses still ease in real time, so they reach the right pose while paused.
 - Opening or closing a replay hands each view over at once (`player.gd` `_hand_over`, #569): the next clip starts
   without a cross-fade, the view snaps to its new spot, and its run speed starts from the new side's. A live diver
@@ -212,6 +214,8 @@ post-game overview or the command line. Online skip votes, a free camera and cli
     `replay-throw-live`, `replay-throw`
   - `tests/test_replay.gd::test_capture_records_the_jump` and `tests/visual/replay_jump_test.gd`: a real Space jump
     replayed with V and paused at the peak: captures `replay-jump-live`, `replay-jump-peak`
+  - `tests/test_replay_dive_pose.gd` checks the timed landing blend and recovery stages.
+    `tests/visual/replay_tackler_dive_test.gd` compares the same tackler live and in replay after a tackle and a strip.
   - `tests/test_replay.gd` (recorded speed and time down, `view_rate`) and `tests/visual/replay_clock_test.gd`: a
     sprint at half speed, paused and stepped both ways, and a dive paused and seeked: captures `replay-paused-sprint`,
     `replay-paused-prone`
@@ -236,3 +240,4 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 
 ## Open issues
 - #36 B04 Instant replay + highlight clips (remaining after B04a: online skip vote, free-cam theater, clip export, Settings toggle)
+- #723 Headless replay scene reconfiguration can read a detached transform.
