@@ -2,9 +2,11 @@ extends "res://tests/visual/harness.gd"
 ## #26: the Rematch vote over Players of the Game at the final whistle of an online match.
 ## An offline main gets the host's tally through the client's real event path (_on_world_event),
 ## R through the viewport's real key path, and main's real start_postgame() / finish_postgame():
-## - rematch-vote-open:     REMATCH? with the vote key, 1 of 3 in, 2 needed
+## - rematch-vote-open:     REMATCH? with both choices (#695: R same teams, F shuffle teams by
+##                          rating), 1 of 3 in (1 shuffle), 2 needed
 ## - rematch-vote-waiting:  after R, REMATCH: YOU'RE IN; the presentation ended and the voter
 ##                          holds on the stage (no menu, the stage's continue hint gone)
+## - rematch-vote-shuffle:  a new vote, F: SHUFFLE: YOU'RE IN, and the host's echo 2 of 4 in (1 shuffle)
 ## The POTG clock is driven by hand and held on the intro beat (no confetti), so the captures repeat.
 
 const SAMPLE := [
@@ -49,10 +51,12 @@ func _run() -> void:
 	await _drive(stage)
 	var vote = game.rematch
 	check(not vote.layer.visible, "no vote shows before the host opens one")
-	game._on_world_event("rematch_vote", {"yes": 1, "of": 3})
+	game._on_world_event("rematch_vote", {"yes": 1, "of": 3, "shuffle": 1})
 	await process_frame
 	var panel: Control = vote.layer.get_child(0)
-	check(vote.layer.visible and vote.title.text == "REMATCH?" and vote.sub.text == "R: run it back, same teams  ·  1 of 3 in, 2 needed",
+	check(vote.layer.visible and vote.title.text == "REMATCH?"
+		and vote.sub.text == "R: same teams  ·  F: shuffle teams by rating
+1 of 3 in (1 shuffle), 2 needed",
 		"the open vote names the key and the tally (%s / %s)" % [vote.title.text, vote.sub.text])
 	check(root.get_visible_rect().encloses(panel.get_global_rect()), "the vote panel fits the viewport")
 	check(not panel.get_global_rect().intersects(stage.hint_box.get_global_rect()), "the vote panel clears the stage's hint")
@@ -63,7 +67,8 @@ func _run() -> void:
 	r.pressed = true
 	root.push_input(r)
 	await process_frame
-	check(vote.voted and vote.holds() and vote.title.text == "REMATCH: YOU'RE IN" and vote.sub.text == "Waiting for 1 more vote  ·  1 of 3 in",
+	check(vote.voted and not vote.shuffle and vote.holds() and vote.title.text == "REMATCH: YOU'RE IN"
+		and vote.sub.text == "Waiting for 1 more vote  ·  1 of 3 in (1 shuffle)",
 		"R votes; the panel waits for the rest (%s / %s)" % [vote.title.text, vote.sub.text])
 	stage.skip()   # the presentation ends -> finished -> main.finish_postgame()
 	for frame in 4:
@@ -71,4 +76,19 @@ func _run() -> void:
 	check(current_scene == game and game.postgame == stage and not game.postgame_done, "the voter holds on the stage instead of leaving for the menu")
 	check(not stage.hint_box.visible, "the stage's continue hint is gone while the voter holds")
 	await capture("rematch-vote-waiting")
+
+	vote.on_configure()   # a fresh vote (the next match's whistle): this time F votes Shuffle
+	game._on_world_event("rematch_vote", {"yes": 1, "of": 4, "shuffle": 0})
+	var f := InputEventKey.new()
+	f.keycode = KEY_F
+	f.pressed = true
+	root.push_input(f)
+	await process_frame
+	game._on_world_event("rematch_vote", {"yes": 2, "of": 4, "shuffle": 1})   # the host's echo
+	await process_frame
+	check(vote.voted and vote.shuffle and vote.title.text == "SHUFFLE: YOU'RE IN"
+		and vote.sub.text == "Waiting for 1 more vote  ·  2 of 4 in (1 shuffle)",
+		"F votes Shuffle; the host's echo counts it (%s / %s)" % [vote.title.text, vote.sub.text])
+	check(root.get_visible_rect().encloses(panel.get_global_rect()), "the Shuffle panel fits the viewport")
+	await capture("rematch-vote-shuffle")
 	finish()

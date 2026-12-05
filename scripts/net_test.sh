@@ -45,9 +45,9 @@ if [ -z "$CID" ] || ! grep -q "NET host got install id $CID" .net-host.log; then
   echo "NET TEST FAIL: host didn't receive the client's install id (client '${CID:-<none>}', host: $(grep 'NET host got install id' .net-host.log | head -1))"; exit 1
 fi
 echo "NET install id reached the host: $CID"
-# #26: both voted Rematch at FINAL; the host's new match must keep every human's seat (the client checks its own side).
-if ! grep -q "NET host rematch seats kept" .net-host.log; then
-  echo "NET TEST FAIL: rematch seats ($(grep -E 'NET (host rematch|rematch started)' .net-host.log | head -2))"; exit 1
+# #695: both voted Shuffle at FINAL, the joiner rated above the host: the new match swaps their sides (the client checks its own).
+if ! grep -qx "NET host rematch shuffled by rating: host team 0 -> 1, peer team 1 -> 0" .net-host.log; then
+  echo "NET TEST FAIL: rematch shuffle ($(grep -E 'NET (host rematch|rematch started)' .net-host.log | head -2))"; exit 1
 fi
 grep -E "NET (host rematch|rematch started)" .net-host.log
 # host_loss LABEL PORT HOST_LOG CLIENT_LOG CLIENT_ARGS HOST_ARGS...: a client (net_client.gd

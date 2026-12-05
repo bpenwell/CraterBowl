@@ -844,14 +844,15 @@ func finish_postgame() -> void:
 	if launch and launch.from_menu:
 		launch.go_to_menu("", ov)
 
-## #26: the rematch vote passed (host) or the host said so (client): a new match in this session,
-## every human on the same athlete, so the same teams. Quarter length, names and looks carry over.
-## The client's input seq carries on too, so the host's acks stay valid without a new welcome.
-func start_rematch() -> void:
-	var seats := {LOCAL_PLAYER: my_id}
+## #26: the vote passed (host) or the host said so (client): a new match in this session, every human on
+## the same athlete unless a Shuffle `moves` them (#695: old -> new). Quarter length, names and looks carry
+## over; so does the client's input seq, so the host's acks stay valid without a new welcome.
+func start_rematch(moves: Dictionary = {}) -> void:
+	var seats := {LOCAL_PLAYER: moves.get(my_id, my_id)}
 	if is_server():
+		net.move_athletes(moves)
 		seats.merge(net.peer_athlete)
-		net.broadcast_event("rematch", {})   # first: configure() sends the new match's looks
+		net.broadcast_event("rematch", {"moves": moves})   # first: configure() sends the new match's looks
 	var quarter := series.clock.quarter_length
 	var seq := predictor.seq
 	configure(match_size, "", match_mode)
@@ -1731,7 +1732,7 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 				peer_looks[pa[0]] = Cosmetics.sanitize_look(act.get("look", {}))
 				_sync_looks()
 			elif act.get("a", "") == "rematch":
-				rematch.vote_from(pa[0])
+				rematch.vote_from(pa[0], act.get("s") is bool and act["s"])
 			else:
 				Protocol.apply_action(series, pa[1], act)
 	if world.phase == World.Phase.PRESNAP:

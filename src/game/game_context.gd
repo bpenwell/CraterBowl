@@ -4,6 +4,8 @@ extends RefCounted
 ## must never cache them. Add a getter here when a component needs more; don't hand
 ## components `main` itself (that's how coin_toss.gd ended up touching 40+ of main's fields).
 
+const Ranked := preload("res://src/sim/ranked.gd")
+
 var _main
 
 func _init(main) -> void:
@@ -94,6 +96,21 @@ var net:   # NetSession online, null offline (components/rematch.gd)
 var ranked: bool:
 	get: return _main.ranked_match
 
-## #26: a new match in this session, every human on the same athlete (main.start_rematch).
-func start_rematch() -> void:
-	_main.start_rematch()
+## #26: a new match in this session, every human on the same athlete unless a Shuffle (#695)
+## `moves` them, old athlete -> new (main.start_rematch).
+func start_rematch(moves: Dictionary = {}) -> void:
+	_main.start_rematch(moves)
+
+var roster:
+	get: return _main.roster
+
+## #695: each seated human's rating in this machine's ranked records (player id -> rating;
+## Ranked.START for a player with none), keyed as main._record_ranked keys them.
+func ratings() -> Dictionary:
+	var rk := Ranked.new()
+	rk.load_file(_main.ranked_path)
+	var out := {}
+	for s in _main.roster.slots:
+		if s["owner"] >= 0:
+			out[s["owner"]] = rk.rating(_main.ranked_key(s["owner"], s["athlete_id"]))
+	return out

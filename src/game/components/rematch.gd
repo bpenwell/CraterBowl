@@ -1,21 +1,25 @@
 extends "res://src/game/component.gd"
 ## #26 Rematch: at the final whistle of an online match every human can vote to run it back with
-## the same teams. The host counts (src/net/rematch_vote.gd: a strict majority of the humans still
-## here) and starts the new match in this session (main.start_rematch). A client votes with the
-## action {"a": "rematch"} and shows the tally the host sends as the `rematch_vote` event; the
-## `rematch` event tells it to rebuild. Whoever voted stays on the post-game (main.finish_postgame
-## asks holds()) instead of leaving for the menu, so finishing the presentation first can't lose
-## the vote. Not offered in ranked matches, and no Shuffle option yet (#695).
+## the same teams, or (#695) to Shuffle them: re-drafted by rating. The host counts
+## (src/net/rematch_vote.gd: a strict majority of the humans still here; more Shuffle than Rematch
+## votes re-drafts) and starts the new match in this session (main.start_rematch). A client votes
+## with the action {"a": "rematch", "s": shuffle} and shows the tally the host sends as the
+## `rematch_vote` event; the `rematch` event tells it to rebuild, with `moves` (old athlete -> new)
+## when a Shuffle moved it. Whoever voted stays on the post-game (main.finish_postgame asks holds())
+## instead of leaving for the menu, so finishing the presentation first can't lose the vote.
+## Not offered in ranked matches (#695 follow-up).
 
 const RematchVote := preload("res://src/net/rematch_vote.gd")
 const UITheme := preload("res://src/ui/ui_theme.gd")
 const Controls := preload("res://src/ui/controls.gd")
 const HOST := 1   # main.LOCAL_PLAYER: the host's player id is its peer id
 const VOTE_ACTION := "dash"   # its key votes: dash does nothing after the whistle (R by default)
+const SHUFFLE_ACTION := "tackle"   # its key votes Shuffle: no dive after the whistle (F by default)
 
 var tally            # host: the open RematchVote, null otherwise
-var shown := {}      # the tally on screen, {"yes", "of"}; {} = no vote open
+var shown := {}      # the tally on screen, {"yes", "of", "shuffle"}; {} = no vote open
 var voted := false   # the local player voted
+var shuffle := false # ... and their vote was Shuffle
 var layer: CanvasLayer
 var title: Label
 var sub: Label
@@ -48,6 +52,7 @@ func on_configure() -> void:
 	tally = null
 	shown = {}
 	voted = false
+	shuffle = false
 	layer.visible = false
 
 ## Host: the final whistle opens the vote to the humans here now.
@@ -69,24 +74,31 @@ func on_world_event(n: String, d: Dictionary) -> void:
 	if n == "rematch_vote" and d.get("yes") is int and d.get("of") is int:
 		_show(d)
 	elif n == "rematch" and ctx.is_client():
-		ctx.start_rematch()   # now, not deferred: the host's next event (looks) is for the new match
+		var moves = d.get("moves")
+		var to = moves.get(ctx.my_id) if moves is Dictionary else null
+		if to is int and ctx.world.get_athlete(to) != null:   # a Shuffle moved us
+			ctx.net.my_athlete = to
+			ctx.start_rematch({ctx.my_id: to})
+		else:
+			ctx.start_rematch()   # now, not deferred: the host's next event (looks) is for the new match
 
 ## Host: a vote from `player` (HOST = this machine, else a seated peer's rematch action).
-func vote_from(player: int) -> void:
-	if tally != null and tally.vote(player):
+func vote_from(player: int, for_shuffle := false) -> void:
+	if tally != null and tally.vote(player, for_shuffle):
 		_publish()
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	if shown.is_empty() or voted or not (e is InputEventKey and e.pressed and not e.echo):
 		return
-	if e.keycode != Controls.default_key(VOTE_ACTION):   # Launch hands the match each action's default key
+	if not (e.keycode in [Controls.default_key(VOTE_ACTION), Controls.default_key(SHUFFLE_ACTION)]):   # Launch hands the match each action's default key
 		return
 	get_viewport().set_input_as_handled()
 	voted = true
+	shuffle = e.keycode == Controls.default_key(SHUFFLE_ACTION)
 	if ctx.is_server():
-		vote_from(HOST)
+		vote_from(HOST, shuffle)
 	else:
-		ctx.do_action({"a": "rematch"})
+		ctx.do_action({"a": "rematch", "s": shuffle})
 		_show(shown)
 
 func _publish() -> void:
@@ -94,8 +106,9 @@ func _publish() -> void:
 	ctx.net.broadcast_event("rematch_vote", d)
 	_show(d)
 	if tally.passed():
+		var moves := RematchVote.shuffle_moves(ctx.roster.slots, ctx.ratings()) if tally.shuffles() else {}
 		tally = null
-		ctx.call_deferred("start_rematch")   # not mid-tick: votes arrive inside the host's sim step
+		ctx.call_deferred("start_rematch", moves)   # not mid-tick: votes arrive inside the host's sim step
 
 ## The local player voted and the vote is still open: the post-game waits for it.
 func holds() -> bool:
@@ -105,10 +118,14 @@ func _show(d: Dictionary) -> void:
 	shown = d
 	var yes: int = d["yes"]
 	var of: int = d["of"]
+	var s: int = d.get("shuffle") if d.get("shuffle") is int else 0
 	var left := maxi(1, of / 2 + 1 - yes)
-	title.text = "REMATCH: YOU'RE IN" if voted else "REMATCH?"
+	var count := "%d of %d in%s" % [yes, of, " (%d shuffle)" % s if s > 0 else ""]
+	title.text = ("SHUFFLE: YOU'RE IN" if shuffle else "REMATCH: YOU'RE IN") if voted else "REMATCH?"
 	if voted:
-		sub.text = "Waiting for %d more vote%s  ·  %d of %d in" % [left, "" if left == 1 else "s", yes, of]
+		sub.text = "Waiting for %d more vote%s  ·  %s" % [left, "" if left == 1 else "s", count]
 	else:
-		sub.text = "%s: run it back, same teams  ·  %d of %d in, %d needed" % [Controls.hint(VOTE_ACTION).to_upper(), yes, of, of / 2 + 1]
+		sub.text = "%s: same teams  ·  %s: shuffle teams by rating
+%s, %d needed" % [
+			Controls.hint(VOTE_ACTION).to_upper(), Controls.hint(SHUFFLE_ACTION).to_upper(), count, of / 2 + 1]
 	layer.visible = true

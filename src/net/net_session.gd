@@ -240,6 +240,21 @@ func set_assignment(id: int, aid: int) -> void:
 	peer_athlete[id] = aid
 	_send(id, {"k": "welcome", "aid": aid, "size": match_size, "mode": match_mode, "v": protocol_version}, true)
 
+## Server (#695 Shuffle rematch): move peers onto new athletes (`moves`: old athlete -> new) without
+## a `welcome`; the `rematch` event tells each client, and its input seq carries on, so its ack moves
+## with it. Every athlete involved drops its queue first, so nobody inherits another peer's seq.
+func move_athletes(moves: Dictionary) -> void:
+	var acks := {}   # new athlete -> its mover's last consumed seq
+	for id in peer_athlete:
+		var aid: int = peer_athlete[id]
+		if moves.has(aid):
+			if _input_acks.has(aid):
+				acks[moves[aid]] = _input_acks[aid]
+			peer_athlete[id] = moves[aid]
+	for aid in moves.keys() + moves.values():
+		_clear_inputs(aid)
+	_input_acks.merge(acks, true)
+
 ## Server: one reliable event for one peer (#513: catching up a peer seated mid-match).
 func send_event(id: int, n: String, d: Dictionary) -> void:
 	if mode == Mode.SERVER:

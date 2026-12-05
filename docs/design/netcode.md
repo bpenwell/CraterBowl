@@ -79,15 +79,20 @@ entry (`NetSession.broadcast_snapshot`, #645).
 The host re-broadcasts every world event from `main.gd:_on_world_event`, plus match-level `looks`,
 `ranked`, `awards`, `summary`, and the rematch vote's `rematch_vote` / `rematch` (below).
 
-**Rematch (#26, protocol 30).** At `final` (not ranked) the host opens a vote to its own player and every
+**Rematch (#26, protocol 30; Shuffle #695, protocol 33).** At `final` (not ranked) the host opens a vote to its own player and every
 seated peer (`components/rematch.gd`, tally `src/net/rematch_vote.gd`) and sends `rematch_vote`
-`{yes, of}` on every change (open, vote, leave); a client opens its panel on the first one and checks both
-are ints. A client votes with the action `{"a": "rematch"}`, which, like `look`, `_step_authoritative`
-intercepts before the whitelist (the `act` gate already limits it to seated peers); a non-voter's vote and
-a repeat are ignored. A strict majority of the voters still connected passes it; `peer_left` removes a
-voter. The host then broadcasts `rematch` `{}` and runs `main.start_rematch` (deferred out of the sim
-step): `configure()` with the same size and mode, the quarter length kept, every human re-claiming their
-old athlete. `rematch` goes out before `configure()` so the new match's `looks` land after the client has
+`{yes, of, shuffle}` on every change (open, vote, leave); a client opens its panel on the first one and checks
+`yes` and `of` are ints (`shuffle`, the Shuffle votes among `yes`, reads as 0 unless it's an int). A client
+votes with the action `{"a": "rematch", "s": bool}` (`s`: Shuffle), which, like `look`, `_step_authoritative`
+intercepts before the whitelist (the `act` gate already limits it to seated peers; `s` counts only as a
+real `true`); a non-voter's vote and a repeat are ignored. A strict majority of the voters still connected
+passes it; `peer_left` removes a voter. It re-drafts only when Shuffle votes outnumber Rematch ones; then
+the host computes the moves (`RematchVote.shuffle_moves`: old athlete -> new, by the host's ranked
+ratings) and `NetSession.move_athletes` re-points each moved peer, carrying its input ack. The host
+broadcasts `rematch` `{moves}` (`{}` for same teams) and runs `main.start_rematch` (deferred out of the sim
+step): `configure()` with the same size and mode, the quarter length kept, every human claiming their
+old athlete or the one `moves` gives them. A client takes its own entry (`moves[my_id]`, an int naming an
+athlete it has) and ignores the rest. `rematch` goes out before `configure()` so the new match's `looks` land after the client has
 rebuilt. The client rebuilds synchronously on `rematch` (deferring would let that `looks` hit the old match)
 and keeps its predictor `seq`: no `welcome` is re-sent, so the host's acks stay valid. Re-sending `welcome`
 (which resets the client's `seq`) would make the host drop every new input as older than ones still in
@@ -160,7 +165,7 @@ never show up there.
   always use `T.PLAYER_PASS_POWER`; the client's `p` is sanitized but not used.
 - `look` and `rematch` are the actions outside the whitelist: `main.gd:_step_authoritative` intercepts
   them. `look` runs `Cosmetics.sanitize_look` before rebroadcasting `looks`; `rematch` is a vote that
-  counts only for a voter, once (#26).
+  counts only for a voter, once (#26), and is a Shuffle only when `s` is the bool `true` (#695).
 - Lobby: names stripped and cut to 16 chars (`lobby.gd:set_name`); settings change only via
   `set_setting(by == host_id, phase LOBBY)` with whitelisted values, called from the host's own keys.
 - `Roster.claim` rejects occupied slots before releasing the requester's current slot. Unit tests check
