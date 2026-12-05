@@ -232,8 +232,8 @@ func _ready() -> void:
 		skel.add_child(stumble)   # after pose: modifiers run in child order
 		skel.add_child(preload("res://src/game/art/hand_floor.gd").new(self))   # last: no hands in the turf (#457)
 		stumble_rag = StumbleRagdoll.new(self)
-		# Pin the ball after the clip and pose modifier have run, so it never trails the hand.
-		skel.skeleton_updated.connect(_pin_ball)
+		# Ground clearance and the ball socket both use the pose that will be drawn.
+		skel.skeleton_updated.connect(_on_skeleton_updated)
 	_open_gear = Node3D.new()
 	chest.add_child(_open_gear)
 	var pads := _part(_open_gear, RC.sphere(0.5, 1.0), Mats.cloth(color), Vector3(0, 0.1, -0.01))
@@ -575,6 +575,16 @@ func _update_catch(delta: float, can_reach: bool, dive_reach: bool) -> void:
 	if pose.catch_weight < 0.01 and not catching:
 		pose.catch_weight = 0.0
 
+func _on_skeleton_updated() -> void:
+	if not is_inside_tree():
+		return
+	if _cur == PRONE_CLIP and not is_falling():
+		var lift := _clip_under_turf()
+		if lift > _prone_lift:
+			body.position.y += lift - _prone_lift
+			_prone_lift = lift
+	_pin_ball()
+
 func _pin_ball() -> void:
 	var held := ball_node != null and is_instance_valid(ball_node)
 	if not held and exchange_point == Vector3.INF:
@@ -732,10 +742,10 @@ func _process(delta: float) -> void:
 	body.rotation = Vector3.ZERO
 	if _cur == DIVE_CLIP and anim.current_animation_position > DIVE_HOLD and not line_pose.rolling():
 		anim.seek(DIVE_HOLD)   # past it the clip tucks into a somersault
-	# On at once, and through the fall into the prone pose high enough that no hand or the head
-	# dips under the turf (the cross-fade from the launch pitches the arms down); eases off.
+	# Raise the body as soon as the pose needs clearance. Ease it down when the cross-fade ends.
 	var prone := _cur == PRONE_CLIP and not is_falling()
-	_prone_lift = maxf(PRONE_LIFT, _clip_under_turf()) if prone else lerpf(_prone_lift, 0.0, 1.0 - exp(-CARRY_K * delta))
+	var required_lift := maxf(PRONE_LIFT, _clip_under_turf()) if prone else 0.0
+	_prone_lift = settle_prone_lift(_prone_lift, required_lift, delta)
 	body.position = Vector3(0.0, jump_pose.lift() + _prone_lift, 0.0)
 	if live and athlete.is_spinning():
 		body.rotation.y = TAU * (1.0 - athlete.move_t / T.SPIN_TIME)
@@ -814,9 +824,12 @@ func _choose_anim(spd: float, down: bool) -> void:
 	# Driven back while facing the blocker: the jog runs in reverse, a backpedal.
 	_locomotion(spd, presnap, _push and athlete.velocity.dot(_to_foe()) < 0.0)
 
-## After a dive (#387): prone on the turf, then the push-up with GETUP_AT s of recovery left.
+## Clearance can rise immediately. A lower requirement eases in to avoid a drop at the end of the fade.
+static func settle_prone_lift(current: float, required: float, delta: float) -> float:
+	return maxf(required, lerpf(current, required, 1.0 - exp(-CARRY_K * delta)))
+
 ## How far (m) the clip's lowest hand or head sits under the turf, without the prone lift.
-## Reads the clip pose (outside the skeleton update, before the pose layer): a prone athlete only.
+## The render step eases the lift from the prior pose. The skeleton update clears the final pose.
 func _clip_under_turf() -> float:
 	if _skel == null:
 		return 0.0

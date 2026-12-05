@@ -60,7 +60,10 @@ player stands on stage while their stat card is up, and the hint is a backed pil
   the turf. Holding with `speed_scale` 0 also froze the cross-fade, so he stayed in the launch pose
   1.5 m up. The lift is on at once (easing it in left the hands under the turf) and, through the
   cross-fade from the launch (which pitches the arms down), rises further so the clip's lowest
-  hand or head stays `PRONE_TURF` 0.05 m up; it eases off for the get-up.
+  hand or head stays `PRONE_TURF` 0.05 m up. When the blended pose or get-up needs less clearance,
+  the body settles gradually (#587). The skeleton update checks clearance again against the final
+  pose so a hand moving down quickly clears the turf in the current frame. Live and replay use the
+  same lift.
 - **Get-up:** once he slides slower than `GETUP_MAX_SPEED` (2 yd/s), or with `GETUP_LATEST` 0.25 s left anyway, and no earlier than `GETUP_AT` 0.5 s of recovery left, `GETUP_CLIP` (`Crouch_Idle`), a push-up to
   hands and knees, then locomotion. Not `LayToIdle`: it starts face-up and flips a prone body.
 - A replay knows the dive and lying bits but no recovery timer, so it times the get-up from when
@@ -73,6 +76,7 @@ player stands on stage while their stat card is up, and the hint is a backed pil
   while prone, hands ahead of the head and not through the turf, and the chest never facing the sky
   (worst chest-front y 0.91 on the old slide chain, -0.22 now). Every grounded frame also keeps the hands and head out of the turf (-0.35 m mid cross-fade before the lift fix) and the push-up starts once he has nearly stopped (integration audit: it started at 6-7 m/s). `tests/game_flow.gd` frame
   12690 checks the launch clip on the carrier dive.
+  `tests/visual/dive_landing_test.gd` measures the landing frame by frame in live play and at 1× replay speed.
 - A carrier's own dive that ends the play goes down through the tackle fall (#362) from the launch
   pose, so he rises through `LayToIdle` like a forward-falling tackled carrier.
 
