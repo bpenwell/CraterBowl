@@ -64,7 +64,8 @@ const GETUP_CLIP := "Crouch_Idle"
 const GETUP_AT := 0.5
 const GETUP_MAX_SPEED := 2.0   # yd/s: no push-up while still sliding faster than this
 const GETUP_LATEST := 0.25     # s of recovery left: push up now, sliding or not
-const HOP_CLIP := "u2/Yes"   # Moon Hop: a fist pump as he bounces; the Jump loop held both arms straight out (#455)
+const CelebrationPose := preload("res://src/game/art/celebration_pose.gd")
+const HOP_CLIP := CelebrationPose.HOP_CLIP
 ## Head look smoothing (1/s): the look point trails a fast ball a little, like eyes do.
 const LOOK_K := 10.0
 ## Heads only turn when the athlete is big enough on screen to see it: the camera view's
@@ -349,7 +350,7 @@ func kick_swing() -> void:
 func celebrate(kind: String) -> void:
 	if kind != "none":
 		celebrate_kind = kind
-		celebrate_t = 1.5
+		celebrate_t = CelebrationPose.DURATION
 
 ## Taunt: plays the clip (when not running) and a speech bubble overhead.
 func emote(id: String) -> void:
@@ -395,7 +396,7 @@ func _show_fair_catch(on: bool) -> void:
 ## Moon Hop height (yd) t s into the 1.5 s celebration: three whole hops, so it ends on the
 ## turf (sin(6t) left him 0.37 m up at the end, then dropped him in one frame, #468).
 static func hop_lift(t: float) -> float:
-	return absf(sin(t * TAU)) * 0.9
+	return CelebrationPose.hop_lift(t)
 
 func is_celebrating() -> bool:
 	return celebrate_t > 0.0 and not _down()   # down: the ball stays in his hands until he is up
@@ -743,13 +744,7 @@ func _process(delta: float) -> void:
 		body.rotation.x = -DASH_LEAN * sin(PI * (1.0 - athlete.move_t / T.DASH_TIME))
 	line_pose.apply_body(body)
 	if live and celebrate_t > 0.0 and not _down():
-		var t := 1.5 - celebrate_t
-		match celebrate_kind:
-			"spin": body.rotation.y = t * TAU * 2.0
-			"hop": body.position.y = hop_lift(t)
-			"flip":
-				body.rotation.x = t * TAU / 1.5
-				body.position.y = sin(t / 1.5 * PI) * 1.4
+		CelebrationPose.apply(body, celebrate_kind, celebrate_t)
 	elif spin_vis_t > 0.0:
 		# Spin move: one full turn toward the spin side (left = counter-clockwise from above).
 		var k := 1.0 - spin_vis_t / T.SPIN_TIME
@@ -760,6 +755,11 @@ func _process(delta: float) -> void:
 		_shadow_moved = is_falling()
 		_shadow.global_position = ground_position() + Vector3(0, 0.02, 0) if _shadow_moved else global_position + Vector3(0, 0.02, 0)
 
+## The label tracks the call through the whistle. Once the hands start going to the
+## ball, let the regular catch pose take over from the wave.
+func _waving_fair_catch(spd: float) -> bool:
+	return spd < 1.5 and (pose == null or pose.catch_weight < 0.05)
+
 func _choose_anim(spd: float, down: bool) -> void:
 	if celebrate_t > 0.0 and _down() and not is_falling():
 		# Down at the touchdown: the sim holds a dead ball's holder where he is (world.gd step),
@@ -769,7 +769,7 @@ func _choose_anim(spd: float, down: bool) -> void:
 			return
 		_celebrate_up = true
 	if celebrate_t > 0.0 and not _down():
-		_play({"hop": HOP_CLIP, "flip": "Roll"}.get(celebrate_kind, "Dance"))
+		_play(CelebrationPose.clip(celebrate_kind, celebrate_t))
 		return
 	if is_falling():
 		_dove = false   # a fumble fall from the dive gets up through tackle_fall.gd, then stands
@@ -802,7 +802,7 @@ func _choose_anim(spd: float, down: bool) -> void:
 	if emote_t > 0.0 and spd < 1.5:
 		_play(Emotes.clip(emote_id), 0.12)
 		return
-	if fair_catch_shown and spd < 1.5:
+	if fair_catch_shown and _waving_fair_catch(spd):
 		_play("Pistol_Aim_Up", 0.12)   # arm straight up: the fair-catch wave
 		return
 	# A little hysteresis on the speed: no flicker at the edge. Holding Grab: hands up and out (#526, was a shield disc).
@@ -860,7 +860,7 @@ func _choose_replay_anim(spd: float) -> void:
 		pass   # the recorded jump (#380)
 	elif _release_t > 0.0:
 		_play_throw(get_process_delta_time())   # on the replay's clock: held while paused, slowed in slow motion (#558)
-	elif fair_catch_shown and spd < 1.5:
+	elif fair_catch_shown and _waving_fair_catch(spd):
 		_play("Pistol_Aim_Up", 0.12)
 	else:
 		_push = (replay_flags & Replay.F_PUSH) != 0   # recorded with the sim speed: replay rate can't change it

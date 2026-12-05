@@ -41,6 +41,37 @@ func test_down_scorer_gets_up_then_celebrates() -> void:
 	assert_true(v.is_celebrating() and v.celebrate_t == 1.5, "the celebration starts now, from the top (%.2f)" % v.celebrate_t)
 	v.free()
 
+func test_flip_begins_standing_before_the_body_motion_ends() -> void:
+	var v = _view()
+	v.celebrate("flip")
+	v._choose_anim(0.0, false)
+	assert_eq(v._cur, "Crouch_Idle", "the airborne flip has a tucked pose")
+	v.celebrate_t = 0.20
+	v._choose_anim(0.0, false)
+	assert_eq(v._cur, "Idle", "the blend to standing begins before landing")
+	assert_true(v.is_celebrating(), "the body is still finishing the turn during the blend")
+	v.free()
+
+func test_fair_catch_wave_yields_to_the_reach_in_live_play_and_replay() -> void:
+	var v = _view()
+	v.fair_catch_shown = true
+	for replaying in [false, true]:
+		v.pose.catch_weight = 0.0
+		if replaying:
+			v.replay_flags = v.Replay.F_FAIR_CATCH
+			v._choose_replay_anim(0.0)
+		else:
+			v._choose_anim(0.0, false)
+		assert_eq(v._cur, "Pistol_Aim_Up", "the returner waves before the ball arrives")
+		v.pose.catch_weight = 0.3
+		if replaying:
+			v._choose_replay_anim(0.0)
+		else:
+			v._choose_anim(0.0, false)
+		assert_eq(v._cur, "Idle", "the wave yields to the reaching hands")
+		assert_true(v.fair_catch_shown, "the signal stays active through the catch")
+	v.free()
+
 func _view(a = null, world = null):
 	if a == null:
 		a = Athlete.new()
