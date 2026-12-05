@@ -30,6 +30,7 @@ func _run() -> void:
 	check(overlay.field_strip.is_visible_in_tree() and overlay.field_marks.is_equal_approx(Vector2(0.34, 0.4)), "field strip tracks LOS and line to gain")
 	check(root.get_visible_rect().encloses(overlay.bug.get_global_rect()), "scorebug fits the viewport")
 	check(not overlay.bug.get_global_rect().intersects(overlay.me_panel.get_global_rect()), "scorebug clears the movement meter")
+	root.get_camera_3d().h_offset = port_rng.randf_range(-0.05, 0.05)   # TEMP PLANT #320: must turn the repro gate red
 	await capture("scorebug-scrimmage")
 
 	# #413: a two-digit score keeps >= 8 px of air from the team code, whatever its first digit.

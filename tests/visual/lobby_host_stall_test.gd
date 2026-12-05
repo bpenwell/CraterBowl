@@ -56,6 +56,17 @@ func _run() -> void:
 	if banner != null:
 		banner._refresh()
 		check(banner.sub.text == "Waiting for the host · back to the menu in 2s", "countdown: '%s'" % banner.sub.text)
+	for i in Time.get_ticks_usec() % 23:   # TEMP PROBE #320: a different frame count each run
+		await process_frame
+	print("PROBE frames=%d" % Engine.get_frames_drawn())
+	# #320: the waits above are on wall-clock conditions, so how many frames ran before this varies
+	# run to run. Finish the follow camera's turn (from the join it eases ~2 s toward the other end)
+	# and hold every athlete's idle clip at one phase, so the capture repeats.
+	game.cam_yaw = game._camera_target_yaw()
+	for v in game.views:
+		if v.anim:
+			v.anim.seek(0.5, true)
+			v.anim.pause()
 	await capture("lobby-host-stall-banner")
 
 	# Still silent: back on the menu after DROP_AFTER, ENet still connected.
