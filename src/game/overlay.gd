@@ -82,8 +82,7 @@ var _prev := {}
 const TEXT_HZ := 20.0
 var _text_t := 0.0
 var _was_pre_game := true
-## Dead-ball summary (#116): what the last play did, from the world events.
-var _play := {}
+var _summary := preload("res://src/game/play_summary.gd").new()   # dead-ball line (#116)
 
 func _ready() -> void:
 	layer = 5
@@ -386,10 +385,10 @@ func on_event(n: String, d: Dictionary) -> void:
 			var credit := float(d.get("progress", 0.0))
 			if credit >= T.FORWARD_PROGRESS_BANNER:
 				show_banner("FORWARD PROGRESS", "+%d YD" % maxi(1, roundi(credit)), ACCENT, 1.6)
-		"kick_blocked": show_banner(_blocked_kick(), "", ALERT)
+		"kick_blocked": show_banner(_summary.blocked_kick(), "", ALERT)
 		"recovery":   # the first pickup of a blocked kick is a return or the kicker's ball, not a TURNOVER (#607)
 			var blk: bool = d.get("blocked_kick", false)
-			show_banner(_blocked_kick() if blk else "RECOVERED", "RECOVERED" if blk else ("TURNOVER" if d.get("turnover", false) else ""), ACCENT)
+			show_banner(_summary.blocked_kick() if blk else "RECOVERED", "RECOVERED" if blk else ("TURNOVER" if d.get("turnover", false) else ""), ACCENT)
 		"explode": show_banner("BALL EXPLODED", "", ALERT, 1.6)
 		"clock_warning": show_banner("ONE-MINUTE WARNING", "", ACCENT)
 		"timeout":
@@ -404,39 +403,11 @@ func on_event(n: String, d: Dictionary) -> void:
 			_show_flag(Penalties.ruling(d))
 		"penalty":
 			_show_flag(str(d.get("ruling", "")))
-	_track_play(n, d)
+	_summary.track(n, d, _last_world)
 
 func _show_flag(text: String) -> void:
 	flag_l.text = text
 	flag_pill.visible = text != ""
-
-## The replay's words for a block (#578): BLOCKED PUNT, or BLOCKED KICK for a field goal or PAT.
-func _blocked_kick() -> String:
-	return "BLOCKED PUNT" if _play.get("kick", "") == "punt" else "BLOCKED KICK"
-
-## Remember what the current play did, for the dead-ball summary.
-func _track_play(n: String, d: Dictionary) -> void:
-	var w = _last_world
-	match n:
-		"snap":
-			_play = {"los": w.los_y if w else 0.0, "off": w.offense_team if w else 0,
-				"qb": int(d.get("qb", -1)), "kick": w.kick_play if w else "", "pass": false, "tags": []}
-		"throw":
-			_play["pass"] = true
-		"interception":
-			_play["tags"] = ["INTERCEPTION"]
-		"kick_blocked":
-			_play["tags"] = [_blocked_kick()]
-		"recovery":
-			if d.get("turnover", false) and not d.get("blocked_kick", false):
-				_play["tags"] = ["FUMBLE LOST"]
-		"tackle", "out_of_bounds":
-			_play["end"] = n
-			_play["carrier"] = int(d.get("carrier", -1))
-			_play["team"] = int(d.get("team", -1))
-			_play["spot"] = d.get("spot", null)
-	if d.has("clock_play"):   # #91: the dead-ball line says SPIKE / KNEEL, not INCOMPLETE / SACK
-		_play["tags"] = [str(d["clock_play"]).to_upper()]
 
 # --- per frame --------------------------------------------------------------
 
@@ -667,39 +638,9 @@ func _refresh_me(main) -> void:
 		for circle in move_circles:
 			circle.queue_redraw()
 
-## Short player-facing dead-ball line ("TACKLED · +3", "SACK · -5", "INCOMPLETE") instead
-## of the raw whistle code (#116). Offense attacks +y, so yards = spot - line of scrimmage.
+## Short player-facing dead-ball line ("TACKLED · +3", "SACK · -5") for whistle `code` (#116).
 func whistle_summary(code: String, w) -> String:
-	if code == "":
-		return ""
-	var tags: Array = _play.get("tags", [])
-	if not tags.is_empty():
-		return str(tags[0])
-	match code:
-		"INCOMPLETE", "BREAKUP":
-			return "INCOMPLETE" if code == "INCOMPLETE" else "PASS BROKEN UP"
-		"EXPLODE":
-			return "BALL EXPLODED"
-		"TOUCHBACK":
-			return "TOUCHBACK"
-		"DOWNED":
-			return "KICK DOWNED"
-		"FIELD GOAL GOOD":
-			return "FIELD GOAL IS GOOD"
-		"FIELD GOAL NO GOOD":
-			return "FIELD GOAL MISSED"
-	var label: String = {"TACKLE": "TACKLED", "OUT OF BOUNDS": "OUT OF BOUNDS"}.get(code, code)
-	var spot = _play.get("spot", null)
-	var scrimmage: bool = str(_play.get("kick", "")) == "" and _play.has("los")
-	if code not in ["TACKLE", "OUT OF BOUNDS"] or not scrimmage or not spot is Vector2 or int(_play.get("team", -1)) != int(_play.get("off", -2)):
-		return label
-	var y: float = spot.y
-	if w != null:
-		y = clampf(y, w.field.goal_line_a(), w.field.goal_line_b())
-	var yd := roundi(y - float(_play["los"]))
-	if code == "TACKLE" and yd < 0 and not _play.get("pass", false) and int(_play.get("carrier", -1)) == int(_play.get("qb", -2)):
-		label = "SACK"
-	return "%s  ·  %s" % [label, "NO GAIN" if yd == 0 else ("%+d" % yd)]
+	return _summary.line(code, w)
 
 ## Bottom stack: scorebug centered on the bottom edge, movement meters to its left with
 ## their bottoms lined up, status pill on its top-left corner.

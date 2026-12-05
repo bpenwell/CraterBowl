@@ -113,7 +113,7 @@ User data dir `crater-bowl` (see [out-of-game.md](out-of-game.md)). Tests pass t
 ## Code and tests
 - `src/sim/stats.gd`: stat lines; `src/sim/potg.gd`: players of the game and team totals.
 - `src/sim/leaderboard.gd`, `src/sim/ranked.gd`, `src/sim/cosmetics.gd`, `src/sim/achievements.gd`.
-- `src/game/main.gd` (`_on_match_event` "final", `_record_leaderboard`, `_record_ranked`, `_match_awards`, `_apply_award`).
+- `src/game/components/match_awards.gd` (on "final": `_record_leaderboard`, `_record_ranked`, `_match_awards`, `_apply_award`; `final_text()` for the FINAL HUD).
 - `src/ui/main_menu.gd` (`_screen_locker`, `_screen_leaders`, profile chip), `src/ui/game_overview.gd`.
 - Tests: `tests/test_stats.gd`, `tests/test_leaderboard.gd`, `tests/test_ranked.gd`, `tests/test_cosmetics.gd`, `tests/test_achievements.gd`, `tests/test_potg.gd`, `tests/game_flow.gd` (final records files, HUD rank/rating/XP lines), `tests/net_client.gd` (looks, same-name awards and "Your game"), `tests/visual/same_name_overview_test.gd` (#200), `scripts/mm_test.sh` `MODE=competitive`.
 

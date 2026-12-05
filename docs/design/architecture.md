@@ -105,9 +105,9 @@ All feel numbers (speeds, stamina, field size, ball, run game, AI timers, Chaosb
 | File | Format | Owner (class) | Written by |
 |---|---|---|---|
 | `settings.cfg` | ConfigFile | `ui/settings_store.gd` | `Launch.save_settings()` (menu). Headless runs ignore it unless `--settings-file` is passed. |
-| `profile.json` | JSON | `sim/cosmetics.gd` | `main.gd:_apply_award` (XP/achievements at final), `--equip`, menu `_equip` |
-| `leaderboard.json` | JSON | `sim/leaderboard.gd` | `main.gd:_record_leaderboard` — host/offline only, at final |
-| `ranked.json` | JSON | `sim/ranked.gd` | `main.gd:_record_ranked` — host only, ranked matches |
+| `profile.json` | JSON | `sim/cosmetics.gd` | `components/match_awards.gd:_apply_award` (XP/achievements at final), `--equip`, menu `_equip` |
+| `leaderboard.json` | JSON | `sim/leaderboard.gd` | `components/match_awards.gd:_record_leaderboard` — host/offline only, at final |
+| `ranked.json` | JSON | `sim/ranked.gd` | `components/match_awards.gd:_record_ranked` — host only, ranked matches |
 | `training.json` | JSON | `sim/drills.gd:save_bests` | practice drills (personal bests) |
 | `replays/*.replay` | zstd-compressed | `sim/replay.gd:save` | `main.gd:_save_replay` at final (non-drill) |
 | `.migrated` | text | `Launch.migrate` | first non-headless run (copies the legacy "Fourth & Long" dir) |

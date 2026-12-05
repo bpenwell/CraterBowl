@@ -219,6 +219,7 @@ score line) (#235). The jumbotron is #135.
 ## Code and tests
 - `src/game/presentation.gd`: ball, markers, effects, crowd, jumbotron
 - `src/game/overlay.gd`: scorebug and HUD
+- `src/game/play_summary.gd`: the dead-ball line ("TACKLED · +3", "SACK · -5"), tracked from world events for the overlay
 - `src/game/player.gd`: athlete views
 - `src/game/art/athlete_pose.gd`: procedural pose over the clip (ball carry #244, head look #245, catch #246)
 - `src/game/line_pose.gd`: Line Play result clips: grab lean, chop, hurdle, flip, pancake, shed (#522; table in `line-play.md`, tests `tests/test_line_pose.gd`, `tests/visual/line_play_clips_test.gd`)
