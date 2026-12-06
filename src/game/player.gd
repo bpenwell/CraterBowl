@@ -151,6 +151,7 @@ var replay_down := Vector2.ZERO          # his dive or time on the turf, as Repl
 var replay_vel := Vector3.ZERO           # his recorded velocity (view space): the replay speed can't change it (#562)
 var replay_cheer := {}                   # his touchdown celebration, as Replay.active_moves() ({}: none)
 var replay_rise := -1.0                  # s into his recorded get-up before a celebration (#561), or -1
+var replay_falling := false             # a replay shows his recorded fall (art/replay_fall.gd), as is_falling() live
 var snap_carry := false                  # a replay seek: the ball arm takes its pose at once, not eased in (#561)
 var replay_rate := 1.0                   # clip speed (Replay.view_rate; 1 when live)
 var replay_held := false                 # the replay is paused or at its end: a new clip shows at once

@@ -104,7 +104,8 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   fingers), where the ragdoll's joints sit, and how tightly he hugs the ball. It takes 270 bytes. A fall took
   9 to 14 KB compressed (2026-11-30, Windows, `replay_fall_test.gd`). `src/game/art/replay_fall.gd` records it, then puts
   it back as the last skeleton modifier, on the replay's clock. It blends in over the 3 frames before contact, and out
-  over the 3 frames after the fall if he is up. A play with no recorded fall looks as it did before v8.
+  over the 3 frames after the fall if he is up. A play with no recorded fall looks as it did before v8. While it shows
+  one, the view's `replay_falling` is set, so `components/body_spacing.gd` leaves that body alone as it does a live fall.
 - Flags (`Replay.F_*` bits) drive the replayed view's clips and poses (`player.gd` `_choose_replay_anim`), never the live sim:
   - 1 diving, 2 grounded: the dive and lying clips
   - 4 pushing in a block (engaged, below `PUSH_MAX_SPEED` in the sim): the upper-body push, and a backpedal when driven back (#374)

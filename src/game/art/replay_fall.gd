@@ -80,6 +80,7 @@ func show_fall(track: Dictionary, t: float, replay) -> void:
 	_pose = FallTrack.sample(track, t)
 	influence = smoothstep(0.0, 1.0, FallTrack.weight(track, t))
 	active = true
+	view.replay_falling = true
 	if get_index() != view._skel.get_child_count() - 1:
 		view._skel.move_child(self, -1)   # modifiers run in child order
 	var at: PackedInt32Array = track["at"]
@@ -104,6 +105,7 @@ func _spot(replay, frame: int) -> Vector3:
 func hide_fall() -> void:
 	if active:
 		active = false
+		view.replay_falling = false
 		view.pose.secure = 0.0
 
 func _process_modification() -> void:
