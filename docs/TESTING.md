@@ -108,6 +108,8 @@ Bypass with `git commit --no-verify` and say why in the commit message. To turn 
 your change**, and stage only your own paths (`AGENTS.md` "Shipping").
 
 **Writing tests that catch real bugs:**
+- Step scripted simulations with `Tick.DT`. Unit cases inherit `Tick` from `tests/test_case.gd`.
+  A SceneTree fixture can preload `src/sim/tick.gd`. The unit guard scans merged fixtures for literal tick rates.
 - Test through the real entry point the player uses (`_key()` / `--press`), not internals.
 - Assert the property, not the implementation. Example: "views show replay frames" asserts the view's
   *target* equals the replay sample exactly, plus that the drawn position is within one interpolation step.

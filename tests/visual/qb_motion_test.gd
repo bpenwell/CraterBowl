@@ -6,6 +6,8 @@ extends "res://tests/visual/harness.gd"
 
 const TICKS := 50
 
+const Tick := preload("res://src/sim/tick.gd")
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -39,7 +41,7 @@ func _run() -> void:
 	game._unhandled_key_input(z)
 	check(w.motion_t >= 0.0 and w.motion_id == wr.id, "Z sends the left WR in motion")
 	for i in TICKS:
-		w.step({}, 1.0 / 60.0)
+		w.step({}, Tick.DT)
 	check(w.phase == w.Phase.PRESNAP, "still pre-snap")
 	check(wr.position.x > start.x + 2.0 and wr.position.y < start.y - 1.0, "he stepped back and jogs across: %s -> %s" % [start, wr.position])
 	_settle(game)
