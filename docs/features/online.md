@@ -65,7 +65,9 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 - A party waits until all members have queued, is never split across teams, and must fit on one team (party size ≤ team size). Otherwise the matchmaker refuses the enqueue.
 
 ### Match browser (`src/ui/server_browser.gd`, `src/net/lobby_registry.gd`)
-- Row: `<name>'s match · 5v5 CLASSIC · 3/10 · IN PROGRESS`. JOIN is disabled when full.
+- A row shows the host, matchup and occupied seats, such as `<name>'s match · 5v5 CLASSIC · 3/10 · IN PROGRESS`.
+  A public 1v1 Catching lobby (#698) is listed as `1V1 CATCHING` and seats two players (#734). JOIN is disabled
+  when full. The matchmaker derives capacity from the advertised mode and team size.
 - Order: open lobbies before in-progress ones, then not-full before full, then by player count. At most 50 rows.
 - A public host re-registers every 5 s, and an entry disappears 20 s after its last refresh.
 - No connection within 4 s shows "Matchmaker … is offline", and hosting/joining by code still work.
