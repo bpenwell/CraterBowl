@@ -14,6 +14,8 @@ const Kick := preload("res://src/sim/ai_kick.gd")
 const HotRoute := preload("res://src/sim/ai_hot_route.gd")
 const Moves := preload("res://src/sim/ai_moves.gd")
 
+const CROSSING_PLAYS := ["Mesh", "Slants"]
+
 ## Test switches, on in every real game. Off, that side's bots get no input for their off-ball
 ## jobs (routes, blocks, coverage, kick lanes, breaking on a pass in the air #353), so a fixture
 ## can place athletes and keep them there. Offense = world.offense_team; once the ball changes
@@ -373,6 +375,9 @@ func _qb_decide(world, qb) -> void:
 	# Vary the read slightly per play (deterministic) so drives aren't carbon copies.
 	var pf: Dictionary = profiles[qb.team]
 	var read_time: float = T.AI_QB_THROW_TIME + fmod(world.los_y * 0.37 + world.athletes.size(), 1.0) - 0.4 + pf["read_delay"]
+	if world.athletes.size() == 6 and not world.is_chaos() and world.play_name in CROSSING_PLAYS \
+			and world.defensive_call == "cover_2" and world.custom_defense.is_empty() and pf["read_delay"] <= 0.0:
+		read_time -= T.AI_QB_COVER_2_CROSSING_ADVANCE
 	if world.play_time < read_time and pressure > T.AI_QB_PRESSURE:
 		return
 	var best = null

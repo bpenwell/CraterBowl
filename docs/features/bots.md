@@ -53,6 +53,8 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 ### Offense
 - **QB (pass):** drifts away from the nearest rusher inside 4 yd, never past the line. Throws after a read time of
   about 1.6–2.6 s (`AI_QB_THROW_TIME` with per-play variation), or earlier when a defender is within `AI_QB_PRESSURE` (3 yd).
+  On 3v3 Mesh and Slants against built-in Cover 2, Normal and Hard bots start reading 1.15 s earlier
+  so the receiver can get the ball before the crossing window closes (#614).
   Picks the receiver past the line with the best separation + depth (`AI_QB_DEPTH_WEIGHT`), waits for
   `AI_QB_MIN_SEPARATION` (1.5 yd) unless pressured or past `AI_QB_MAX_HOLD` (3.2 s), and leads him along his route
   at `AI_QB_PASS_POWER` (0.65), never toward the sideline.
@@ -124,6 +126,12 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 ## Design decisions
 - Bots obey the same skill rules as humans (no-sprint ball security), so they model good habits.
 - The QB leads receivers along their route; a linear lead threw curls and outs to empty grass.
+- **3v3 crossing timing (#614).** An early-flight lane check left Mesh and Slants outcomes unchanged.
+  A quicker look against Cover 2 lets the pass reach the receiver before the underneath traffic.
+  In a 2026-12-05 headless Normal-bot Classic sample on Linux, Mesh went from 0 completions and
+  14 interceptions to 20 completions and zero interceptions. Slants went from 4 completions and
+  16 interceptions to 11 completions and zero interceptions. Both kept 20 attempts. The same
+  timing change hurt Cover 1 and Easy Slants, so the quicker read applies to Normal and Hard against Cover 2.
 - Bot simulations found rule bugs: rushers batted every throw at release (fixed with `MIN_PASS_TRAVEL`), interceptions
   were too easy (now `INT_RADIUS` at closest approach), and man defenders walked through unreleased receivers.
 - Play choice is deterministic (rotating `variant`), so bot games are reproducible.

@@ -162,6 +162,7 @@ const AI_BLOCK_ZONE_MARGIN := 1.0        # bot linemen stop this far inside the 
 
 # AI QB
 const AI_QB_THROW_TIME := 2.0
+const AI_QB_COVER_2_CROSSING_ADVANCE := 1.15   # 3v3 Mesh and Slants before the crossing window closes
 const AI_QB_PASS_POWER := 0.65
 const AI_QB_DEPTH_WEIGHT := 0.2
 const AI_QB_PRESSURE := 3.0
