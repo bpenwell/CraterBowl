@@ -10,6 +10,8 @@ extends SkeletonModifier3D
 ## legs never move, so an engaged pair on the move kept sliding with stiff legs).
 ## View-only (no sim state). weight 0 leaves the clip pose untouched; player.gd smooths it.
 
+const Football := preload("res://src/game/art/football.gd")
+
 ## Hand targets and elbow hints in spine_03 space (rig: +Z forward, +Y up, right = -X).
 const TUCK_HAND := Vector3(-0.17, 0.06, 0.13)
 const TUCK_POLE := Vector3(-0.6, -1.0, -0.6)
@@ -101,6 +103,7 @@ const PUSH_TRACK_PREFIX := "Armature/Skeleton3D:"
 var weight := 0.0      # 0 = clip pose, 1 = full carry pose
 var two_hand := false  # passer holding before the throw
 var secure := 0.0      # going down: both arms clamp the ball to the chest, 0..1 (tackle_fall.gd)
+var secure_turf := false   # apply ground clearance while the tackle fall owns the hug
 var look_target := Vector3.ZERO   # skeleton space
 var look_weight := 0.0            # 0 = clip's head, 1 = full look
 var catch_weight := 0.0           # 0 = no catch pose, 1 = full stance/reach
@@ -404,7 +407,27 @@ func hold_ball(sk: Skeleton3D):
 func secure_ball(sk: Skeleton3D):
 	if secure <= 0.0 or weight <= 0.0 or not _rig_ok:
 		return null
-	return sk.get_bone_global_pose(_bones.spine_03) * Transform3D(Basis(), SECURE_BALL)
+	var ball := sk.get_bone_global_pose(_bones.spine_03) * Transform3D(Basis(), SECURE_BALL)
+	if secure_turf:
+		ball.origin += _secure_turf_offset(sk, ball)
+	return ball
+
+## After the ragdoll or get-up blend, follow the same turf correction as the ball socket.
+func clear_secure_grip(sk: Skeleton3D) -> void:
+	if secure <= 0.0 or weight <= 0.0 or not _rig_ok:
+		return
+	var chest := sk.get_bone_global_pose(_bones.spine_03)
+	var offset := _secure_turf_offset(sk, chest * Transform3D(Basis(), SECURE_BALL))
+	if offset == Vector3.ZERO:
+		return
+	var palms := chest.basis * HOLD_HAND_BASIS
+	var blend := weight * secure
+	_reach(sk, "_r", chest * SECURE_WRIST_R + offset, chest.basis * SECURE_POLE_R, blend, palms)
+	_reach(sk, "_l", chest * SECURE_WRIST_L + offset, chest.basis * SECURE_POLE_L, blend, palms)
+
+func _secure_turf_offset(sk: Skeleton3D, ball: Transform3D) -> Vector3:
+	var lift := Football.turf_lift(sk.global_transform * ball)
+	return sk.global_basis.inverse() * (Vector3.UP * lift) if lift > 0.0 else Vector3.ZERO
 
 func _blend(sk: Skeleton3D, bone: int, local: Basis, w: float) -> void:
 	var q := local.orthonormalized().get_rotation_quaternion()

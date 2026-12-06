@@ -21,6 +21,24 @@ static var _mat: ShaderMaterial
 static func radius_at(z: float) -> float:
 	return RADIUS * pow(maxf(0.0, 1.0 - pow(z / HALF_LENGTH, 2.0)), TIP)
 
+## Minimum vertical lift of the unit-scale rendered mesh above the turf.
+static func turf_lift(ball: Transform3D) -> float:
+	if ball.origin.y >= HALF_LENGTH:
+		return 0.0
+	var basis := ball.basis.orthonormalized()
+	var along := absf(basis.z.y)
+	var radial := Vector2(basis.x.y, basis.y.y)
+	# Each ring has the same vertices around its circumference. Project the
+	# vertex nearest to vertical, then find the lowest ring of the symmetric mesh.
+	var sector := TAU / SEGMENTS
+	var angle := radial.angle()
+	var across := radial.length() * cos(angle - snappedf(angle, sector))
+	var extent := HALF_LENGTH * along
+	for i in range(ceili(RINGS * 0.5), RINGS):
+		var z := lerpf(-HALF_LENGTH, HALF_LENGTH, float(i) / RINGS)
+		extent = maxf(extent, z * along + radius_at(z) * across)
+	return maxf(0.0, extent - ball.origin.y)
+
 static func mesh() -> ArrayMesh:
 	if _mesh != null:
 		return _mesh

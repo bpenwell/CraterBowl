@@ -145,6 +145,9 @@ score line) (#235). The jumbotron is #135.
     (0.48 yd in a frame). It is now a weight that eases into the carry.
   - LayToIdle starts on his back. A prone body rolls over during the 0.3 s blend, which reads as
     pushing up.
+  - The football clears the turf during the tackle and rise (#611). Its lowest point depends on
+    the angle of the drawn mesh. If that point crosses the field, the hug socket and wrist
+    targets rise together by the required clearance after the torso is posed.
 - **No hands in the turf through the `LayToIdle` get-up (#457).** The clip alone plants each palm
   with the wrist bone about 0.03 m up, but what blends into it did not: the 0.15 s cross-fade from
   `Slide` (a knockdown that isn't a tackle, such as a Chaosball blow-up) swung a wrist 0.086 m under
