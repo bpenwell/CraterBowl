@@ -46,6 +46,8 @@ var team_tab: Array = []     # ColorRect per team
 var poss: Array = []         # possession pip per team
 var timeout_meters: Array[Control] = []   # #133: drawn available/used bars, one per timeout
 var clock_l: Label
+var clock_start_div: ColorRect
+var clock_end_div: ColorRect
 var down_l: Label
 var play_clock_l: Label
 var play_clock_div: ColorRect
@@ -178,12 +180,14 @@ func _build_scorebug() -> void:
 		row.add_child(cell)
 		if t == 0:
 			row.add_child(_divider())
-	row.add_child(_divider())
+	clock_start_div = _divider()
+	row.add_child(clock_start_div)
 	clock_l = _label(22, Color.WHITE, 700)
 	clock_l.custom_minimum_size.x = Mats.ui_font(700).get_string_size("Q4 0:00", 0, -1, 22).x   # widest live clock (quarters <= 3:00): counting doesn't move the row (#600)
 	clock_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	row.add_child(clock_l)
-	row.add_child(_divider())
+	clock_end_div = _divider()
+	row.add_child(clock_end_div)
 	# Down & distance takes the slack, so the bug keeps one width whether or not the play
 	# clock is up; the clock cell and its divider hide together (no empty cell, no stray rule).
 	down_l = _label(22, Color(1.0, 0.86, 0.35), 700)
@@ -441,6 +445,7 @@ func _track_play(n: String, d: Dictionary) -> void:
 # --- per frame --------------------------------------------------------------
 
 var _last_world
+var _replay_scorebug := preload("res://src/game/replay_scorebug.gd").new()
 
 func refresh(main, delta: float) -> void:
 	var s = main.series
@@ -464,9 +469,17 @@ func refresh(main, delta: float) -> void:
 	if pre_game or s == null:
 		_was_pre_game = true
 		return
+	if main.replay_active:
+		banner_t = 0.0   # #567: the online match can keep running under the replay
+		_animate_banner(delta)
+		_replay_scorebug.refresh(self, main.replay.scoreboard.at(main.replay.time), main.TEAM_COLORS)
+		return
+	if _replay_scorebug.active:
+		_replay_scorebug.restore(self)
+		_text_t = 0.0
+		_prev.clear()
 	_refresh_picker(main, final)
 	scoreboard.visible = main.scoreboard_held
-	if main.replay_active: banner_t = 0.0   # #567: no live banner over a replay (online the match runs on under it)
 	_animate_banner(delta)
 	_text_t -= delta
 	if _text_t > 0.0 and not _was_pre_game:
@@ -554,12 +567,15 @@ func _refresh_field_position(main, final: bool) -> void:
 	field_strip.visible = show_spot and s.state == main.Match.State.SCRIMMAGE and not main.world.is_chaos()
 	if not show_spot:
 		return
-	var yard := roundi(d.los)
-	var length := roundi(d.goal)
-	var territory: int = d.offense_team if yard * 2 < length else 1 - d.offense_team
+	set_field_position(d.los, d.goal, d.offense_team, d.first_down_y)
+
+func set_field_position(los: float, goal: float, offense: int, first_down: float) -> void:
+	var yard := roundi(los)
+	var length := roundi(goal)
+	var territory := offense if yard * 2 < length else 1 - offense
 	spot_l.text = "MIDFIELD" if yard * 2 == length else "%s %d" % [TEAM_ABBR[territory], mini(yard, length - yard)]
 	if field_strip.visible:
-		var marks := Vector2(d.los, d.first_down_y) / float(d.goal)
+		var marks := Vector2(los, first_down) / goal
 		if marks != field_marks:
 			field_marks = marks
 			field_strip.queue_redraw()

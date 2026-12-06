@@ -42,9 +42,12 @@ func apply(result: Dictionary) -> Dictionary:
 static func ordinal(n: int) -> String:
 	return ["1st", "2nd", "3rd", "4th"][clampi(n - 1, 0, 3)]
 
+static func distance_label(n: int, spot: float, line_to_gain: float, goal_y: float) -> String:
+	var dist := "Goal" if line_to_gain >= goal_y else str(maxi(1, roundi(line_to_gain - spot)))
+	return "%s & %s" % [ordinal(n), dist]
+
 func label() -> String:
-	var dist := "Goal" if is_goal_to_go() else str(maxi(1, int(round(distance()))))
 	var yl := int(round(los))
 	var g := int(round(goal))
 	var where := ("OWN %d" % yl) if yl <= g / 2 else ("OPP %d" % (g - yl))
-	return "%s & %s at %s" % [ordinal(down), dist, where]
+	return "%s at %s" % [distance_label(down, los, first_down_y, goal), where]

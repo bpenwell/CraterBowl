@@ -57,6 +57,52 @@ func test_replay_placement_releases_live_chase() -> void:
 	assert_eq(view.position, Vector3(0, 0, -20.75), "later replay samples interpolate normally")
 	view.free()
 
+func test_scoreboard_samples_step_with_the_frame_and_survive_a_round_trip() -> void:
+	var s := _rec()
+	var w: World = s[0]
+	var m: Match = s[1]
+	var r: Replay = s[2]
+	m.score = [3, 7]
+	m.downs.apply({"type": "tackle", "spot": 29.0})
+	for i in 2 * Replay.FRAME_EVERY:
+		r.capture(w, PackedInt32Array(), m)
+	assert_eq(r.scoreboard.samples.size(), 1, "identical recorded frames share a single scorebug sample")
+	var first := r.scoreboard.at(0)
+	m.start(1, 94.0)
+	m.score = [3, 13]
+	for i in Replay.FRAME_EVERY:
+		r.capture(w, PackedInt32Array(), m)
+	var next := r.scoreboard.at(2.0)
+	assert_eq(first[Replay.Scoreboard.Column.DOWN], 2.0)
+	assert_eq(first[Replay.Scoreboard.Column.AWAY], 7.0)
+	assert_eq(first[Replay.Scoreboard.Column.POSSESSION], 0.0)
+	assert_eq(first[Replay.Scoreboard.Column.FIRST_DOWN] - first[Replay.Scoreboard.Column.LOS], 6.0)
+	assert_eq(next[Replay.Scoreboard.Column.POSSESSION], 1.0)
+	assert_eq(next[Replay.Scoreboard.Column.AWAY], 13.0)
+	assert_eq(next[Replay.Scoreboard.Column.FIRST_DOWN], next[Replay.Scoreboard.Column.GOAL], "the line to gain is now the goal line")
+	assert_eq(r.scoreboard.at(1.99), first, "a fractional time before the change uses the earlier state")
+
+	var path := "user://test_replay_scoreboard.replay"
+	assert_true(r.save(path))
+	var loaded := Replay.new()
+	assert_true(loaded.load_file(path))
+	assert_eq(loaded.scoreboard.at(2), next)
+	assert_eq(loaded.scoreboard.at(0), first, "rewinding after load returns the earlier scorebug")
+	_write_stamped(path, 7)
+	assert_true(loaded.load_file(path))
+	assert_true(loaded.scoreboard.at(0).is_empty(), "loading a prior clip discards the earlier clip's scoreboard")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+func test_scoreboard_drops_a_malformed_optional_timeline() -> void:
+	var board := Replay.Scoreboard.new()
+	board.load_samples([PackedFloat64Array([0.0])], 1)
+	assert_true(board.at(0).is_empty())
+	var invalid := PackedFloat64Array()
+	invalid.resize(Replay.Scoreboard.Column.COUNT)
+	invalid[0] = 1.0
+	board.load_samples([invalid], 1)
+	assert_true(board.at(0).is_empty(), "a row outside the recording is ignored")
+
 func test_capture_rate_and_contents() -> void:
 	var s := _rec()
 	var w: World = s[0]

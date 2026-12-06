@@ -1703,7 +1703,7 @@ func _physics_process(delta: float) -> void:
 
 ## One replay tick, with the view's push / catch bits on frame ticks (#374).
 func _record_replay() -> void:
-	replay.capture(world, PlayerNode.replay_bits(world) if replay.frame_due() else PackedInt32Array())
+	replay.capture(world, PlayerNode.replay_bits(world) if replay.frame_due() else PackedInt32Array(), series if drill == null else null)
 
 func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 	whistle_t = whistle_t + delta if world.phase == World.Phase.DEAD else 0.0

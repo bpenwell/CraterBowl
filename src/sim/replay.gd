@@ -49,9 +49,13 @@ const MAX_SPEED := 30.0           # yd/s: faster than this is a move to a new sp
 const MOVE_WINDOW := 1.0         # s of recorded time a move stays in sample(): longer than any the views play
 ## File format version save() stamps. Bump it when the file layout or a field's meaning changes:
 ## load_file refuses a file stamped higher, which a newer build wrote and this one may misread (#382).
-const VERSION := 7
+# v8 is also used by the replay pose work in #561 and #566.
+const VERSION := 9
+const Scoreboard := preload("res://src/sim/replay_scoreboard.gd")
+const ReplayFile := preload("res://src/sim/replay_file.gd")
 
 var frames: Array = []           # Array[PackedFloat32Array]
+var scoreboard := Scoreboard.new()
 ## [{start, end, label, summary, highlight, yards, los, off, kind, tags, context}]. Files from
 ## before B04 only have start/end/label, so readers use .get() with defaults.
 var plays: Array = []
@@ -172,7 +176,7 @@ func _finish(i: int, n: String, d: Dictionary) -> void:
 ## `view_bits[i]` holds athlete i's F_PUSH / F_CATCH / F_LINE bits. Push and catch windows are view
 ## logic (player.gd replay_bits), so the game passes them in; empty = none. frame_due() says
 ## whether this call records a frame, so the game only computes them then.
-func capture(world, view_bits := PackedInt32Array()) -> void:
+func capture(world, view_bits := PackedInt32Array(), match_game = null) -> void:
 	_tick += 1
 	if _tick % FRAME_EVERY != 0:
 		return
@@ -187,6 +191,7 @@ func capture(world, view_bits := PackedInt32Array()) -> void:
 		if a.jump_t > 0.0:
 			bits |= clampi(roundi(a.jump_t * Tick.HZ), 1, F_JUMP_MAX) << F_JUMP_SHIFT
 		f.append_array([a.position.x, a.position.y, float(bits)])
+	scoreboard.capture(frames.size(), match_game)
 	frames.append(f)
 	if _open >= 0:
 		plays[_open]["end"] = frames.size()
@@ -462,27 +467,18 @@ func view_rate(delta: float) -> float:
 
 # --- persistence ---
 func save(path: String) -> bool:
-	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
-	if f == null:
-		return false
-	f.store_var({"version": VERSION, "meta": meta, "plays": plays, "moves": moves, "frames": frames})
-	return true
+	return ReplayFile.write(path, {"version": VERSION, "meta": meta, "plays": plays, "moves": moves,
+		"frames": frames, "scoreboard": scoreboard.samples})
 
 ## False (state untouched, load_error says why) for an unreadable file or one from a newer build.
 func load_file(path: String) -> bool:
-	load_error = ""
-	var f := FileAccess.open_compressed(path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
-	if f == null:
-		load_error = "Couldn't open the replay %s." % path.get_file()
+	var result := ReplayFile.read(path, VERSION)
+	load_error = result.get("error", "")
+	if not load_error.is_empty():
 		return false
-	var d = f.get_var(false)   # never decode objects
-	if not (d is Dictionary) or not (d.get("frames") is Array) or not (d.get("version", 1) is int):
-		load_error = "%s isn't a Crater Bowl replay." % path.get_file()
-		return false
-	load_error = version_problem(d.get("version", 1))
-	if load_error != "":
-		return false
+	var d: Dictionary = result["data"]
 	frames = d["frames"]
+	scoreboard.load_samples(d.get("scoreboard"), frames.size())
 	plays = d.get("plays", [])
 	moves = d.get("moves", [])
 	meta = d.get("meta", {})
@@ -492,9 +488,5 @@ func load_file(path: String) -> bool:
 	reel = []
 	return true
 
-## Why this build can't play a file stamped `version`, or "" when it can. Files saved before the
-## stamp existed have no version key and count as version 1.
 static func version_problem(version: int) -> String:
-	if version > VERSION:
-		return "This replay is from a newer version of Crater Bowl (replay v%d, this build reads up to v%d). Update the game to watch it." % [version, VERSION]
-	return ""
+	return ReplayFile.version_problem(version, VERSION)

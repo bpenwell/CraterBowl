@@ -29,6 +29,12 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 - `--auto-replay=0` turns it off. There's no Settings toggle yet (#36).
 
 ### Instant replay and the replay controls
+
+- The scorebug follows the recorded score and possession. On a Classic scrimmage down it also shows down,
+  distance, field position and the line to gain. Seeking backward restores the values at that frame (#730).
+  Live clocks and timeout meters are hidden during playback. Footage without scorebug samples hides the
+  scorebug entirely. Closing the clip refreshes it with the live match's current values.
+
 | Input | Effect |
 |---|---|
 | V (gamepad Back) | outside a live play: replay the last completed play at 0.5×; at FINAL: the highlight reel; again: exit |
@@ -117,16 +123,19 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - yards (end spot minus LOS, clamped to the goal lines; the offense always attacks +y)
   - a summary, a highlight flag, and the clock/down context
   Label: `Play 7 (Q2 1:12, 3rd & 4 at OWN 30): TOUCHDOWN: pass for 31 yd`.
-- File: zstd-compressed Godot `store_var` of `{version: Replay.VERSION (7), meta: {size, mode}, plays, moves, frames}`. Loading never decodes objects.
+- File: zstd-compressed Godot `store_var` of `{version: Replay.VERSION (9), meta: {size, mode}, plays, moves, frames, scoreboard}`.
+  Loading never decodes objects.
   Version 3 only adds flag bits 4, 8 and 16 in the same float, version 4 the stumble bits, version 5 the ball bits
-  in the phase value, version 6 the Line Play clip bits, and version 7 `moves` and the jump bits. The frame layout is
+  in the phase value, version 6 the Line Play clip bits, and version 7 `moves` and the jump bits. Version 9 adds
+  the optional `scoreboard` timeline. Each row records the first frame where the scorebug state changed, and
+  playback uses the most recent row at or before the current frame. The athlete and ball frame layout is
   unchanged. Older files load with those bits off (no push, reach, signal, stumble or line clip; before version 5 nobody
   holds the ball, so it's drawn at its recorded spot; before version 7 nobody throws or jumps). Version-1 files still
   load; their plays have no tags, so they have no highlights.
   A file with no `version` key counts as version 1 and loads.
 - A file stamped above `Replay.VERSION` came from a newer build and is refused (#382): `load_file` returns false, keeps
-  what was loaded, and sets `load_error` ("This replay is from a newer version of Crater Bowl (replay v8, this build reads
-  up to v7). Update the game to watch it."). Picking one in **Main menu → Replays** keeps you on the menu with that reason
+  what was loaded, and sets `load_error` ("This replay is from a newer version of Crater Bowl (replay v10, this build reads
+  up to v9). Update the game to watch it."). Picking one in **Main menu → Replays** keeps you on the menu with that reason
   in the status tab.
 - The Replays list shows each file's version (`2026-11-29T14-02-11 · v7`), and greys a newer build's file and tags it
   `(newer version)` before you pick it (#502). `src/ui/replay_list.gd` `peek_version` reads the stamp from the file's
@@ -181,12 +190,16 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 - `src/sim/replay.gd` contains:
   - the recorder and the play classifier (summaries, tags, highlights)
   - playback: time, speed, seek, clips, slow-mo tail, reel, frame-step, progress, interpolation
-  - save/load
+  - save/load entry points (the compressed container and version checks are in `src/sim/replay_file.gd`)
 - `src/game/main.gd` contains:
   - `toggle_replay`, `maybe_auto_replay`, `replay_key`, `stop_replay`
   - `replay_camera_pose` / `_replay_camera`, `replay_hud_text`
   - `open_replay`, `_save_replay`, `_render_replay`
-- `src/game/replay_overlay.gd` is the broadcast replay overlay.
+- `src/game/replay_overlay.gd` is the broadcast replay overlay. `src/game/replay_scorebug.gd` reads the frame
+  samples from `src/sim/replay_scoreboard.gd` and updates the match scorebug.
+  `replay_scorebug_test.gd` captures the recorded scorebug on each side of a possession change, the restored
+  live view and an older file with no scorebug. The `replay_scorebug` gameplay segment exercises replay keys,
+  `test_replay.gd` covers save/load, and `net_client.gd` checks the joiner keeps recording the host scorebug.
 - `src/ui/main_menu.gd` has the Replays screen and the post-game "Watch replay" button; `src/ui/replay_list.gd` lists
   its files and labels each row with its version (`list`, `peek_version`, `label`).
 - `src/ui/controls.gd` has the V / gamepad Back binding and the viewer help line.

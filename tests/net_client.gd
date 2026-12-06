@@ -10,6 +10,8 @@ extends SceneTree
 ## --host-loss --in-lobby (#175): the same, but armed after sitting unready in a quiet private
 ## lobby for QUIET_LOBBY (longer than DROP_AFTER: the host's heartbeat must keep it up).
 
+const ScoreColumn := preload("res://src/sim/replay_scoreboard.gd").Column
+
 var main
 var f := 0
 var ok := true
@@ -267,6 +269,10 @@ func _physics_process(_dt: float) -> bool:
 			"joiner paused the clip and stopped sending movement")
 		check(main.replay.frames.size() == replay_frame_count + 12 / main.Replay.FRAME_EVERY,
 			"joiner continued recording during twelve ticks of replay")
+		var recorded: PackedFloat64Array = main.replay.scoreboard.at(main.replay.frames.size() - 1)
+		check(not recorded.is_empty() and recorded[ScoreColumn.HOME] == main.series.score[0]
+			and recorded[ScoreColumn.AWAY] == main.series.score[1] and recorded[ScoreColumn.POSSESSION] == main.world.possession_team(),
+			"joiner records the current host score and possession while its clip is paused")
 		if main.replay_active:
 			_key(KEY_V)
 	# After the first play ends and the next presnap begins, try an illegal defense snap.
