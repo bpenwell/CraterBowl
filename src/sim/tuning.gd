@@ -193,6 +193,8 @@ const AI_SPY_DEPTH := 6.0
 const AI_DEEP_ZONE := 14.0
 const AI_PROTECT_BALL_RANGE := 4.0 # don't sprint with a defender this close
 const AI_SPY_BLITZ_TIME := 3.5     # QB still holding it: the spy attacks
+const AI_QB_DEEP_READ_ADVANCE := 0.2  # read larger Classic Deep Shot before coverage settles
+const AI_QB_LANE_FRACTION := 0.67     # early flight, before the receiver contest
 const AI_QB_MIN_SEPARATION := 1.5
 const AI_QB_MAX_HOLD := 3.2
 

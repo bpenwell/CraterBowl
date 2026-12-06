@@ -13,6 +13,7 @@ const RunAI := preload("res://src/sim/ai_run.gd")
 const Kick := preload("res://src/sim/ai_kick.gd")
 const HotRoute := preload("res://src/sim/ai_hot_route.gd")
 const Moves := preload("res://src/sim/ai_moves.gd")
+const PassingAI := preload("res://src/sim/ai_passing.gd")
 
 ## Test switches, on in every real game. Off, that side's bots get no input for their off-ball
 ## jobs (routes, blocks, coverage, kick lanes, breaking on a pass in the air #353), so a fixture
@@ -364,43 +365,9 @@ func _chaos_pass(world, c) -> void:
 	var from := Vector3(c.position.x, c.position.y, T.RELEASE_HEIGHT)
 	world.throw(c.id, Passing.lead_target(from, best.position, best.velocity, 0.7, world.gravity()), 0.7)
 
-## Throw to the most open eligible receiver after QB_THROW_TIME, or early under pressure.
+## The QB uses the same projected route target to read and throw a pass.
 func _qb_decide(world, qb) -> void:
-	var pressure := INF
-	for d in world.athletes:
-		if d.team != world.offense_team:
-			pressure = minf(pressure, d.position.distance_to(qb.position))
-	# Vary the read slightly per play (deterministic) so drives aren't carbon copies.
-	var pf: Dictionary = profiles[qb.team]
-	var read_time: float = T.AI_QB_THROW_TIME + fmod(world.los_y * 0.37 + world.athletes.size(), 1.0) - 0.4 + pf["read_delay"]
-	if world.play_time < read_time and pressure > T.AI_QB_PRESSURE:
-		return
-	var best = null
-	var best_sep := -INF
-	var best_read := -INF
-	for r in world.athletes:
-		if r.team != world.offense_team or r.id == qb.id or not world.is_eligible_receiver(r):
-			continue
-		if r.position.y <= world.los_y:
-			continue
-		var sep := INF
-		for d in world.athletes:
-			if d.team != world.offense_team:
-				sep = minf(sep, d.position.distance_to(r.position))
-		var read: float = sep + (r.position.y - world.los_y) * T.AI_QB_DEPTH_WEIGHT
-		if read > best_read:
-			best_read = read
-			best_sep = sep
-			best = r
-	if best == null:
-		return
-	# Wait for real separation unless pressured or out of time.
-	if best_sep < T.AI_QB_MIN_SEPARATION and pressure > T.AI_QB_PRESSURE and world.play_time < T.AI_QB_MAX_HOLD + pf["read_delay"]:
-		return
-	var from := Vector3(qb.position.x, qb.position.y, T.RELEASE_HEIGHT)
-	var tgt := _route_lead(world, from, best, pf["pass_power"]) + BotDifficulty.miss(pf, world.los_y, world.play_time)
-	tgt.x = clampf(tgt.x, 1.5, world.field.width - 1.5)   # never lead a receiver out of bounds
-	world.throw(qb.id, tgt, pf["pass_power"], false, false)
+	PassingAI.decide(world, qb, profiles[qb.team], _route_lead)
 
 ## Where receiver r will be after t seconds if he keeps running his route at run speed.
 func predict_on_route(world, r, t: float) -> Vector2:

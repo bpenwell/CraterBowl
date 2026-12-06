@@ -56,6 +56,8 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   Picks the receiver past the line with the best separation + depth (`AI_QB_DEPTH_WEIGHT`), waits for
   `AI_QB_MIN_SEPARATION` (1.5 yd) unless pressured or past `AI_QB_MAX_HOLD` (3.2 s), and leads him along his route
   at `AI_QB_PASS_POWER` (0.65), never toward the sideline.
+  On 5v5 and 7v7 Classic Deep Shot against a built-in zone, he starts looking 0.2 s earlier and ranks
+  receivers with a clear early lane first (#613). The read projects the led pass and the defenders' current velocity.
 - **QB (run call):** hands off to the RB within `AI_HANDOFF_WINDOW` (1.5 s); linemen block toward the called lane.
 - **Receivers:** run their route paths, steer around a defender in the lane, settle at the end of comeback routes.
 - **Linemen:** pass-protect against the nearest free rusher within `PROTECTION_RANGE` (8 yd).
@@ -122,6 +124,16 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   has less than `AI_PASS_CLOCK_MARGIN` (1.2 s) left. See [chaosball.md](chaosball.md).
 
 ## Design decisions
+- **Deep Shot timing and underneath coverage (#613).** Receiver separation by itself misses defenders
+  in the lane. The first two thirds of the predicted flight can rule out a covered target while
+  preserving the ordinary depth and separation ranking among clear targets. Extending the read to
+  every defender's full sprint reach turned every sampled Deep Shot into a checkdown. The lane check
+  alone left the interception counts unchanged. A slightly earlier read gives the QB a chance to
+  throw before the coverage settles. Advancing the read against Cover 1 cost completions in 5v5,
+  so man, blitz and custom defenses keep the normal read. In a headless Normal-bot Classic sample
+  (Godot 4.3 on Linux, 2026-12-05), 20 Cover 2 third downs per size yielded 4 to 0 interceptions in
+  5v5 and 5 to 2 in 7v7. The bots still attempted all 20 passes in each size, with
+  17 and 4 targets at least 10 yd past the line, respectively.
 - Bots obey the same skill rules as humans (no-sprint ball security), so they model good habits.
 - The QB leads receivers along their route; a linear lead threw curls and outs to empty grass.
 - Bot simulations found rule bugs: rushers batted every throw at release (fixed with `MIN_PASS_TRAVEL`), interceptions
