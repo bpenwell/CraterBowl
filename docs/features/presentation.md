@@ -201,6 +201,7 @@ score line) (#235). The jumbotron is #135.
     - At the trip, the chest takes a forward-down impulse of 3.2 forward and 1.6 down (mass x yd/s) per yd/s of run (at least 4 yd/s). So the chest carries on over the trip and the arms swing loose.
     - It's driven off the stumble layer's weight and clock, so live, online and replay take the same path.
     - Each athlete builds his simulator on his first stumble and keeps it: idle means `active` false, with no cost.
+    - The athlete view stops its simulator on `tree_exiting`. This disconnects the physics callback before it tries to read a detached skeleton during roster replacement, such as when opening a saved replay (#723).
     - At most two run at once on the field (`CAP`). Low and medium keep the procedural lean alone.
     - A teleport of more than 1 yd in a frame (a new spot, a replay seek), a tackle fall or the stumble's end stops it.
   - **Two Godot 4.3 facts shaped it.**

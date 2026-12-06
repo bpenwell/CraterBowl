@@ -107,6 +107,12 @@ func test_catch_step_plants_the_trailing_foot_ahead() -> void:
 	v.stumble.step = 0.0
 	v.free()
 
+func test_stumble_ragdoll_stops_when_its_athlete_exits() -> void:
+	var view = _view()
+	assert_true(view.tree_exiting.is_connected(view.stumble_rag.stop),
+		"leaving the tree uses the same cleanup as a normally finished stumble")
+	view.free()
+
 func _view():
 	var a = Athlete.new()
 	a.role = Athlete.Role.RB
