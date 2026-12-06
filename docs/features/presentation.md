@@ -154,8 +154,9 @@ score line) (#235). The jumbotron is #135.
   smallest scale) swings its whole arm up about the shoulder just far enough, so the elbow keeps
   its bend and the body and feet don't move. Rejected: lifting the whole body as the prone dive
   hold does (`_prone_lift`), which would float the feet and pelvis mid get-up; two-bone IK, more
-  than a few centimetres of correction needs; shorter blends, which only shrink the dip. Not
-  covered: the ragdoll's lying pose before the get-up (#487).
+  than a few centimetres of correction needs; shorter blends, which only shrink the dip. The same
+  modifier runs after the physical bones while the tackled carrier hugs the ball (#487). The
+  correction turns the shoulder, and the ball follows the chest socket.
 - **A thrower faces the throw (#467).** The `throw` event carries the target; while the release plays (`_release_t`) `sync()` aims the body at it, turning at `TURN_K_THROW` (45, about 0.07 s) instead of `TURN_K`, so a QB rolling out throws upfield instead of facing the way he ran (144° off before). The throw clip blends in over 0.1 s (0.05 s jumped the hands). `tests/visual/throw_facing_test.gd` (capture `throw-facing`).
 - **Bodies turn, they don't snap; a standing body holds still (#423, #422).** The sim turns an athlete at once. Each tick `place()` moves the drawn facing `1 - exp(-TURN_K * DT)` (`TURN_K` 16) of the way to the sim's, so a 180° cut turns over about 0.2 s (an all-AI match had about 450 single-frame turns over 34°, 150 over 90°). A teleport (new play, replay seek) still snaps. Standing, `sync()` keeps aiming at the last wanted facing (`_want_yaw`): it used to read back the drawn rotation, which `interpolate()` had itself blended from the two targets, so a stopped player flipped between two facings every frame for as long as he stood (0.64 rad per frame in `facing_test`). `_process`'s own velocity turn now runs only for replays (no recorded facing, #209) and the jog back after a fall, where `interpolate()` doesn't set the facing. Tests: `tests/test_render_perf.gd` (a stop mid-turn settles and finishes the turn; a reversal turns at most 45° per tick and faces the new way within 20 ticks; a teleport snaps), `tests/visual/facing_test.gd` (captures `facing-mid-turn`, `facing-standing`; red on the old code with 180° in one frame and 0.64 rad per frame standing).
 - **Presentation never owns rules.** Views mirror sim state and are interpolated per render frame, so the sim stays deterministic and testable headless.
@@ -225,7 +226,7 @@ score line) (#235). The jumbotron is #135.
 - `src/game/art/stumble_pose.gd`: the stumble lean and catch-step after it (#389, #390; tests `tests/test_stumble_pose.gd`, `tests/visual/stumble_test.gd`)
 - `src/game/art/stumble_ragdoll.gd`: the loose upper body while stumbling, high quality (#390; `tests/visual/stumble_ragdoll_test.gd`: `stumble-ragdoll-peak`, `stumble-ragdoll-settled`)
 - `src/game/art/ragdoll_rig.gd`: physical bones and joints, shared by `tackle_fall.gd` and `stumble_ragdoll.gd`
-- `src/game/art/hand_floor.gd`: keeps the wrists out of the turf through the `LayToIdle` get-up (#457; `tests/visual/layto_idle_hands_test.gd` reads both wrists every get-up frame of a knockdown, a tackle and a fumble and wants them at least 0.02 m up; main had -0.086 m and -0.05 m. Captures `layto-idle-hands-knockdown`, `-dead`, `-fumble`)
+- `src/game/art/hand_floor.gd`: keeps the wrists out of the turf through the `LayToIdle` get-up (#457; `tests/visual/layto_idle_hands_test.gd` reads both wrists every get-up frame of a knockdown, a tackle and a fumble and wants them at least 0.02 m up; main had -0.086 m and -0.05 m. Captures `layto-idle-hands-knockdown`, `-dead`, `-fumble`). `tests/visual/tackle_hug_floor_test.gd` checks wrist clearance and the ball socket while the carrier is down (#487).
 - `src/game/art/football.gd`, `football.gdshader`: the football mesh and its seams, laces and stripes (#159)
 - `src/game/art/`: stadium, field, materials, shaders, quality presets
 - `src/game/render_cache.gd`: shared low-poly meshes and materials (lint forbids default-tessellation meshes)
