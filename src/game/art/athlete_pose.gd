@@ -107,6 +107,7 @@ var catch_weight := 0.0           # 0 = no catch pose, 1 = full stance/reach
 var catch_target := Vector3.ZERO  # the ball, skeleton space
 var catch_reach := 0.0            # 0 = ready stance, 1 = hands on the ball
 var catch_dive := 0.0             # 0 = standing catch, 1 = diving catch (player.gd smooths it)
+var hike_weight := 0.0            # center follow-through, driven by the drawn snap
 var kick_phase := -1.0            # 0..1 through the kick swing (player.gd), < 0: no kick
 var push_clip: Animation          # the Push clip (player.gd sets it); null: no push layer
 var push_weight := 0.0            # 0 = playing clip, 1 = Push clip on the upper body
@@ -126,7 +127,7 @@ func _process_modification() -> void:
 	apply(get_skeleton())
 
 func apply(sk: Skeleton3D) -> void:
-	if sk == null or (weight <= 0.0 and look_weight <= 0.0 and catch_weight <= 0.0 and push_weight <= 0.0 and kick_phase < 0.0):
+	if sk == null or (weight <= 0.0 and look_weight <= 0.0 and catch_weight <= 0.0 and push_weight <= 0.0 and kick_phase < 0.0 and hike_weight <= 0.0):
 		return
 	if _bones.is_empty():
 		for n in ["spine_02", "spine_03", "neck_01", "Head", "upperarm_r", "lowerarm_r", "hand_r", "upperarm_l", "lowerarm_l", "hand_l"]:
@@ -159,6 +160,11 @@ func apply(sk: Skeleton3D) -> void:
 		_plan_twist(sk)
 	if look_weight > 0.0:
 		_look(sk)
+	_pose_hands(sk, catching)
+	if hike_weight > 0.0:
+		_hike(sk)
+
+func _pose_hands(sk: Skeleton3D, catching: bool) -> void:
 	if catching:
 		_catch(sk)
 		sk.set_bone_pose_rotation(_bones.spine_02, _twist_q[0])
@@ -181,6 +187,15 @@ func apply(sk: Skeleton3D) -> void:
 		_reach(sk, "_l", chest * SECURE_WRIST_L, chest.basis * SECURE_POLE_L, ws, palms)
 		_open_hand(sk, "_l", ws)
 	_open_hand(sk, "_r", weight)
+
+## Swing the center's arms back from the current pose, about the rig's left-right
+## axis. The legs and torso can already be stepping into the first block.
+func _hike(sk: Skeleton3D) -> void:
+	var swing := Basis(Vector3.RIGHT, deg_to_rad(58.0) * hike_weight)
+	for bone: int in [_bones.upperarm_l, _bones.upperarm_r]:
+		var parent := sk.get_bone_global_pose(sk.get_bone_parent(bone)).basis
+		var target := parent.inverse() * swing * sk.get_bone_global_pose(bone).basis
+		sk.set_bone_pose_rotation(bone, target.orthonormalized().get_rotation_quaternion())
 
 ## Block push: the Push clip's upper-body bone rotations at push_time, blended by push_weight
 ## over the playing clip (the legs keep running). Runs first, so look, catch and carry layer on it.
