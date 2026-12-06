@@ -1,7 +1,7 @@
 extends "res://tests/flow/segment.gd"
 ## #347: the QB presses H to pick a receiver and F to hot-route them through the real key
 ## handler; the route, the HOT tag, the pill and the route art follow, moving it restores
-## the first receiver, and the next down starts clean.
+## the first receiver, and the next down starts clean: no hot route and no H pick (#743).
 
 var art_key := 0
 var left_id := -1
@@ -44,7 +44,17 @@ func steps() -> Array:
 			check(w.phase == w.Phase.LIVE, "Space snaps the hot-routed play")],
 		[30, func():
 			check(not main.hot_route.pill.visible, "the pill hides once live")
+			check(main.hot_route.target_id == -1, "the snap drops the H pick (#743): it was on the RB")
 			flow._force_dead_if_live()
 			flow._key(KEY_ENTER)
 			check(main.world.hot_route_id == -1, "the next down starts with no hot route")],
+		[34, func():
+			var w = main.world
+			check(w.phase == w.Phase.PRESNAP and main.hot_route.active(), "the next down is pre-snap and you can hot-route")
+			check(main.hot_route.target_id == -1, "the next down starts with nobody picked (#743)")
+			check(main.hot_route.label.text.begins_with("HOT ROUTE:"), "the pill asks for a pick: %s" % main.hot_route.label.text)
+			flow._key(KEY_H)
+			check(main.hot_route.target_id == w.receivers_in_order()[0].id, "H starts the cycle at the left WR again")
+			main.configure(5)   # a new match in mid pre-snap: the same ids exist, but the pick is the old match's
+			check(main.hot_route.target_id == -1, "a new match starts with nobody picked (#743)")],
 	]

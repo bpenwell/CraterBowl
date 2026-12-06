@@ -1,5 +1,6 @@
 extends SceneTree
 ## Dev tool: per-play pass outcomes in an all-bot game.
+const Tick := preload("res://src/sim/tick.gd")
 const World := preload("res://src/sim/world.gd")
 const Match := preload("res://src/sim/match.gd")
 const Roster := preload("res://src/sim/roster.gd")
@@ -17,11 +18,11 @@ func _initialize() -> void:
 		if n == "throw":
 			per[w.play_name]["air"] = per[w.play_name].get("air", 0.0) + Vector2(d["target"]).distance_to(w.throw_origin))
 	var dead_t := 0.0
-	for i in int(10.0 * 60 * 60):
-		m.tick(1.0 / 60); ai.presnap_tick(w, [], 1.0 / 60, m.downs.down, m.downs.distance())
-		w.step(ai.think(w, []), 1.0 / 60)
+	for i in int(10.0 * 60 * Tick.RATE):
+		m.tick(Tick.DT); ai.presnap_tick(w, [], Tick.DT, m.downs.down, m.downs.distance())
+		w.step(ai.think(w, []), Tick.DT)
 		if w.phase == World.Phase.DEAD:
-			dead_t += 1.0 / 60
+			dead_t += Tick.DT
 			if dead_t > 0.5: m.next_play(); dead_t = 0.0
 	for k in per:
 		var p: Dictionary = per[k]

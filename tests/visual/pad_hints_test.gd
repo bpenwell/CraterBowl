@@ -57,7 +57,7 @@ func _run() -> void:
 	ret.position = game.ai._landing_point(w)
 	await _frames(39)
 	check(ov.status_l.text == "PRESS SPACE FOR A FAIR CATCH", "keyboard prompt: %s" % ov.status_l.text)
-	_stick(0.9)   # the right stick only aims (main.gd polls it): it marks the pad and does nothing here
+	_stick(0.9)   # the right stick only aims (stick_aim.gd; let go before a frame runs): it marks the pad and does nothing here
 	_stick(0.0)
 	await _hud_tick()
 	check(ov.status_l.text == "PRESS A FOR A FAIR CATCH", "fair catch names A: %s" % ov.status_l.text)

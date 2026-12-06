@@ -21,7 +21,7 @@ Source of truth for "does our game match Gridiron's features" (Steam 708720 / Gr
 | G13 | Chaosball: catch your own pass | world rules + lob | auto |
 | G14 | Chaosball: low gravity | world.gravity() | auto |
 | G15 | Chaosball: pass streak raises TD value (cap 7) | world.streak_points | auto |
-| G16 | Chaosball: pass clock explodes the ball | world._step_pass_clock | auto |
+| G16 | Chaosball: pass clock explodes the ball | ball_flight.step_pass_clock | auto |
 | G17 | Chaosball playable from matchmaking | matchmaker GAMES + host lobby mode | auto |
 | G18 | Ranked climbing, seasons, season-exclusive rewards | ranked.gd | auto |
 | G19 | Extensive stats system | stats.gd | auto |

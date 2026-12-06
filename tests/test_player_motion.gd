@@ -2,7 +2,7 @@ extends "res://tests/test_case.gd"
 
 const PM := preload("res://src/sim/player_motion.gd")
 const T := preload("res://src/sim/tuning.gd")
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 
 func _run(p, input: Vector2, sprint: bool, seconds: float) -> void:
 	for i in int(round(seconds / DT)):

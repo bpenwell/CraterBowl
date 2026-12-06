@@ -7,7 +7,7 @@ extends "res://tests/test_case.gd"
 func test_fireworks_survive_freeing_the_match_scene() -> void:
 	var out := []
 	var code := OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"),
-		"--fixed-fps", "60", "-s", "res://tests/fireworks_free.gd"], out, true)
+		"--fixed-fps", str(Tick.RATE), "-s", "res://tests/fireworks_free.gd"], out, true)
 	var log: String = "".join(out)
 	assert_eq(code, 0, "fireworks_free.gd exit code")
 	assert_true(log.contains("FIREWORKS FREE DONE"), "ran past every fireworks timer")

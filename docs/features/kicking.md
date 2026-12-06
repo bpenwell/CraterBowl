@@ -12,7 +12,7 @@ Every classic match opens with a coin toss. Kickoffs are live plays with coverag
 | Kickoff | From your own 35 (`KICKOFF_SPOT_FRACTION`), or the 20 after a safety. The kicker is on the tee, coverage spreads out, and the receivers form a front row plus two deep returners (`KICKOFF_RETURNER_DEPTH`, their own 10). **Space** or the play clock gives a default kick (`KICKOFF_DEFAULT_POWER` 0.85). **J**/LMB fires an aimed kick on press. The arc previews the kick before you fire. |
 | Kickoff results | Return, touchback → own 25 (`KICKOFF_FRACTION`), out of bounds → own 40 (`KICKOFF_OOB_FRACTION`), or a rolled/downed spot. An unfielded ball that stops for `KICK_REST_TIME` is downed. |
 | Onside | Recovery past `ONSIDE_MIN_TRAVEL` (10 yd) exists as the `world.onside` mutator, **off by default**. Turning it on belongs to #42. |
-| Punt | **K** cycles the kick call on any scrimmage down. The punter lines up `PUNT_DEPTH` 10 yd deep and the returner drops `PUNT_RETURNER_DEPTH` 38 yd past the LOS. A touchback comes out to the 20 (`PUNT_TOUCHBACK_FRACTION`). Fake punts play a normal down. |
+| Punt | **K** (rebindable since #207; gamepad RB + D-pad right) cycles the kick call on any scrimmage down. The punter lines up `PUNT_DEPTH` 10 yd deep and the returner drops `PUNT_RETURNER_DEPTH` 38 yd past the LOS. A touchback comes out to the 20 (`PUNT_TOUCHBACK_FRACTION`). Fake punts play a normal down. |
 | Kick swing (#424) | On the kick (kickoff, punt, field goal) the kicker swings his right leg through the ball: it starts already coming forward with the knee bent, meets the ball about 0.05 s in, follows through high and settles back onto his clip by 0.5 s. A punt or field goal leaves from his right instep, ahead of his body, and a kickoff from the tee (#469). |
 | Kick meter and tee (#68) | While you can kick (kickoff on the tee, or the punt/FG snap in your hands), a stepped power meter of 10 bars stands beside your kicker, to his right as the camera sees it. It lights `ceil(power × 10)` bars (green → amber → red), where power is what the aim distance asks for (`main.kick_power()`), so moving the aim moves the bars; aim at or past the kick's maximum and all 10 light. It is gone when you can't kick (the other team kicking, scrimmage plays, after the kick, replays). On a kickoff the ball stands upright on an orange tee 1 yd ahead of the kicker and 0.7 yd to his left; the empty tee stays on the turf for the rest of the play. |
 | Field goal | **K K**. The holder sets up `FG_HOLD_DEPTH` 7 yd deep. Good = between the uprights and above the 3.3 yd crossbar at the end line. A miss gives the defense the ball at the kick spot, or at its 20 if that's further out. |
@@ -49,7 +49,7 @@ A kickoff or punt return touchdown counts as a special-teams score in the [postg
 - **Tests that assumed the old automatic touchback** were changed to expect live kickoffs. `game_flow` resets to a scrimmage for its legacy steps (`opening_kickoff`), and `net_test`'s host runs `--no-kickoff`.
 
 ## Code and tests
-- `src/sim/world.gd`: `call_kick`, `setup_kickoff`, `kick`, `kick_velocity`, block and rest rules, `signal_fair_catch` / `kick_in_air` and the fair-catch branch of `_field_kick`
+- `src/sim/kicking.gd`: `call_kick`, `setup_kickoff`, `kick`, `launch_velocity`, block and rest rules (`step_air`, `step_free`) and the fair-catch branch of `field_kick`; `World` keeps the entry points and `signal_fair_catch` / `kick_in_air`
 - `src/sim/match.gd`: toss, `_kickoff`, kick outcomes and spots; `huddle` applies the bots' 2-point chart (`src/sim/two_point_chart.gd`, #190)
 - `src/sim/tuning.gd`: `KICK_*`, `PUNT_*`, `FG_*`, `ONSIDE_*`, `AI_FG_MAX`
 - `src/sim/ai.gd`: the 4th-down rule; `src/sim/ai_kick.gd`: bot punt/FG protection and kick (`protect`), kick coverage and returns (`coverage`), `wants_fair_catch` (#588)
@@ -74,5 +74,4 @@ A kickoff or punt return touchdown counts as a special-teams score in the [postg
   - The scoring, clock and match-size tests expect live kickoffs
 
 ## Open issues
-- #172 Kick and punt return touchdowns are credited as defensive TDs
 - #42 C27 Backyard rules / trick plays (onside kick mutator)

@@ -166,8 +166,8 @@ Running into a dive or slide trips you up: you lose speed for a moment, and you 
 ## Code and tests
 - `src/sim/player_motion.gd` — run/sprint speed, stamina, lockout, clamping.
 - `src/sim/athlete.gd` — dive, recovery, dash/spin and jump state (`start_move`, `start_dive`, `start_jump`, `move_charge`).
-- `src/sim/world.gd` — `step_athlete` (charge gain), `evade`, `tackle`, `jump`, `catch_ceiling`, `_check_tackles`,
-  `_check_trips` / `trip_severity` / `trip_tier` (stumbles; the state and `stumble_mult` are in `athlete.gd`).
+- `src/sim/world.gd` — `step_athlete` (charge gain), `evade`, `tackle`, `jump`, `catch_ceiling`. `src/sim/tackling.gd` — `check_tackles`,
+  `check_trips` / `trip_severity` / `trip_tier` (stumbles; the state and `stumble_mult` are in `athlete.gd`).
 - `src/net/protocol.gd` — `apply_action` routes `snap` to `World.jump` in live play; the jump clock rides in the snapshot flags.
 - `src/ui/controls.gd` — action table, rebinding, gamepad map. `src/ui/launch.gd` — gamepad to key translation.
 - `src/game/main.gd` — `read_input` (camera-relative), key handling. `src/game/overlay.gd` — stamina bar, charge circles.

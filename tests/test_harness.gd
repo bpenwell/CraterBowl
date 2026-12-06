@@ -2,6 +2,7 @@ extends "res://tests/test_case.gd"
 ## The rendered harness accepts engine output directories and catches leaked fixture data.
 
 const Harness := preload("res://tests/visual/harness.gd")
+const VisualFreeze := preload("res://src/game/visual_freeze.gd")
 
 func test_visual_guard_skips_only_engine_directories() -> void:
 	var fixture := "user://test_visual_guard"
@@ -32,6 +33,24 @@ func test_isolated_runs_keep_user_data_in_the_temp_dir() -> void:
 	var user := OS.get_user_data_dir().replace("\\", "/")
 	assert_true(user.begins_with(isolated.path_join("")),
 		"user:// %s is outside the isolated XDG_DATA_HOME %s (on Windows, export APPDATA too)" % [user, isolated])
+
+func test_visual_freeze_repeats_randomness_and_pins_shader_time() -> void:
+	# #319: under VISUAL_FREEZE=1 (visual_test.sh) two renders of a case are the same pixels.
+	var key := "rendering/limits/time/time_rollover_secs"
+	var rollover = ProjectSettings.get_setting(key)
+	var was: bool = VisualFreeze.on
+	VisualFreeze.on = false
+	VisualFreeze.apply()
+	assert_eq(ProjectSettings.get_setting(key), rollover, "off: shader TIME runs as in the game")
+	VisualFreeze.on = true
+	VisualFreeze.apply()
+	var first := [randf(), randi()]
+	VisualFreeze.apply()
+	assert_eq([randf(), randi()], first, "on: randf/randi (idle phase, shake, particle seeds) repeat")
+	assert_true(float(ProjectSettings.get_setting(key)) < 0.001, "on: shader TIME wraps under 1 ms")
+	ProjectSettings.set_setting(key, rollover)
+	VisualFreeze.on = was
+	randomize()
 
 func test_harness_runs() -> void:
 	assert_eq(1 + 1, 2, "math")

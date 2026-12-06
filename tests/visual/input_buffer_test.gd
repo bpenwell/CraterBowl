@@ -1,9 +1,10 @@
 extends "res://tests/visual/harness.gd"
 ## #53: two movement packets reach a hosted match between ticks. The host should
 ## apply the cut and release on successive ticks and acknowledge them as applied.
+const Tick := preload("res://src/sim/tick.gd")
 
 const PEER := 7
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 const PAIRS := 24
 
 func _initialize() -> void:
@@ -16,7 +17,7 @@ func _run() -> void:
 	game.set_physics_process(false)
 	game.opening_kickoff = false
 	game.series.start(0, 30.0)
-	game._host_game(30000 + randi() % 20000, {"no_lobby": true})
+	game._host_game(30000 + port_rng.randi() % 20000, {"no_lobby": true})
 	check(game.is_server(), "match is hosted")
 	if not game.is_server():
 		finish()

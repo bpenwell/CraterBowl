@@ -8,7 +8,7 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
-	var port := 30000 + randi() % 2000
+	var port := 30000 + port_rng.randi() % 2000
 	var launch = get_root().get_node("Launch")
 	launch.settings_path = "user://test_host_lost_settings.cfg"   # never leak the name into later cases
 	launch.settings.player_name = "Rookie"   # home screen, not first-run

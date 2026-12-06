@@ -623,12 +623,12 @@ func _screen_practice() -> void:
 		"catching": "Jugs drill: a new route every rep, tighter coverage as you streak. Race to 15 catches.",
 		"passing": "You're the QB. Hit receivers running the playbook.",
 		"tackling": "You're the linebacker. Bring down a live runner.",
-		"scrimmage": "Full 7v7 with bots. No clock, no pressure."}
-	var names := {"hub": "Training ground", "field": "Practice field"}
-	var order: Array = ["hub"] + Drills.STATIONS + ["passing", "tackling", "scrimmage"]
+		"scrimmage": "Full 7v7 with bots. No clock, no pressure.", "duel": "Race a bot to a robot QB's contested throws on a small field. First to 15 catches wins."}
+	var names := {"hub": "Training ground", "field": "Practice field", "duel": "1v1 Catching"}
+	var order: Array = ["hub"] + Drills.STATIONS + ["duel", "passing", "tackling", "scrimmage"]
 	for i in order.size():
 		var k: String = order[i]
-		if i == 4:
+		if i == 5:
 			content.add_child(UITheme.heading("Classic drills", 18, UITheme.CYAN))
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 16)

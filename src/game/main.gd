@@ -23,6 +23,7 @@ const Controls := preload("res://src/ui/controls.gd")
 const MatchConfig := preload("res://src/sim/match_config.gd")
 const Lobby := preload("res://src/net/lobby.gd")
 const Drills := preload("res://src/sim/drills.gd")
+const CatchDuel := preload("res://src/sim/catch_duel.gd")   # 1v1 Catching (#23), practice kind "duel"
 const Stats := preload("res://src/sim/stats.gd")
 const Leaderboard := preload("res://src/sim/leaderboard.gd")
 const Ranked := preload("res://src/sim/ranked.gd")
@@ -169,6 +170,9 @@ const PlaybookCaller := preload("res://src/game/components/playbook_caller.gd")
 const Sfx := preload("res://src/game/components/sfx.gd")
 const PlayPractice := preload("res://src/game/components/play_practice.gd")
 const ReplayMotion := preload("res://src/game/components/replay_motion.gd")
+const StickAim := preload("res://src/game/components/stick_aim.gd")
+const DuelResult := preload("res://src/game/components/duel_result.gd")
+const Rematch := preload("res://src/game/components/rematch.gd")
 var ctx = GameContext.new(self)
 var components: Array = []
 var route_art: RouteArt
@@ -177,6 +181,7 @@ var hot_route: HotRoute   # #347: the QB's H/F hot route
 var playbooks: PlaybookCaller   # your custom playbooks in this match (the play-call menu reads them)
 var sfx: Sfx   # in-match sound cues (#543)
 var play_practice: PlayPractice   # playbook practice (#544): yard line, reps, in-place editor
+var rematch: Rematch   # #26: the vote at the final whistle of an online match
 var route_mesh: ImmediateMesh:   # tests read the route art's mesh
 	get: return route_art.mesh
 var input_override = null   # tests/bots: Vector2 replaces keyboard movement
@@ -264,6 +269,10 @@ func _ready() -> void:
 	sfx = add_component(Sfx.new())
 	play_practice = add_component(PlayPractice.new())
 	add_component(ReplayMotion.new())
+	add_component(StickAim.new())
+	add_component(DuelResult.new())   # 1v1 Catching's result screen (#23)
+	rematch = add_component(Rematch.new())
+	add_component(preload("res://src/game/components/body_spacing.gd").new())   # drawn bodies a body apart (#458)
 	for v in views:
 		v.sync()
 	camera = Camera3D.new()
@@ -306,7 +315,7 @@ func configure(size: int, practice: String = "", mode: String = "classic") -> vo
 	match_size = 3 if match_mode == "chaosball" else MatchConfig.normalize(size)
 	drill = null
 	if practice != "":
-		drill = Drills.new()
+		drill = (CatchDuel if practice == "duel" else Drills).new()
 		drill.load_bests(training_path)
 		match_size = match_size if practice == "plays" else 7   # #544: the playbook's size
 	for r in [field_root, athlete_root]:
@@ -825,6 +834,9 @@ func match_overview() -> Dictionary:
 func finish_postgame() -> void:
 	if postgame_done:
 		return
+	if rematch.holds():   # #26: a rematch voter stays on the stage until the vote is decided
+		if postgame: postgame.hint_box.hide()
+		return
 	postgame_done = true
 	var ov := match_overview()
 	print("POSTGAME done -> lobby overview: %s" % str(ov["score"]))
@@ -834,6 +846,26 @@ func finish_postgame() -> void:
 	var launch := get_node_or_null("/root/Launch")
 	if launch and launch.from_menu:
 		launch.go_to_menu("", ov)
+
+## #26: the rematch vote passed (host) or the host said so (client): a new match in this session,
+## every human on the same athlete, so the same teams. Quarter length, names and looks carry over.
+## The client's input seq carries on too, so the host's acks stay valid without a new welcome.
+func start_rematch() -> void:
+	var seats := {LOCAL_PLAYER: my_id}
+	if is_server():
+		seats.merge(net.peer_athlete)
+		net.broadcast_event("rematch", {})   # first: configure() sends the new match's looks
+	var quarter := series.clock.quarter_length
+	var seq := predictor.seq
+	configure(match_size, "", match_mode)
+	series.clock.quarter_length = quarter
+	series.clock.reset()
+	predictor.seq = seq
+	for id in seats:
+		roster.claim(id, roster.slot_of_athlete(seats[id]))
+	my_id = seats[LOCAL_PLAYER]
+	set_controlled(my_id)
+	print("NET rematch started: seats %s" % str(seats))
 
 ## Ctrl held on release = lob (high arc; catch your own pass in Chaosball).
 var lob_override = null
@@ -1148,6 +1180,7 @@ func lobby_key(keycode: int) -> void:
 			changed = lobby.set_setting(LOCAL_PLAYER, "mode", "chaosball" if lobby.settings.get("mode", "classic") == "classic" else "classic")
 		KEY_I:
 			changed = lobby.set_setting(LOCAL_PLAYER, "pass_marker", not lobby.settings["pass_marker"])
+		KEY_O: changed = lobby.set_setting(LOCAL_PLAYER, "opponent_names", not lobby.settings["opponent_names"])   # #505
 		KEY_H:
 			var choices := Lobby.QUARTER_MINUTES
 			var i := (choices.find(lobby.settings["quarter_minutes"]) + 1) % choices.size()
@@ -1258,10 +1291,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)):
 		if Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
 			_mid_drag += e.relative.length()
-		camera_orbit = wrapf(camera_orbit - e.relative.x * 0.004, -PI, PI)
-		cam_yaw = _camera_target_yaw()
-		aim_distance = clampf(aim_distance - e.relative.y * 0.22, 2.0, 65.0)
-		_update_aim()
+		orbit_aim(e.relative)
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if pov_active():
 			_set_charging(e.pressed)   # hold = power (distance), release = throw
@@ -1314,6 +1344,13 @@ var mouse_captured_override = null
 func mouse_captured() -> bool:
 	return mouse_captured_override if mouse_captured_override != null else Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 
+## Follow camera turn + aim range (pixels of mouse motion; the right stick feeds it too, #33).
+func orbit_aim(rel: Vector2) -> void:
+	camera_orbit = wrapf(camera_orbit - rel.x * 0.004, -PI, PI)
+	cam_yaw = _camera_target_yaw()
+	aim_distance = clampf(aim_distance - rel.y * 0.22, 2.0, 65.0)
+	_update_aim()
+
 ## POV mouse look (pixels of mouse motion). aim_yaw: + = right of downfield.
 func look(rel: Vector2) -> void:
 	aim_yaw = wrapf(aim_yaw + rel.x * POV_SENS, -PI, PI)
@@ -1331,7 +1368,6 @@ func taunt(id: String) -> bool:
 	if id == "" or in_lobby() or replay_active:
 		return false
 	return do_action({"a": "emote", "e": id})
-
 
 func _on_world_event(n: String, d: Dictionary) -> void:
 	if pres:
@@ -1394,13 +1430,13 @@ func _marker(c: Color, n: String) -> MeshInstance3D:
 	field_root.add_child(mi)
 	return mi
 
-## Defense pre-snap HUD: stance state for the local athlete. `roam_key` (from
-## roam_hint_key) adds the first-time "<key> ×2 TO ROAM" hint to a set defender (#183).
+## Defense pre-snap status pill (overlay.gd, #307): stance state for the local athlete. `roam_key`
+## (from roam_hint_key) adds the first-time "<key> ×2 TO ROAM" hint to a set defender (#183).
 static func presnap_defense_prompt(a, roam_key := "") -> String:
 	if a == null:
 		return "PRE-SNAP"
 	if a.role == Athlete.Role.DL:
-		return "PRE-SNAP (hold your stance)"
+		return "PRE-SNAP: HOLD YOUR STANCE"
 	if not a.set_lock:
 		return "PRE-SNAP: ROAMING"
 	return "PRE-SNAP: SET" if roam_key == "" else "PRE-SNAP: SET  ·  %s ×2 TO ROAM" % roam_key
@@ -1593,11 +1629,11 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			do_action({"a": "kick_call", "k": World.KICK_CALLS[ki]})
 		KEY_E:
 			do_action({"a": "spin", "s": 1})
-		KEY_G:
-			do_action({"a": "handoff"})
+		KEY_G: do_action({"a": "handoff"})
 		KEY_H:   # pre-snap QB on a pass play: pick the hot-route receiver (#347); live: pitch (#556)
 			if not hot_route.cycle_target():
 				do_action({"a": "pitch"})
+		KEY_Z: do_action({"a": "motion", "t": hot_route.target_id})   # #348: the QB's motion (the man H picked, else the left WR)
 		KEY_X:
 			open_taunt_wheel()   # C is Low (#517), read as a held key in _physics_process
 		KEY_T:
@@ -1698,6 +1734,8 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 			if act is Dictionary and act.get("a", "") == "look":
 				peer_looks[pa[0]] = Cosmetics.sanitize_look(act.get("look", {}))
 				_sync_looks()
+			elif act.get("a", "") == "rematch":
+				rematch.vote_from(pa[0])
 			else:
 				Protocol.apply_action(series, pa[1], act)
 	if world.phase == World.Phase.PRESNAP:
@@ -1709,6 +1747,7 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 	ai.snaps_on_clock = drill == null
 	if drill == null and AI.offense_is_bot(world, humans):
 		series.huddle(AI.huddle_seconds(world, snap_delay))
+	if drill == null: AI.Moves.timeout(series, humans)   # #208: a trailing bot team stops a running clock late
 	ai.presnap_tick(world, humans, delta, series.downs.down, series.downs.distance(), snap_delay)
 	var inputs := ai.think(world, humans)
 	if drill != null:
@@ -1957,10 +1996,6 @@ func _process(delta: float) -> void:
 		scoreboard_held = false
 	if taunt_wheel.open and (menu_open or replay_active or in_lobby()):
 		taunt_wheel.close()
-	if pov and not taunt_wheel.open and not Input.get_connected_joypads().is_empty():
-		var rs := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
-		if rs.length() > 0.2:
-			look(rs * delta * 900.0)   # right stick = POV look
 	pov_w = move_toward(pov_w, 1.0 if pov else 0.0, delta * 3.0)
 	if crosshair:
 		crosshair.visible = pov and not replay_active
@@ -1980,8 +2015,6 @@ func _process(delta: float) -> void:
 	if world.offense_team != my_team and not world.defensive_call.is_empty():
 		side += " | CALL: %s" % World.DefensivePlaybook.CALLS[world.defensive_call].name
 	var phase_name: String = ["PRE-SNAP", "LIVE", "DEAD"][world.phase]
-	if world.offense_team != my_team and world.phase == World.Phase.PRESNAP:
-		phase_name = presnap_defense_prompt(world.get_athlete(my_id), roam_hint_key())
 	if world.phase == World.Phase.DEAD and last_whistle != "":
 		phase_name = "%s at %.1f" % [last_whistle, world.dead_ball_spot.y]
 	var situation: String = series.downs.label()
@@ -1992,7 +2025,7 @@ func _process(delta: float) -> void:
 	elif series.state == Match.State.TOSS:
 		situation = "COIN TOSS: %s wins" % ("HOME" if series.toss_winner == 0 else "AWAY")   # no key hints (#129)
 	if world.offense_team == my_team and series.state == Match.State.SCRIMMAGE and not world.is_chaos():
-		side += " | KICK: %s [K]" % {"": "none", "punt": "PUNT", "fg": "FIELD GOAL"}.get(world.kick_play, world.kick_play)
+		side += " | KICK: %s [%s]" % [{"": "none", "punt": "PUNT", "fg": "FIELD GOAL"}.get(world.kick_play, world.kick_play), Controls.hint("kick_call")]
 	banner_t = maxf(0.0, banner_t - delta)
 	if banner_t > 0.0:
 		phase_name = banner + "  " + phase_name
@@ -2010,7 +2043,7 @@ func _process(delta: float) -> void:
 		if is_client() and net.refused_reason != "":
 			hud.text = "COULDN'T JOIN THE MATCH\n%s%s" % [net.refused_reason, "" if net.version_refused else "\n\nAsk the host for a bigger match, or try again later."]
 			return
-		var host_keys := ("\nHost: [3/5/7] size   [M] mode   [%s] quarter length   [I] pass marker" % Controls.hint("pitch")) if is_server() else ""
+		var host_keys := ("\nHost: [3/5/7] size   [M] mode   [%s] quarter length   [I] pass marker   [O] opponent names" % Controls.hint("pitch")) if is_server() else ""
 		var lobby_text := "PRIVATE MATCH LOBBY   Invite code: %s\n%s\n[%s] ready. Starts when everyone is ready.%s" % [lobby.code, lobby.summary(), Controls.hint("next"), host_keys]
 		if is_server() and lobby.notice != "":
 			lobby_text += "\n" + lobby.notice

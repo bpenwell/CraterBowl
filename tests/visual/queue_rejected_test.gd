@@ -18,7 +18,7 @@ func _run() -> void:
 	var mm = MMServer.new()
 	mm.name = "TestMM"
 	root.add_child(mm)
-	var port := 32000 + randi() % 2000
+	var port := 32000 + port_rng.randi() % 2000
 	check(mm.start(port) == OK, "matchmaker listening on %d" % port)
 	launch.start_game({"queue": "nosuchmode", "mm": "127.0.0.1:%d" % port, "size": 5})
 	var searched := false

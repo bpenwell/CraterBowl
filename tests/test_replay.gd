@@ -9,7 +9,7 @@ const AI := preload("res://src/sim/ai.gd")
 const PlayerNode := preload("res://src/game/player.gd")
 const Ball := preload("res://src/sim/ball.gd")
 const T := preload("res://src/sim/tuning.gd")
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 
 func _rec() -> Array:
 	var w := World.new()
@@ -257,7 +257,7 @@ func test_capture_records_the_jump() -> void:
 		w.step({}, DT)
 		r.capture(w)
 	var flags := _flags(r, wr.id)
-	assert_near(Replay.jump_left_of(flags), wr.jump_t, 0.5 / 60.0 + 0.001, "time left at the peak")
+	assert_near(Replay.jump_left_of(flags), wr.jump_t, 0.5 / Tick.HZ + 0.001, "time left at the peak")
 	assert_eq(flags & ((1 << Replay.F_JUMP_SHIFT) - 1), 0, "the jump bits leave the others alone")
 	assert_eq(Replay.jump_left_of(_flags(r, w.find_role(1, 5).id)), 0.0, "a standing athlete records no jump")
 	var at: int = r.frames.size() - 3
@@ -288,7 +288,7 @@ func test_capture_records_the_jump() -> void:
 	r.time = down + 1.0
 	r.speed = 0.25
 	assert_near(r.sample()["landed"][wr.id].y, 6.0 + wr.speed(), 0.5, "the recorded speed, whatever the playback speed")
-	assert_true(roundi(T.JUMP_TIME * 60.0) <= Replay.F_JUMP_MAX, "a whole jump fits its bits")
+	assert_true(roundi(T.JUMP_TIME * Tick.HZ) <= Replay.F_JUMP_MAX, "a whole jump fits its bits")
 	var all := Replay.stumble_bits(3, 1.0) | Replay.F_JUMP_MAX << Replay.F_JUMP_SHIFT | 15 << 13 | 31
 	assert_eq(int(PackedFloat32Array([float(all)])[0]), all, "every flag bit survives the frame's float32")
 
@@ -301,7 +301,7 @@ func test_sample_reads_speed_and_time_down_from_the_frames() -> void:
 	var a = w.athletes[2]
 	var b = w.athletes[3]
 	for t in 60:
-		a.position = Vector2(10.0, 20.0 + 9.0 * t / 60.0)
+		a.position = Vector2(10.0, 20.0 + 9.0 * t / Tick.HZ)
 		if t >= 58:
 			b.position += Vector2(20.0, 0.0)   # moved to a new spot
 		a.dive_t = 0.1 if t >= 20 and t < 30 else 0.0

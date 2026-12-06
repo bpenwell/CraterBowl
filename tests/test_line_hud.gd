@@ -11,7 +11,7 @@ const LineHud := preload("res://src/game/components/line_hud.gd")
 const P := preload("res://src/net/protocol.gd")
 const HeadlessMeshGuard := preload("res://src/game/headless_mesh_guard.gd")
 const T := preload("res://src/sim/tuning.gd")
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 const SNAPSHOT_EVERY := 2   # main.SNAPSHOT_EVERY
 
 ## Same pair as test_line_play.gd: a bot OL 0.9 yd in front of a DL, facing him; the C has the ball.
@@ -225,7 +225,7 @@ func test_hud_bars_and_cue() -> void:
 	assert_eq(hud.pushes, pushes, "no uniform pushes when nothing changed")
 	# The cue pops, then fades out.
 	for i in 60:
-		hud.on_frame(1.0 / 60.0)
+		hud.on_frame(Tick.DT)
 	assert_eq(hud.live_cues(), [], "cue gone after CUE_TIME")
 	assert_true(not hud.labels[0].visible, "label hidden")
 	# Seen from the rusher's team, the same pair reads the other way.

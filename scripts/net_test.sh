@@ -14,6 +14,7 @@ esac
 host_profile="$godot_profile_dir/host.json"
 client_profile="$godot_profile_dir/client.json"
 . scripts/wait_lib.sh   # wait_for / log_has / show_logs / kill_tree: deadline polls, never fixed counts (#283)
+source scripts/engine_errors.sh   # the one ERROR: matcher (#280); every log is checked at the end
 # host_up PID PORT LOG: wait for the host's "NET host on PORT: ..." line; true only if it says OK.
 host_up() { wait_for "$WAIT_SECS" "$1" log_has "NET host on $2: " "$3" && log_has "NET host on $2: OK" "$3"; }
 "$GODOT" --headless --path . --import >/dev/null 2>&1 || true
@@ -35,8 +36,8 @@ timeout $((35 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_clie
 status=$?
 kill_tree "$HOST"; wait "$HOST" 2>/dev/null
 grep -E "NET " .net-client.log
-if [ $status -ne 0 ] || grep -E "SCRIPT ERROR|Parse Error" .net-client.log .net-host.log | grep -q .; then
-  grep -E "SCRIPT ERROR|Parse Error|at: " .net-client.log .net-host.log | head; show_logs .net-client.log .net-host.log; echo "NET TEST FAIL"; exit 1
+if [ $status -ne 0 ]; then
+  show_logs .net-client.log .net-host.log; echo "NET TEST FAIL"; exit 1
 fi
 # #102: the host keys ranked records by the joiner's install id, sent as a lobby action.
 CID=$(grep -oE "NET client install id [0-9a-f]{16,32}" .net-client.log | awk '{print $5}')
@@ -44,6 +45,11 @@ if [ -z "$CID" ] || ! grep -q "NET host got install id $CID" .net-host.log; then
   echo "NET TEST FAIL: host didn't receive the client's install id (client '${CID:-<none>}', host: $(grep 'NET host got install id' .net-host.log | head -1))"; exit 1
 fi
 echo "NET install id reached the host: $CID"
+# #26: both voted Rematch at FINAL; the host's new match must keep every human's seat (the client checks its own side).
+if ! grep -q "NET host rematch seats kept" .net-host.log; then
+  echo "NET TEST FAIL: rematch seats ($(grep -E 'NET (host rematch|rematch started)' .net-host.log | head -2))"; exit 1
+fi
+grep -E "NET (host rematch|rematch started)" .net-host.log
 # host_loss LABEL PORT HOST_LOG CLIENT_LOG CLIENT_ARGS HOST_ARGS...: a client (net_client.gd
 # --host-loss) whose host dies (SIGKILL: no goodbye packet) once the client says it's armed must
 # return to the menu with "Host disconnected" (#56). #86: the client's silence watchdog, not ENet's
@@ -66,8 +72,8 @@ host_loss() {
   wait "$CLIENT"; status=$?
   rm -f "$ARMED"
   grep -E "NET " "$clog"
-  if [ $status -ne 0 ] || grep -E "SCRIPT ERROR|Parse Error" "$clog" | grep -q .; then
-    grep -E "SCRIPT ERROR|Parse Error|at: " "$clog" | head; show_logs "$clog" "$hlog"; echo "NET TEST FAIL ($label)"; exit 1
+  if [ $status -ne 0 ]; then
+    show_logs "$clog" "$hlog"; echo "NET TEST FAIL ($label)"; exit 1
   fi
   if ! grep -q "NET host lost (silent" "$clog"; then
     echo "NET TEST FAIL ($label): the silence watchdog didn't fire ($(grep 'NET host lost' "$clog"))"; exit 1
@@ -90,19 +96,20 @@ timeout $((30 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_vers
 status=$?
 kill_tree "$HOST"; wait "$HOST" 2>/dev/null
 grep -E "NET " .net-version.log
-if [ $status -ne 0 ] || grep -E "SCRIPT ERROR|Parse Error" .net-version.log .net-host3.log | grep -q . || ! grep -q "NET refused peer .*Update Crater Bowl" .net-host3.log; then
-  grep -E "SCRIPT ERROR|Parse Error|at: |NET refused" .net-version.log .net-host3.log | head; show_logs .net-version.log .net-host3.log; echo "NET TEST FAIL (version mismatch)"; exit 1
+if [ $status -ne 0 ] || ! grep -q "NET refused peer .*Update Crater Bowl" .net-host3.log; then
+  grep -E "NET refused" .net-version.log .net-host3.log | head; show_logs .net-version.log .net-host3.log; echo "NET TEST FAIL (version mismatch)"; exit 1
 fi
 # #513: a peer seated mid-down gets the custom calls already in effect (one process: main hosts, a bare client joins).
 timeout $((30 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_late_join.gd -- --port=$((PORT + 3000)) --no-kickoff --profile-file="$host_profile" > .net-late-join.log 2>&1
 status=$?
 grep -E "NET (FAIL|LATE)" .net-late-join.log
-if [ $status -ne 0 ] || grep -E "SCRIPT ERROR|Parse Error" .net-late-join.log | grep -q .; then
+if [ $status -ne 0 ]; then
   show_logs .net-late-join.log; echo "NET TEST FAIL (late join)"; exit 1
 fi
-# #622: hosts end by kill_tree (no engine teardown), so an engine ERROR: in a host log is real.
-source scripts/engine_errors.sh   # the matcher smoke.sh and visual_test.sh use (#280)
-for log in .net-host.log .net-host2.log .net-host3.log .net-host4.log; do
+# Any engine ERROR: fails, script errors included. Hosts end by kill_tree (no engine teardown, #622);
+# Clients quit normally; net_client.gd drains its sounds first, or one still playing leaks at exit (#659).
+for log in .net-client.log .net-hostloss.log .net-lobbyloss.log .net-version.log .net-late-join.log \
+    .net-host.log .net-host2.log .net-host3.log .net-host4.log; do
   engine_errors "$log" && { echo "NET TEST FAIL: engine errors in $log"; exit 1; }
 done
 # #645: Godot warns when an unreliable packet (a snapshot) passes ENet's MTU and gets fragmented.

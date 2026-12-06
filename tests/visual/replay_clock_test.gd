@@ -4,6 +4,7 @@ extends "res://tests/visual/harness.gd"
 ## stepping back doesn't turn the runner around. A diver stays down however long the pause.
 ## Both are staged on the sim and recorded through replay.capture. Captures: replay-paused-sprint,
 ## replay-paused-prone.
+const Tick := preload("res://src/sim/tick.gd")
 
 const PlayerNode := preload("res://src/game/player.gd")
 const T := preload("res://src/sim/tuning.gd")
@@ -64,7 +65,7 @@ func _sprint_part() -> void:
 	var from := Vector2(world.field.width * 0.2, world.los_y - 10.0)
 	var start := _record(120, func(t: int) -> void:
 		a.velocity = Vector2(0.0, SPEED)
-		a.position = from + a.velocity * (t / 60.0))
+		a.position = from + a.velocity * (t / Tick.HZ))
 	var view = game.views[a.id]
 	a.velocity = Vector2.ZERO   # live he stands still, so only the recording can make him run
 	_open(start)
@@ -108,7 +109,7 @@ func _dive_part() -> void:
 	var a = world.find_role(0, game.Athlete.Role.RB)
 	var at := Vector2(world.field.width * 0.35, world.los_y - 14.0)
 	var dive_ticks := 20
-	var lie_ticks := int(T.DIVE_RECOVER * 60.0)
+	var lie_ticks := int(T.DIVE_RECOVER * Tick.HZ)
 	var start := _record(20 + dive_ticks + lie_ticks, func(t: int) -> void:
 		a.position = at
 		a.dive_t = 0.1 if t >= 20 and t < 20 + dive_ticks else 0.0

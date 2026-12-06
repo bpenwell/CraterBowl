@@ -77,13 +77,18 @@ static func step(w, dt: float) -> void:
 
 ## Everyone to his spot at once (the snap, or a new down set up while still huddled).
 static func line_up_now(w) -> void:
+	for team in 2:
+		line_up(w, team)
+
+## `team` to its spots at once (#348: the QB's motion call sets his offense first).
+static func line_up(w, team: int) -> void:
 	for id in w.lineup:
 		var a = w.get_athlete(id)
-		a.position = w.lineup[id][0]
-		a.velocity = Vector2.ZERO
-		a.facing = w.lineup[id][1]
-	for team in 2:
-		_finish(w, team)
+		if a.team == team:
+			a.position = w.lineup[id][0]
+			a.velocity = Vector2.ZERO
+			a.facing = w.lineup[id][1]
+	_finish(w, team)
 
 static func _finish(w, team: int) -> void:
 	_set_state(w, team, NONE)

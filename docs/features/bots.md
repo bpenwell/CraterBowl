@@ -43,7 +43,12 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   defense's spots. Bot defenses never call a blitz (`DefensivePlaybook.suggest`), so all-bot games never show it.
 - Defensive calls are suggested for every defense (bot or human) by `DefensivePlaybook.suggest`: Goal Line Zone within
   `DEFENSE_GOAL_LINE_RANGE` (5 yd) of the goal, Deep Zone on 3rd/4th with ≥ 15 to go and ≤ 60 s left in the half, else Cover 2.
-- Bots never call timeouts, never choose the 2-point try, and never use spin or dash.
+- **Late timeouts (#208).** A bot team (no human on it) that trails in the last minute of a half
+  (`Clock.WARNING_TIME`, 60 s, so after the one-minute warning; Q2 or Q4) calls a timeout whenever the clock runs
+  after a play that ended in bounds, until it has none left. It uses the human's rule (`Match.call_timeout`), on
+  offense or defense; a leading or tied bot team lets the clock run. Host-side: `AIMoves.timeout`, called from
+  `main._step_authoritative` every host tick of a match. Bots pick the try from the 2-point chart (#190,
+  [kicking.md](kicking.md)).
 
 ### Offense
 - **QB (pass):** drifts away from the nearest rusher inside 4 yd, never past the line. Throws after a read time of
@@ -56,6 +61,16 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 - **Linemen:** pass-protect against the nearest free rusher within `PROTECTION_RANGE` (8 yd).
 - **Ball carrier:** runs for the end zone, jukes defenders in a 5-yd lane, stays 2 yd off the sideline, and doesn't
   sprint while any opponent is within `AI_PROTECT_BALL_RANGE` (4 yd) (fumble ball security).
+- **Spin and dash (#208).** A tackler diving at a bot carrier within `REACT_RANGE` (3 yd) draws a move, the
+  same `World.spin` / `World.evade` a human's Q/E and dash keys use, paid with a move charge (two a play, plus one
+  per 20 yd run): a spin to the side away from the dive (a dive can't tackle a spinning carrier), or a dash square
+  off the dive's line on the side he's drifting to, toward the field when that would leave it. Not every dive:
+  `AIMoves.response` hashes the carrier, the diver and the dive's tick into a spin (`SPIN_PCT` 25 %), a dash
+  (`DASH_PCT` 20 %) or no move, times the team's difficulty `moves` knob (Easy 0.5, Hard 1.5; below), so a dive
+  always gets the same answer and all-bot games stay deterministic.
+  Measured in `test_moves_gain_yards_over_the_old_carrier` (16 open-field pursuits from every side, 1.5 s each):
+  123 yd and 6 tackles with moves against 83 yd and 10 tackles with empty meters. An all-bot 4-minute game shows
+  about 11 spins and 7 dashes in 34 plays. A human carrier never gets bot moves. Pocket QBs don't move yet.
 - **Teammates of the carrier** move between him and the nearest pursuer; blocks form on contact.
 
 ### Defense
@@ -92,9 +107,12 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 | `cover_reaction` / `cover_trail` (coverage) | 0.5 s / 1.8 yd | 0.25 / 0.8 | 0.1 / 0.3 | man coverage lag and cushion |
 | `zone_squeeze` (coverage) | 0 | 0 | 0.2 | zone landmark shaded 20 % toward the nearest receiver within 8 yd |
 | `chasers` (coverage) | 1 | 2 | 2 | defenders per side who break on a thrown ball |
+| `moves` (carrier, #208) | 0.5 | 1 | 1.5 | scales how often a bot carrier spins or dashes away from a dive |
 
 - **Measured** (`tests/test_bot_difficulty.gd`, 7v7 drive shootouts from 8 spots between midfield and the opponent 22,
   each side driving once per spot; 2026-11-29): Hard v Easy 6-1 (+18 pts), Hard v Normal 3-0 (+9), Normal v Easy 3-0 (+9).
+  With #208's carrier moves, from 16 spots (midfield to the opponent 20, every 2 yd; 2026-12-04): Hard v Easy 6-2 (+21),
+  Hard v Normal 8-3 (+27), Normal v Easy 6-2 (+15). Without moves the same 16 spots gave 8-3 (+21), 6-4 (+3), 5-4 (−6).
   A per-snap probe while tuning (60 pass snaps each, value = yards, TD 25, turnover −15) had Normal v Normal at 1.9,
   Easy offense v Normal about 0.7 (9 INTs), Normal offense v Easy defense about 5, Normal offense v Hard defense about 1.
 - Hard's edge comes mostly from offense at 5v5 and 3v3: `zone_squeeze` barely moves those fields (#490 notes a 3v3 bot INT problem).
@@ -132,6 +150,7 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   `src/sim/ai_steer.gd` — stateless steering it calls: arrive, pursue (and dive), spy, run the ball, escort, block (#410).
   `src/sim/ai_kick.gd` — punts, field goals and kickoffs: protection, the bot kick, coverage, returns, fair catch (#588).
   `src/sim/ai_hot_route.gd` — the bot QB's pre-snap blitz read and hot route (#482).
+  `src/sim/ai_moves.gd` — the bot carrier's spin and dash, and a trailing bot team's late timeout (#208).
 - `src/sim/defensive_playbook.gd` — call catalog and `suggest`.
 - `src/sim/world.gd` — `man_assignments`, `defense_assignment`, `protection_target`, `run_block_assignments`.
 - `src/sim/roster.gd` — slot ownership; `src/game/main.gd` — `_step_authoritative` (snap delay, AI tick).
@@ -142,7 +161,9 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   (`bots-difficulty-hard`, `host-difficulty-hard`), `tests/test_bots.gd` (incl. a full all-bot game; `test_bot_jumps_to_contest_a_high_pass`,
   `test_bot_skips_jumps_it_does_not_need`), `tests/visual/bot_jump_contest_test.gd` (`bot-jump-contest`), `tests/test_defensive_playbook.gd`, `tests/test_run_game.gd`,
   `tests/test_bot_hot_routes.gd` (blitz look or built-in blitz call → one hot route, base look → none), `tests/visual/bot_hot_route_test.gd` (`bot-hot-route-receiver`),
-  `tests/test_chaos_scoring.gd` (`test_ai_passes_before_clock`), `tests/test_match_sizes.gd` (3v3/5v5 bot games).
+  `tests/test_chaos_scoring.gd` (`test_ai_passes_before_clock`), `tests/test_match_sizes.gd` (3v3/5v5 bot games),
+  `tests/test_bot_moves.gd` (each move rule, yards against empty meters, all-bot games that spin, dash and call a late
+  timeout), `tests/visual/bot_moves_test.gd` (`bot-carrier-spin`, `bot-late-timeout`).
 
 ## Open issues
 - #14 C32 Co-op vs bots playlist + bot difficulty

@@ -6,6 +6,7 @@ extends Node
 
 const C := preload("res://src/ui/ui_theme.gd")
 const PLAYLIST := "res://assets/music/tracks.json"
+const VisualFreeze := preload("res://src/game/visual_freeze.gd")
 const BASE_DB := -7.0     # sits under UI sounds; scaled by the music-volume setting
 
 static var resume_index := 0   # carry the playlist position across menu visits
@@ -80,7 +81,7 @@ func _start(i: int) -> void:
 	var t: Dictionary = tracks[i]
 	var st := _load_stream(str(t["file"]))
 	player.stream = st
-	if st:
+	if st and not VisualFreeze.on:   # #319: a wall-clock playback position never reaches a capture
 		player.play()
 	_refresh()
 

@@ -14,7 +14,7 @@ const Athlete := preload("res://src/sim/athlete.gd")
 const Celebration := preload("res://src/game/celebration.gd")
 const ReplayMotion := preload("res://src/game/components/replay_motion.gd")
 const ReplayFall := preload("res://src/game/art/replay_fall.gd")
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 const PATH := "user://test_replay_fall.replay"
 
 func _rec() -> Array:

@@ -15,7 +15,7 @@ const Huddle := preload("res://src/sim/huddle.gd")
 const Protocol := preload("res://src/net/protocol.gd")
 const T := preload("res://src/sim/tuning.gd")
 const R := Athlete.Role
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 
 func _match(huddles := true, size := 7) -> Match:
 	var w := World.new()
@@ -60,7 +60,7 @@ func test_a_call_breaks_it_and_they_jog_to_the_line() -> void:
 	w.step({}, DT)
 	var wr: Athlete = w.receivers_in_order()[0]
 	assert_near(wr.velocity.length(), T.HUDDLE_JOG_SPEED, 0.01, "breaking: they jog")
-	for i in 60 * 6:
+	for i in Tick.RATE * 6:
 		if w.huddle == Huddle.NONE and w.def_huddle == Huddle.NONE:
 			break
 		w.step({}, DT)
@@ -126,7 +126,7 @@ func test_a_human_defense_gets_its_time_and_the_snap_waits() -> void:
 		w.step({}, DT)
 	assert_eq(w.def_huddle, Huddle.BREAK, "time's up: it breaks on the call in effect")
 	assert_true(not ai.snap(w), "a bot offense lets it get set")
-	for i in 60 * 6:
+	for i in Tick.RATE * 6:
 		if w.def_huddle == Huddle.NONE:
 			break
 		w.step({}, DT)
@@ -159,7 +159,7 @@ func test_a_call_from_another_formation_lines_the_defense_up_in_it() -> void:
 	assert_true(w.spot(cb).distance_to(press_at) < 0.01, "in the huddle, his spot moves to the Press formation")
 	assert_true(Protocol.apply_action(m, lb.id, {"a": "defense", "p": "cover_3"}))
 	assert_true(w.spot(cb).distance_to(base) < 0.01, "a built-in call puts him back on his Base spot")
-	for i in 60 * 6:
+	for i in Tick.RATE * 6:
 		if w.def_huddle == Huddle.NONE:
 			break
 		w.step({}, DT)

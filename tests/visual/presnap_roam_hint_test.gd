@@ -1,9 +1,11 @@
 extends "res://tests/visual/harness.gd"
 ## #183: a set defender who hasn't roamed yet this session sees "SPACE ×2 TO ROAM" in the
-## HUD status pill; after the first double-tap roam the next play's pill is empty again.
+## HUD status pill. #307: the pill always carries the stance: "PRE-SNAP: ROAMING" once he
+## double-taps, nothing while his huddle is still in, plain "PRE-SNAP: SET" on later plays.
 ## Driven through the real key handler, like a player would.
+const Tick := preload("res://src/sim/tick.gd")
 
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 const HINT := "PRE-SNAP: SET  ·  SPACE ×2 TO ROAM"
 
 func _initialize() -> void:
@@ -31,12 +33,17 @@ func _run() -> void:
 	_space(game)
 	_space(game)
 	check(not me.set_lock and game.roamed_once, "double-tap roams")
+	await _settle(game)
+	check(pill.text == "PRE-SNAP: ROAMING" and game.pres.overlay.status_pill.visible, "roaming: the pill says so (%s)" % pill.text)
+	await capture("presnap-roaming")
 	game.series.start(1, 30.0)
+	await _settle(game)
+	check(w.def_huddle == w.Huddle.IN and pill.text == "", "defense still huddling: no stance cue (%s)" % pill.text)
 	_line_up(game)
 	game.set_controlled(game.my_id)
 	await _settle(game)
 	check(w.get_athlete(game.my_id).set_lock, "next play: set again")
-	check(pill.text == "" and not game.pres.overlay.status_pill.visible, "after the first roam: no hint (%s)" % pill.text)
+	check(pill.text == "PRE-SNAP: SET" and game.pres.overlay.status_pill.visible, "after the first roam: plain SET, no hint (%s)" % pill.text)
 	await capture("presnap-roam-hint-gone")
 	finish()
 
@@ -63,4 +70,4 @@ func _line_up(game) -> void:
 	for i in 400:
 		if game.world.huddle == game.world.Huddle.NONE and game.world.def_huddle == game.world.Huddle.NONE:
 			break
-		game.world.step({}, 1.0 / 60.0)
+		game.world.step({}, Tick.DT)

@@ -7,6 +7,7 @@ set -euo pipefail
 # VISUAL_OUTPUT=/abs/dir keeps the captures. VISUAL_CASE_TIMEOUT=N (seconds, default 180) is the
 # per-case budget: camera_framing_test alone took ~132 s on llvmpipe at load 12-15 (#281).
 cd "$(dirname "$0")/.."
+. scripts/tick_rate.sh   # TICK_RATE for --fixed-fps (#301)
 GODOT="${GODOT:-godot}"
 # Resolve every requested case before anything runs, so a typo fails instead of passing on zero cases.
 tests=()
@@ -30,6 +31,9 @@ command -v xvfb-run >/dev/null || { echo "Install Xvfb and xauth to run visual t
 output="$(realpath -m "${VISUAL_OUTPUT:-$(mktemp -d)}")"
 mkdir -p "$output"
 case_timeout="${VISUAL_CASE_TIMEOUT:-180}"
+# VISUAL_FREEZE=1 (default) pins randomness, shader TIME, menu music and the lobby drift so two
+# runs render the same pixels (#319, src/game/visual_freeze.gd). VISUAL_FREEZE=0 renders them live.
+export VISUAL_FREEZE="${VISUAL_FREEZE:-1}"
 # VISUAL_SHARD=k/n runs every n-th case from the k-th, so CI splits the suite over parallel jobs (#533).
 shard_n="${VISUAL_SHARD:-1/1}"; shard_k="${shard_n%/*}"; shard_n="${shard_n#*/}"
 # Fresh user:// per process: each case gets its own empty XDG_DATA_HOME (Godot's user:// lives
@@ -43,11 +47,9 @@ fresh_userdata() {
   local dir; dir="$(mktemp -d "$userdata/$1.XXXXXX")"
   export XDG_DATA_HOME="$dir/data" XDG_CONFIG_HOME="$dir/config"
 }
-# A case fails on any engine `ERROR:` line in its log (#280), except these, which cases log at exit
-# on main today. Each has an open issue; remove its entry with the fix, never add one without.
-#   #657: `N resources still in use at exit`   #658: gles3 `Texture with GL ID of N: leaked`
+# A case fails on any engine `ERROR:` line in its log (#280). The exit-time leaks it once allowed
+# are fixed (#657, #658); never allow one without an open issue.
 source scripts/engine_errors.sh
-known_errors='resources still in use at exit|Texture with GL ID of [0-9]+: leaked'
 fresh_userdata import
 timeout 180 "$GODOT" --headless --path . --import
 
@@ -61,7 +63,7 @@ for test in "${tests[@]}"; do
   env -u WAYLAND_DISPLAY LIBGL_ALWAYS_SOFTWARE=1 timeout "$case_timeout" \
       xvfb-run -a -s '-screen 0 1280x720x24' "$GODOT" --path . \
       --display-driver x11 --rendering-driver opengl3 --audio-driver Dummy \
-      --resolution 1280x720 --fixed-fps 60 -s "res://$test" >"$log" 2>&1 || status=$?
+      --resolution 1280x720 --fixed-fps "$TICK_RATE" -s "res://$test" >"$log" 2>&1 || status=$?
   if [ "$status" -ne 0 ]; then
     cat "$log"
     if [ "$status" -eq 124 ]; then
@@ -72,9 +74,9 @@ for test in "${tests[@]}"; do
     exit 1
   fi
   cat "$log"
-  allow="$known_errors"
+  allow=""
   # The engine reports the bind failure this case provokes (#299).
-  [ "$name" != host_port_in_use_test ] || allow+="|Couldn't create an ENet host"
+  [ "$name" != host_port_in_use_test ] || allow="Couldn't create an ENet host"
   if engine_errors "$log" "$allow" >&2 ||
       ! find "$VISUAL_CASE_OUTPUT" -maxdepth 1 -name '*.png' -size +0c -print -quit | grep -q .; then
     echo "VISUAL FAIL: $name logged the engine error(s) above or produced no PNG." >&2

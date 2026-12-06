@@ -1,8 +1,12 @@
 extends SceneTree
 ## Call after asserting the behavior. Wait until the viewport has rendered it.
 var failures := 0
+## Test ports: apply() seeds randi(), so ports come from their own unseeded RNG and parallel
+## runs on one machine still pick different ones.
+var port_rng := RandomNumberGenerator.new()
 
 func _init() -> void:
+	preload("res://src/game/visual_freeze.gd").apply()   # #319: same pixels run to run
 	# visual_test.sh gives every case a fresh user:// (#236): nothing an earlier case saved,
 	# whatever the order, may be here when this one starts.
 	var leftovers := unexpected_user_data("user://")
@@ -27,5 +31,8 @@ func capture(name: String) -> void:
 	var image := root.get_texture().get_image()
 	check(image != null and not image.is_empty() and image.save_png(path) == OK, "capture " + path)
 
+## Menu music or a match sound still playing at quit leaks its playback and stream ("N resources
+## still in use at exit", #657), so let the audio server drop them first.
 func finish() -> void:
+	await load("res://tests/audio_drain.gd").quiet(self)
 	quit(0 if failures == 0 else 1)

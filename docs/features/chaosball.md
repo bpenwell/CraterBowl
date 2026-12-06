@@ -58,7 +58,7 @@ Lobs matter here because a flat pass outruns a sprinter, so self-catches need th
 - The pass clock punishes ball-hogging and pushes teams into the streak mechanic.
 
 ## Code and tests
-- `src/sim/world.gd` — `set_ruleset`, `gravity()`, `_wall_bounce`, `_try_catch_chaos`, `streak_points`, `_step_pass_clock`.
+- `src/sim/world.gd` — `set_ruleset`, `gravity()`, `streak_points`. `src/sim/ball_flight.gd` — `_wall_bounce`, `_try_catch_chaos`, `step_pass_clock`.
 - `src/sim/match.gd` — `_chaos_next` (TD/turnover flow); no running clock between plays.
 - `src/sim/passing.gd` — gravity-aware solver and lob arc.
 - `src/sim/ai.gd` — `_chaos_pass` (see [bots.md](bots.md)).

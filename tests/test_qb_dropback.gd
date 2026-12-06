@@ -6,7 +6,7 @@ const Athlete := preload("res://src/sim/athlete.gd")
 const Protocol := preload("res://src/net/protocol.gd")
 const Predictor := preload("res://src/net/client_predictor.gd")
 const T := preload("res://src/sim/tuning.gd")
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 
 func _match(team := 0) -> Match:
 	var world := World.new()

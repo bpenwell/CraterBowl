@@ -3,9 +3,10 @@ extends "res://tests/visual/harness.gd"
 ## catch and dive run through the sim with nothing drawn (main's physics tick is off), and main's
 ## recorder captures every tick. Then V opens the replay, paused on a fixed frame. Capture:
 ## replay-kick-return-label.
+const Tick := preload("res://src/sim/tick.gd")
 
 const Passing := preload("res://src/sim/passing.gd")
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 const RETURN_YARDS := 32.0   # over BIG_PLAY_YARDS, so length alone would have made a highlight
 
 var game

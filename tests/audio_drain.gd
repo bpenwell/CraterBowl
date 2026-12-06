@@ -1,5 +1,5 @@
 extends RefCounted
-## Quit a headless test without leaking sounds (#650, #280). Godot 4.3 never frees a playback still
+## Quit a test without leaking sounds (#650, #280, #657). Godot 4.3 never frees a playback still
 ## in the audio server when the process exits ("N resources still in use at exit"), and the mixer
 ## thread drops a stopped one only a few of its buffers later, in real time, however many frames
 ## pass. So: stop every playing player, pause the tree so nothing new starts, and wait until the

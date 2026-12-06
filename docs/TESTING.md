@@ -33,8 +33,11 @@ A checkout from before the rule keeps CRLF on disk for files git hasn't rewritte
 
 The gate checks that Godot is available before running lint. Set `GODOT=/path/to/godot` when using
 a binary outside `PATH`. The Ubuntu 24.04 PR workflow installs renderer packages from the Ubuntu
-archives and runs `bash tests/ci_setup_test.sh` to check setup and headless boot failure reporting without
-changing system APT state. Smoke reports a boot timeout, nonzero exit or logged engine error before
+archives (`scripts/install_ci_renderer.sh`). It skips apt when the runner image already has them, and
+otherwise runs each apt step under a 150 s deadline (`APT_STEP_TIMEOUT`) with apt network timeouts
+and one retry, so a stalled mirror fails in minutes, not at the 30-minute job limit (#692). It also runs
+`bash tests/ci_setup_test.sh` to check setup and headless boot failure reporting without changing
+system APT state. Smoke reports a boot timeout, nonzero exit or logged engine error before
 starting gameplay flow (#444).
 CI (`.github/workflows/pr-tests.yml`) runs three jobs side by side, each with a 30-minute limit (#430, #533):
 `visual (1/2)` and `visual (2/2)` split `scripts/visual_test.sh` with `VISUAL_SHARD=k/n` (every n-th case from the
@@ -87,8 +90,9 @@ which ships no `pkill`. The old bare `pkill` failed there with "command not foun
 a plain `kill` makes the native godot call `ExitProcess` from an injected thread, so C++ statics
 tear down under a live engine and the log fills with bogus `BUG: Unreferenced static string` /
 `Pages in use exist at exit` errors (#622). A godot that quits normally logs none of them. Because
-no host runs engine teardown, `net_test.sh` fails on any `ERROR:` line in a host log: such a line
-was printed while the host was running. It also fails on Godot's `Sending N bytes unreliably which is
+no killed godot runs engine teardown, `net_test.sh`, `mm_test.sh` and `mm_coop_test.sh` fail on any
+`ERROR:` line in any of their logs, host, client and matchmaker (#659): such a line was printed while
+the process was running. It also fails on Godot's `Sending N bytes unreliably which is
 above the MTU` warning in a host log (#645): a snapshot that big is split into ENet fragments. That
 warning only fires past 1392 bytes; the real limit (1364) is asserted by
 `test_protocol.gd::test_worst_case_snapshot_fits_one_enet_packet` (see netcode.md "Snapshot size").
@@ -142,10 +146,11 @@ your change**, and stage only your own paths (`AGENTS.md` "Shipping").
    test.sh fails on any `ERROR:` line in the unit run and names the test that printed it.
    smoke.sh fails its boot and every single-process run (game_flow, menu_flow, net_capacity,
    coop_queue_flow) on any `ERROR:` line, mesh spam included, and prints it with its `at:` line
-   (`scripts/engine_errors.sh`, #280). net_test.sh uses the same matcher on its host logs (#622);
-   its client logs and the mm scripts still check only script errors (#659). A sound still playing
+   (`scripts/engine_errors.sh`, #280). net_test.sh, mm_test.sh and mm_coop_test.sh use the same
+   matcher on every log they write, hosts and clients (#622, #659). A sound still playing
    when a run quits leaks its playback in Godot 4.3's audio teardown (`resources still in use at
-   exit`, #650). So the menu music stays silent under `--headless`, and game_flow ends through
+   exit`, #650). So the menu music stays silent under `--headless`, and game_flow, every visual
+   case (`harness.finish()`, #657) and `tests/net_client.gd` (#659) end through
    `tests/audio_drain.gd`, which stops every player and waits until the audio server has dropped
    each playback. A new runner that quits mid-match should do the same.
 2. **Xvfb + Mesa software GL** (`scripts/shot.sh`). Real Compatibility (OpenGL 3) renderer on
@@ -173,9 +178,8 @@ Each case gets `VISUAL_CASE_TIMEOUT` seconds (default 180); a case that runs out
 `VISUAL FAIL: <case> timed out after Ns` and stops the run (#281).
 A case also fails when it produces no PNG or logs an engine `ERROR:` line, even if every `check()`
 passed; the error is printed again, with its `at:` line, above `VISUAL FAIL` (#280). The
-exceptions are the `known_errors` in `visual_test.sh`, exit-time leaks with open issues (#657,
-#658), and the bind failure `host_port_in_use_test` provokes. Fix one, drop its entry; never add one
-without an issue.
+only exception is the bind failure `host_port_in_use_test` provokes. The exit-time leaks once
+allowlisted are fixed (#657, #658); never allow an error without an open issue.
 Each test gets its own output subdirectory and its own fresh, empty Godot user data
 (`XDG_DATA_HOME` and `XDG_CONFIG_HOME`; only the `XDG_CACHE_HOME` shader cache is shared), so a case
 that saves settings, a profile or replays to the default `user://` paths can't leak them into a later
@@ -242,6 +246,9 @@ page and check that every image displays.
   produced. A failed branch run exits nonzero even if it saved PNGs. Its raw captures stay in
   `OUT/after` for inspection. A screen that exists on only one side shows as `_(new screen)_` /
   `_(removed)_` in the table. `bash tests/before_after_test.sh` exercises both exit paths (#324).
+  A new case that preloads a new shared fixture (a driver in `tests/flow/`, say) names it with
+  `--carry=<path>` (repeatable, files under `tests/` only, so the base's game files stay at the base
+  ref): `./scripts/before_after.sh --carry=tests/flow/x_driver.gd visual x` (#619).
 - **Read `changed=` as a hint.** A pair reports `0.0%` and `UNCHANGED` when no sampled pixel
   differs beyond the comparison tolerance. A positive difference that rounds to zero displays
   as `<0.1%` (#357). Menu animation can move a few percent of pixels. Look at the paired images
@@ -265,6 +272,14 @@ from main (`docs/design/regression-baselines.md`, #121), so:
   depend on wall-clock time or on how many frames have run. On 2026-11-25 (WSL, llvmpipe), 20 of 23
   captures differed on more than 0.1 % of pixels between two identical runs, mostly from the camera
   still easing (#124).
+- `visual_test.sh` exports `VISUAL_FREEZE=1` (set `VISUAL_FREEZE=0` to render live), and
+  `harness.gd` applies `src/game/visual_freeze.gd` before the case builds anything (#319). It seeds
+  `randf()`/`randi()` and the engine's particle seeds (idle-animation phase, camera shake, tackle dust,
+  fireworks, confetti, coin toss, lobby codes) and keeps shader `TIME` under 0.1 ms (crowd, ribbon
+  boards, rings). The menu music stays silent (its clock is wall time) and the home lobby's camera
+  drift holds still. It doesn't stop easing that depends on frame count: wait a fixed number of
+  frames, not until a condition. Net cases take ports from the harness's own unseeded `port_rng`
+  so parallel runs don't collide.
 - Capture names are the comparison keys. Don't rename or delete one to hide a diff.
 - Every player-visible state a PR adds or changes gets a capture. A bug fix for something visible
   adds the capture that would have shown it.
@@ -299,7 +314,7 @@ Flags (all optional; implemented in `tools/capture.gd`):
 Env: `RES=1920x1080` (default 1280x720), `TIMEOUT=240`, `GODOT=/path/to/godot`.
 
 Notes:
-- Frames run at `--fixed-fps 60`, so frame N is the same game moment as frame N in
+- Frames run at `--fixed-fps` the sim tick rate (`scripts/tick_rate.sh`, 60), so frame N is the same game moment as frame N in
   `tests/game_flow.gd`. Shots are deterministic up to AI randomness.
 - shot.sh passes `test_shot_*` profile/leaderboard/ranked/replay paths unless you override them,
   so screenshots never touch the player's real save data.

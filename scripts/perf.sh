@@ -7,6 +7,7 @@
 # Numbers, history and how to tighten: docs/optimization/README.md + docs/optimization/LOG.md.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+. scripts/tick_rate.sh   # TICK_RATE for --fixed-fps (#301)
 GODOT="${GODOT:-godot}"
 # Medians (p50): robust to other processes on the box. See docs/optimization/README.md#budgets.
 SIM_TICK_P50_US="${SIM_TICK_P50_US:-800}"       # measured ~130 us (7v7, all bots, idle box)
@@ -22,7 +23,7 @@ fail=0
 rb=$(timeout 60 "$GODOT" --headless --path . -s res://tests/render_budget.gd "${ARGS[@]}" 2>&1)
 echo "$rb" | grep -E "^BUDGET|RENDER BUDGET|SCRIPT ERROR"
 echo "$rb" | grep -q "RENDER BUDGET PASS" || fail=1
-b=$(timeout 120 "$GODOT" --headless --fixed-fps 60 --path . -s res://tools/bench.gd "${ARGS[@]}" --minutes=2 --frames=2400 2>&1)
+b=$(timeout 120 "$GODOT" --headless --fixed-fps "$TICK_RATE" --path . -s res://tools/bench.gd "${ARGS[@]}" --minutes=2 --frames=2400 2>&1)
 echo "$b" | grep -E "^BENCH .*(p50|p99)" | sed 's/^/  /'
 val() { echo "$b" | grep -E "^BENCH $1=" | head -1 | cut -d= -f2 | cut -d. -f1; }
 check() {  # name measured budget

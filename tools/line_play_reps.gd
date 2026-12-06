@@ -9,6 +9,7 @@ extends SceneTree
 ##      juke D ms later; mirror rate, how the block ended, and when
 ##   3. fixed blocker strategies (stand square, hold one side) vs the same jukes
 ##   4. the blocking station (src/sim/drills.gd) per level with a square blocker and delayed mirrors
+const Tick := preload("res://src/sim/tick.gd")
 
 const World := preload("res://src/sim/world.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
@@ -18,7 +19,7 @@ const AI := preload("res://src/sim/ai.gd")
 const Steer := preload("res://src/sim/ai_steer.gd")
 const MatchConfig := preload("res://src/sim/match_config.gd")
 const T := preload("res://src/sim/tuning.gd")
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 
 func _initialize() -> void:
 	_read_mix()

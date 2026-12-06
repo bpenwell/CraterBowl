@@ -91,7 +91,7 @@ func test_locked_athlete_taunt_recharges_presnap() -> void:
 	assert_true(w.phase == World.Phase.PRESNAP and qb.set_lock, "QB lines up set")
 	assert_true(w.emote(qb.id, Emotes.id_at(0)), "first taunt")
 	assert_true(not w.emote(qb.id, Emotes.id_at(1)), "rate-limited right after")
-	for i in int(ceil(Emotes.COOLDOWN * 60.0)) + 2:
-		w.step({}, 1.0 / 60.0)
+	for i in int(ceil(Emotes.COOLDOWN * Tick.HZ)) + 2:
+		w.step({}, Tick.DT)
 	assert_true(w.phase == World.Phase.PRESNAP and qb.set_lock, "still set, not snapped")
 	assert_true(w.emote(qb.id, Emotes.id_at(1)), "taunts again after the cooldown while still set")

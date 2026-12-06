@@ -68,12 +68,13 @@ can't move at all before the snap. Tackling is in
 - A set LB/CB/S crouches in a ready stance (`Crouch_Idle`; the `u2/Idle_Shield` arm until #517, #427); once roaming he stands in a plain idle, so roamers read differently from set teammates.
 - **Roam hint (#183):** until you have roamed once this session, a set LB/CB/S sees `PRE-SNAP: SET  ·  SPACE ×2 TO ROAM`
   in the status pill (the key is your bound snap key, `Controls.hint`, so a rebind shows). After your first double-tap
-  roam the pill stays empty on later plays. The flag is a `static var` in `main.gd`: per session, it survives the
+  roam later plays read plain `PRE-SNAP: SET`. The flag is a `static var` in `main.gd`: per session, it survives the
   scene reload between matches and resets on relaunch. Not saved in settings: one reminder per launch is cheap, and a
   settings key would add schema and save paths for a one-line hint. After a pad press it names the pad button (`A ×2 TO ROAM`, #309).
-- Text HUD (`presnap_defense_prompt`): `PRE-SNAP: SET` (plus the hint above), then `PRE-SNAP: ROAMING`; DL see
-  `PRE-SNAP (hold your stance)`. That debug text HUD is hidden in a match (overlay shows it only in the lobby and
-  final), so the steady-state SET/ROAMING text isn't on screen; the pose is the cue (#307).
+- **Stance pill (#307):** once your defense's huddle has broken, the status pill (`overlay.gd _status_text`, text from
+  `main.gd presnap_defense_prompt`) shows your stance every play: `PRE-SNAP: SET` (plus the hint above), then
+  `PRE-SNAP: ROAMING` after the double-tap; DL see `PRE-SNAP: HOLD YOUR STANCE`. Nothing while the huddle is in (the
+  play-call menu owns that moment). It used to live in the debug text HUD, which is hidden in a match.
 - Neutral zone: offense stops `NEUTRAL_ZONE_HALF` (0.5 yd) short of the LOS, defense 0.5 yd past it. The same clamp
   runs in client prediction, so there is no rubber-banding.
 - A translucent hex barrier (`BARRIER_HEIGHT` 2.4 m) stands at the LOS. It brightens near athletes within
@@ -119,13 +120,12 @@ can't move at all before the snap. Tackling is in
 - `src/sim/world.gd` — `call_defense`, `defense_assignment`, `man_assignments`, `can_break_stance`, `break_stance`,
   `enforce_neutral_zone`. `src/sim/double_tap.gd` — Space double-tap window.
 - `src/sim/ai.gd` — coverage, spy, zone drops, breaking on the ball, pursuit.
-- `src/game/main.gd` — `_draw_defense_routes`, pre-snap prompt, Space double-tap. `src/game/overlay.gd` — picker.
+- `src/game/main.gd` — `_draw_defense_routes`, pre-snap prompt, Space double-tap. `src/game/overlay.gd` — picker, stance pill.
 - `src/game/art/los_barrier.gd` + `los_barrier.gdshader` — barrier view. `src/net/protocol.gd` — `defense`, `recall_call`, `snap` routing.
 - Tests: `tests/test_defensive_playbook.gd` (incl. the blitz look), `tests/visual/blitz_look_test.gd` (`blitz-look-edge`),
   `tests/test_presnap_roam.gd` (offense lock, double-tap),
-  `tests/visual/presnap_locks_test.gd`, `tests/test_bots.gd` (man coverage, break on
+  `tests/visual/presnap_locks_test.gd`, `tests/visual/presnap_roam_hint_test.gd` (roam hint, stance pill), `tests/test_bots.gd` (man coverage, break on
   ball, press), `tests/test_turnovers.gd`, `tests/game_flow.gd` (Space on defense), `tests/net_client.gd`.
 
 ## Open issues
 - #35 B02 DB press / jam mechanic
-- #307 visible SET / ROAMING cue in the overlay

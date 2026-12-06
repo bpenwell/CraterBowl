@@ -36,8 +36,21 @@ defenders. Line play is in [line-play.md](line-play.md); scoring, tries and turn
   The team's route art draws the hot route in red and wider. There is one hot route per play: hot-routing
   another receiver puts the first back on their previous route. While hot-routed, a receiver can't override
   their own route. Flip play moves the hot tag with its route, a formation change keeps it, and calling or
-  recalling a play clears it, as does the next down. It locks at the snap. Not on runs, kicks, Chaosball or custom playbook plays (their routes are drawn by hand).
+  recalling a play clears it, as does the next down (and the H pick itself, #743). It locks at the snap. Not on runs, kicks, Chaosball or custom playbook plays (their routes are drawn by hand).
   A bot QB hot-routes a WR to a SLANT when a linebacker or DB walks up into the box (#482, [bots.md](bots.md)).
+- **Pre-snap motion (#348).** The QB presses **Z** (rebindable; pad **LB+D-Up**) to send one receiver in motion: the
+  one **H** picked for a hot route, else the left WR (the RB can go too). He steps straight back to 2.5 yd off the ball
+  (`MOTION_DEPTH`: behind the line, in front of the QB), then jogs along the line at `MOTION_SPEED` (6 yd/s) to the
+  mirror of his spot across the ball (a man within 3 yd of the ball goes `MOTION_OUT`, 6 yd, to the outside). Legal by
+  construction: one man, never toward the line, the neutral zone still enforced on him every tick, everyone else set.
+  There is no snap cue: when his path ends he stops and sets facing upfield, and the QB snaps (Space, or the play
+  clock) whenever he likes, with the man still moving or not. His route starts from wherever the snap catches him, and
+  the team's route art follows him live. Once he moves, audibles, Flip play, the formation and a second motion are
+  locked (hot routes still work). The status pill reads `Z MOTION` for the set QB and `IN MOTION · SPACE SNAP` while he
+  moves (`IN MOTION` for teammates); the clock-play hint wins late in a half. Pressed while the offense still jogs out
+  of the huddle, it sets the offense first (as a snap does). Not from the huddle, on kicks, in Chaosball or on a custom
+  play that draws its own motion ([playbooks.md](playbooks.md), #555). A new down resets it. Online the host moves
+  him; clients see his position in snapshots and the motion bit for the call lock.
 - Each new formation pre-selects a default: Slants on 3 or fewer yards to go, Deep Shot on 15+ to go with 25+ yards to
   the goal, otherwise Mesh (`match.gd _setup_formation`).
 - **Space** (gamepad A) snaps. The 20 s play clock (`Clock.PLAY_CLOCK`) auto-snaps if nobody does.
@@ -75,9 +88,18 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
 - Once a pass is in flight, eligible receivers and defenders see a ground marker at the predicted landing point
   (#108). The thrower sees the pre-throw preview. A private-lobby host can toggle the in-flight pass marker.
 - **Other carriers** (an RB behind the line after a handoff) use the orbit camera: mouse X orbits, mouse Y sets the aim
-  distance (2 to 65 yd). Left click / **J** throws on press at a fixed `PLAYER_PASS_POWER` (0.68, about 24 yd/s); the
+  distance (2 to 65 yd). Kicks aim the same way. Left click / **J** throws on press at a fixed `PLAYER_PASS_POWER` (0.68, about 24 yd/s); the
   solver picks the flattest angle that crosses the aim point at `CATCH_HEIGHT` (1.1 yd). Hold **Ctrl** (gamepad RB) for
   a lob: a fixed `LOB_ANGLE` (65°) arc with the speed solved to land on the target.
+- **Right-stick aim (#33):** the gamepad's right stick moves the same aim as the mouse, so a pad-only player
+  aims, kicks and passes with no mouse. Passer POV: X turns the throw, Y lofts it (900 mouse-pixels/s at full
+  tilt). Everyone else: X orbits the camera (2.4 rad/s), Y sets the aim distance (about 31 yd/s). It also turns
+  the camera when you're not aiming. The tilt has a 0.2 radial deadzone and eases in and out (`1 - exp(-15 dt)`),
+  and does nothing while the stick rests. Stick and mouse feed one aim, so whichever moved last wins. It's off
+  while the Esc menu, a replay, the lobby or the play-call menu has the input. `src/game/components/stick_aim.gd`
+  (math unit-tested in `tests/test_stick_aim.gd`); Launch tracks the stick from any pad (`Controls.right_stick`).
+  The pad-only pass is `tests/flow/segments/right_stick_aim.gd`; `tests/visual/stick_aim_test.gd` captures
+  `stick-aim-kickoff` and `stick-aim-pov`.
 - In Classic, you can throw while you hold the ball in live play, at or behind the line of scrimmage, before the ball
   has been carried across the line or a forward pass has been thrown. Diving, being grounded, jumping, or a dash or
   spin in progress also prevents the throw. An RB can throw after a handoff while those conditions hold.
@@ -143,6 +165,12 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
   original home spots. Twins Right scales both receiver marks to field width and keeps their depth and role.
   Online players see the host's alignment through the existing athlete positions.
 
+- **The QB's motion is one key with a fixed path, not a drawn one (#348).** A pre-snap motion editor in the match
+  would need the mouse while the play-call menu owns it; the playbook editor already draws motions for those who
+  want them (#555). Across-the-formation is the motion most offenses use, and the fixed path makes the legal bounds
+  hold by construction. No snap cue, because the point of the QB's own motion is reading the defense before he snaps.
+  Z was the free key nearest WASD; the pad had no free button, so it rides LB (Low, which only acts at contact) with
+  D-Up (next play, which never acts pre-snap).
 - **Crossing the line commits to the run (#312).** The same down-level flag lifts the blocking zone and closes the
   first-person passing view and aim preview. Retreating behind the line keeps the play live as a run. Disabling the
   throw at the input and sim gates gives the runner immediate feedback and avoids a separate penalty ruling.
@@ -171,16 +199,19 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
 ## Code and tests
 - `src/sim/routes.gd` — route library, playbook, run lanes (by name or as custom points). Custom playbooks: [playbooks.md](playbooks.md#code-and-tests).
 - `src/sim/passing.gd` — ballistic solver, lob solver, lead prediction.
-- `src/sim/world.gd` — `call_play`, `set_route`, `hot_route`, `flip_play`, `recall_call`, `snap`, `throw`, `handoff`, `pitch`, `pitch_receiver`, `_try_catch`.
+- `src/sim/world.gd` — `call_play`, `set_route`, `hot_route`, `flip_play`, `recall_call`, `snap`, `throw`, `handoff`, `pitch`, `pitch_receiver`. `src/sim/ball_flight.gd` — `try_catch`, `step_snap`.
 - `src/sim/match.gd` — default call per formation. `src/sim/ai.gd` — bot QB reads, routes, play choice, handoffs.
 - `src/game/main.gd` — aim, reticle and arc, key handling. `src/game/play_call_menu.gd` — the play-call menu and route dropdown. `src/game/overlay.gd` — status. `src/game/components/route_art.gd` — route art.
-- `src/game/components/hot_route.gd` — the QB's H/F hot route and pill (#347). H picks the receiver pre-snap and pitches in live play. Pad Y / B (#662): `tests/flow/segments/pad_hot_route.gd`, capture `hot-route-qb-pad` in `tests/visual/qb_hot_route_test.gd`.
-- `src/net/protocol.gd` — host-validated `play`, `route`, `hot`, `flip_play`, `recall_call`, `throw`, `handoff`, `pitch` actions.
+- `src/game/components/hot_route.gd` — the QB's H/F hot route and pill (#347). H picks the receiver pre-snap and pitches in live play. Pad Y / B (#662): `tests/flow/segments/pad_hot_route.gd`, capture `hot-route-qb-pad` in `tests/visual/qb_hot_route_test.gd`. Next down starts unpicked (#743): `tests/flow/segments/qb_hot_route.gd`, capture `hot-route-next-down`.
+- `src/sim/motion.gd` — pre-snap motion: the QB's `send` and `prompt` (#348) next to the playbook's drawn motion (#555).
+- `src/net/protocol.gd` — host-validated `play`, `route`, `hot`, `motion`, `flip_play`, `recall_call`, `throw`, `handoff`, `pitch` actions.
 - Tests: `tests/test_passing.gd`, `tests/test_catching.gd`, `tests/test_routes.gd`, `tests/test_hot_routes.gd`, `tests/test_run_game.gd`,
   `tests/test_turnovers.gd` (interceptions), `tests/test_bots.gd`, `tests/game_flow.gd` (real J/Q/G/Space keys),
-  `tests/flow/segments/pitch_key.gd` (real H on Inside Zone).
+  `tests/flow/segments/pitch_key.gd` (real H on Inside Zone), `tests/test_qb_motion.gd` (#348: bounds, refusals,
+  wire, next down), `tests/flow/segments/qb_motion.gd` (real H, Z and Space), `tests/net_client.gd` (a remote QB's Z
+  and snap), capture `qb-motion` in `tests/visual/qb_motion_test.gd`.
 
 ## Open issues
-- #9 C07 Catch rules: reach input (#247) and jump catches (#361)
+- #9 C07 Catch rules: reach input (#247); the jump-catch blend (#361) shipped
 - #10 C09 Offense depth: formations, audibles, hot routes, pre-snap motion
 - #11 C10 Throw readability: landing marker, aim-zoom (aim-zoom shipped as #109)

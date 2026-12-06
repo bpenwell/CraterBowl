@@ -2,6 +2,7 @@
 # Boot the main scene headless for N frames; fail on any script/engine error.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+. scripts/tick_rate.sh   # TICK_RATE for --fixed-fps (#301)
 # Guard the same user data directory Godot uses, including isolated runs: Windows Godot ignores XDG
 # and reads %APPDATA% (#497). crater-bowl is project.godot's custom_user_dir_name.
 case "$(uname -s)" in
@@ -41,7 +42,7 @@ fi
 echo "SMOKE PASS ($FRAMES frames)"
 # Scripted gameplay flow through the real scene. Leave headroom for concurrent Godot jobs (#406).
 GAME_FLOW_TIMEOUT="${GAME_FLOW_TIMEOUT:-240}"
-timeout "$GAME_FLOW_TIMEOUT" "$GODOT" --headless --path . --fixed-fps 60 -s res://tests/game_flow.gd > .flow-output.log 2>&1
+timeout "$GAME_FLOW_TIMEOUT" "$GODOT" --headless --path . --fixed-fps "$TICK_RATE" -s res://tests/game_flow.gd > .flow-output.log 2>&1
 flow=$?
 if [ "$flow" -eq 124 ]; then
   tail -20 .flow-output.log
@@ -51,7 +52,7 @@ fi
 grep -E "FLOW|GAME FLOW" .flow-output.log
 if engine_errors .flow-output.log || [ $flow -ne 0 ]; then echo "GAME FLOW FAIL"; exit 1; fi
 # Out-of-game flow: real menu scene + Launch autoload + in-process matchmaker
-timeout 90 "$GODOT" --headless --path . --fixed-fps 60 -s res://tests/menu_flow.gd -- --settings-file=user://test_menu_settings.cfg > .menu-flow.log 2>&1
+timeout 90 "$GODOT" --headless --path . --fixed-fps "$TICK_RATE" -s res://tests/menu_flow.gd -- --settings-file=user://test_menu_settings.cfg > .menu-flow.log 2>&1
 menu=$?
 grep -E "MENU (OK|FAIL|FLOW)" .menu-flow.log | grep -vE "MENU OK" ; echo "menu checks ok: $(grep -c 'MENU OK' .menu-flow.log)"
 if engine_errors .menu-flow.log || [ $menu -ne 0 ]; then echo "MENU FLOW FAIL"; exit 1; fi
@@ -72,7 +73,7 @@ echo "MM TEST PASS"
 # Co-op vs bots queue (#263): host + matched client on one side, then solo coop through the real menu
 ./scripts/mm_coop_test.sh > .mm-coop-test.log 2>&1
 tail -1 .mm-coop-test.log | grep -q "MM COOP TEST PASS" || { cat .mm-coop-test.log; echo "MM COOP TEST FAIL"; exit 1; }
-timeout 90 "$GODOT" --headless --path . --fixed-fps 60 -s res://tests/coop_queue_flow.gd -- --settings-file=user://test_coop_settings.cfg > .coop-flow.log 2>&1
+timeout 90 "$GODOT" --headless --path . --fixed-fps "$TICK_RATE" -s res://tests/coop_queue_flow.gd -- --settings-file=user://test_coop_settings.cfg > .coop-flow.log 2>&1
 coop=$?
 grep -E "COOP (FAIL|FLOW)" .coop-flow.log; echo "coop checks ok: $(grep -c 'COOP OK' .coop-flow.log)"
 if engine_errors .coop-flow.log || [ $coop -ne 0 ]; then tail -20 .coop-flow.log; echo "COOP FLOW FAIL"; exit 1; fi

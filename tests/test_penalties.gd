@@ -9,7 +9,7 @@ const AI := preload("res://src/sim/ai.gd")
 const Passing := preload("res://src/sim/passing.gd")
 const Penalties := preload("res://src/sim/penalties.gd")
 const T := preload("res://src/sim/tuning.gd")
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 const R := Athlete.Role
 
 ## A 7v7 (or `size`) match, snapped, with the QB holding the ball and everyone else idle.
@@ -384,7 +384,7 @@ func test_bot_offense_never_draws_the_flag() -> void:
 	var flags := []
 	w.event.connect(func(n, d): if n == "flag": flags.append(d))
 	var plays := 0
-	for f in 60 * 90:
+	for f in Tick.RATE * 90:
 		if w.phase == World.Phase.PRESNAP:
 			w.snap()
 		elif w.phase == World.Phase.DEAD:

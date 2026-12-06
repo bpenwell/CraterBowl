@@ -393,7 +393,7 @@ func test_kick_swings_the_right_leg_through() -> void:
 func test_moon_hop_lands_at_the_end() -> void:
 	var t_end := 1.5   # player.gd celebrate()
 	assert_near(Celebration.hop_lift(t_end), 0.0, 0.001, "on the turf at the end")
-	assert_true(Celebration.hop_lift(t_end - 1.0 / 60.0) < 0.12, "and coming down in the last frame (%.2f)" % Celebration.hop_lift(t_end - 1.0 / 60.0))
+	assert_true(Celebration.hop_lift(t_end - Tick.DT) < 0.12, "and coming down in the last frame (%.2f)" % Celebration.hop_lift(t_end - Tick.DT))
 	assert_true(Celebration.hop_lift(0.25) > 0.8, "a full hop mid-way")
 
 func test_reach_never_stretches_the_arm() -> void:

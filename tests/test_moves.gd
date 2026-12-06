@@ -8,7 +8,7 @@ const Passing := preload("res://src/sim/passing.gd")
 const Emotes := preload("res://src/sim/emotes.gd")
 const P := preload("res://src/net/protocol.gd")
 const T := preload("res://src/sim/tuning.gd")
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 
 var events: Array = []
 var whistle := {}

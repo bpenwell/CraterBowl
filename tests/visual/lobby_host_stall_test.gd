@@ -13,7 +13,7 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
-	var port := 36000 + randi() % 2000
+	var port := 36000 + port_rng.randi() % 2000
 	var launch = get_root().get_node("Launch")
 	launch.settings_path = "user://test_lobby_host_stall_settings.cfg"
 	launch.settings.player_name = "Rookie"

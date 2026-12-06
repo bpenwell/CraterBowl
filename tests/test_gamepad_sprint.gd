@@ -57,7 +57,8 @@ func test_pad_press_flips_hints_to_the_pad_button() -> void:
 	assert_true(launch.pad_last, "A press: pad hints")
 	assert_eq(Controls.hint("snap", {}, launch.pad_last), "A", "fair catch / roam name A")
 	assert_eq(Controls.hint("throw", {}, true), "RT", "kick names RT")
-	assert_eq(Controls.hint("timeout", {"timeout": KEY_Y}, true), "Y", "no pad input: the bound key")
+	assert_eq(Controls.hint("timeout", {"timeout": KEY_Y}, true), "RB+D-Up", "#207: timeout's pad input is the RB chord")
+	assert_eq(Controls.hint("timeout", {"timeout": KEY_Y}, false), "Y", "keyboard: the bound key")
 	assert_eq(Controls.fill("PRESS {snap}", {"snap": KEY_B}, true), "PRESS A", "sim text names the pad button")
 	a.pressed = false
 	_send(launch, a)
@@ -99,6 +100,58 @@ func test_pad_hints_name_y_for_pitch_and_the_stick_for_moves() -> void:
 	for action in Controls.PAD_EXTRA:
 		assert_eq(Controls.pad_inputs(action), [Controls.PAD_EXTRA[action]], "%s: an extra only fills an action no button has" % action)
 	assert_eq(Controls.fill("{pitch} NEXT", {}, true), "Y NEXT", "sim text gets the pad name too")
+
+## #207: RB held while a d-pad button goes down presses the chord's key instead of the button's
+## own; the release lets go of that key even when RB came up first. Plain d-pad is unchanged.
+func test_rb_dpad_chords_press_the_missing_actions() -> void:
+	var launch := MatchLaunch.new()
+	var want := {JOY_BUTTON_DPAD_UP: KEY_T, JOY_BUTTON_DPAD_RIGHT: KEY_K, JOY_BUTTON_DPAD_DOWN: KEY_X, JOY_BUTTON_DPAD_LEFT: KEY_TAB}
+	for button in want:
+		var plain := Controls.default_key(Controls.PAD_BUTTONS[button])
+		_button(launch, JOY_BUTTON_RIGHT_SHOULDER, true)
+		assert_true(Input.is_key_pressed(KEY_CTRL), "RB still holds Lob")
+		_button(launch, button, true)
+		assert_true(Input.is_key_pressed(want[button]), "RB + %s presses %s" % [Controls.PAD_NAMES[button], Controls.key_name(want[button])])
+		assert_true(not Input.is_key_pressed(plain), "and not the button's own %s" % Controls.key_name(plain))
+		_button(launch, JOY_BUTTON_RIGHT_SHOULDER, false)
+		assert_true(Input.is_key_pressed(want[button]), "letting go of RB first keeps the chord held")
+		_button(launch, button, false)
+		assert_true(not Input.is_key_pressed(want[button]), "the d-pad release lets go of %s" % Controls.key_name(want[button]))
+		_button(launch, button, true)
+		assert_true(Input.is_key_pressed(plain) and not Input.is_key_pressed(want[button]), "without RB: the button's own key")
+		_button(launch, button, false)
+		assert_true(not Input.is_key_pressed(plain), "released")
+	launch.free()
+
+## #697: LB (Low) + D-Left / D-Right press the QB's spike (L) / kneel (N). LB + D-Down is still a
+## dash (a rusher dipping can dash), and with both shoulders held RB's chord wins.
+func test_lb_dpad_chords_spike_and_kneel() -> void:
+	var launch := MatchLaunch.new()
+	for pair in [[JOY_BUTTON_DPAD_LEFT, KEY_L, KEY_1], [JOY_BUTTON_DPAD_RIGHT, KEY_N, KEY_2]]:
+		_button(launch, JOY_BUTTON_LEFT_SHOULDER, true)
+		assert_true(Input.is_key_pressed(KEY_C), "LB still holds Low")
+		_button(launch, pair[0], true)
+		assert_true(Input.is_key_pressed(pair[1]) and not Input.is_key_pressed(pair[2]), "LB + %s presses %s, not the try" % [Controls.PAD_NAMES[pair[0]], Controls.key_name(pair[1])])
+		_button(launch, JOY_BUTTON_LEFT_SHOULDER, false)
+		_button(launch, pair[0], false)
+		assert_true(not Input.is_key_pressed(pair[1]), "released")
+	_button(launch, JOY_BUTTON_LEFT_SHOULDER, true)
+	_button(launch, JOY_BUTTON_DPAD_DOWN, true)
+	assert_true(Input.is_key_pressed(KEY_R), "LB + D-Down: dash, no chord")
+	_button(launch, JOY_BUTTON_DPAD_DOWN, false)
+	_button(launch, JOY_BUTTON_RIGHT_SHOULDER, true)
+	_button(launch, JOY_BUTTON_DPAD_LEFT, true)
+	assert_true(Input.is_key_pressed(KEY_TAB) and not Input.is_key_pressed(KEY_L), "both shoulders: RB's chord (scoreboard)")
+	for b in [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_LEFT_SHOULDER]:
+		_button(launch, b, false)
+	assert_true(not Input.is_key_pressed(KEY_TAB) and not Input.is_key_pressed(KEY_C), "all released")
+	launch.free()
+
+func _button(launch: MatchLaunch, button: JoyButton, down: bool) -> void:
+	var e := InputEventJoypadButton.new()
+	e.button_index = button
+	e.pressed = down
+	_send(launch, e)
 
 func _send(launch: MatchLaunch, event: InputEvent) -> void:
 	launch._input(event)

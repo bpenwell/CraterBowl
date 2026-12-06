@@ -3,9 +3,10 @@ extends "res://tests/visual/harness.gd"
 ## punt and runs it back (the snap, the block, the scoop and the return run through the sim with
 ## main's physics tick off), then recovers a real fumble on the next play. The post-game lines
 ## count one FR and only that fumble's return yards. Capture: blocked-kick-stats-your-game.
+const Tick := preload("res://src/sim/tick.gd")
 
 const Athlete := preload("res://src/sim/athlete.gd")
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 
 var world
 

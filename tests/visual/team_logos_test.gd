@@ -2,6 +2,7 @@ extends "res://tests/visual/harness.gd"
 ## #233 (part of #132): each team's logo sits beside its score on the scorebug, and both
 ## logos flank the hold-Tab scoreboard. Fixed state (Q1 7-3, HELIOS ball, presnap) so the
 ## captures are reproducible: physics is frozen and the camera snapped before each capture.
+const Tick := preload("res://src/sim/tick.gd")
 
 ## No preload of the new scripts: before_after.sh carries this test onto a base without them.
 const LOGO := "res://assets/teams/%s.png"
@@ -74,5 +75,5 @@ func _settle(game) -> void:
 	await _refresh()
 	game.cam_yaw = game._camera_target_yaw()
 	game.camera_follow = game.player.global_position
-	game._update_camera(1.0 / 60.0)
+	game._update_camera(Tick.DT)
 	await _refresh()

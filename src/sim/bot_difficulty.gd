@@ -7,6 +7,7 @@ extends RefCounted
 ##   `zone_squeeze` (zone landmark shaded toward the nearest receiver) and `chasers` (defenders
 ##   per side who break on a thrown ball; was a fixed 2)
 ## - throw accuracy: `throw_miss` (yd a lead spot can miss by) and `pass_power` (velocity)
+## - carrier moves (#208): `moves` scales how often a bot carrier answers a dive (ai_moves.gd)
 ## Host-side only: bots run on the host and clients never see the setting (no wire change).
 ## Numbers and what didn't work: docs/features/bots.md "Difficulty".
 
@@ -19,11 +20,11 @@ const ZONE_RADIUS := 8.0   # yd: a zone defender only squeezes a receiver this c
 
 const PROFILES := {
 	"easy": {"level": "easy", "read_delay": 0.5, "throw_miss": 2.5, "pass_power": T.AI_QB_PASS_POWER,
-		"cover_reaction": 0.5, "cover_trail": 1.8, "zone_squeeze": 0.0, "chasers": 1},
+		"cover_reaction": 0.5, "cover_trail": 1.8, "zone_squeeze": 0.0, "chasers": 1, "moves": 0.5},
 	"normal": {"level": "normal", "read_delay": 0.0, "throw_miss": 0.0, "pass_power": T.AI_QB_PASS_POWER,
-		"cover_reaction": T.AI_COVER_REACTION, "cover_trail": T.AI_COVER_TRAIL, "zone_squeeze": 0.0, "chasers": 2},
+		"cover_reaction": T.AI_COVER_REACTION, "cover_trail": T.AI_COVER_TRAIL, "zone_squeeze": 0.0, "chasers": 2, "moves": 1.0},
 	"hard": {"level": "hard", "read_delay": -0.3, "throw_miss": 0.0, "pass_power": 0.75,
-		"cover_reaction": 0.1, "cover_trail": 0.3, "zone_squeeze": 0.2, "chasers": 2},
+		"cover_reaction": 0.1, "cover_trail": 0.3, "zone_squeeze": 0.2, "chasers": 2, "moves": 1.5},
 }
 
 ## A known level name, else Normal (CLI and saved settings are untrusted strings).

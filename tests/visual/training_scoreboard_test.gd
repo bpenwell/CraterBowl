@@ -16,6 +16,7 @@ const WIDEST := {
 	"scrimmage": {},
 	"blocking": {"level": 3, "successes": 12, "reps": 15, "streak": 12, "best_streak": 15},
 	"catching": {"level": 3, "successes": 12, "reps": 15, "session_t": 83.4},
+	"duel": {"score": [14, 14], "session_t": 583.4},   # 1v1 Catching (#23)
 }
 
 func _initialize() -> void:

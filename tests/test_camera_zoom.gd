@@ -37,7 +37,7 @@ func test_easing_is_smooth_and_frame_rate_independent() -> void:
 	assert_true(one > 1.0 and one < 1.6, "eases, doesn't jump (%.3f)" % one)
 	var v := 1.0
 	for i in 120:
-		v = Z.ease_toward(v, 1.6, 1.0 / 60.0)
+		v = Z.ease_toward(v, 1.6, Tick.DT)
 	assert_eq(v, 1.6, "settles exactly on the target within 2 s")
 
 ## The limits keep the camera out of the player and out of the stands.

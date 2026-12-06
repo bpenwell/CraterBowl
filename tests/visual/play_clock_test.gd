@@ -3,6 +3,7 @@ extends "res://tests/visual/harness.gd"
 ## physics for a fixed number of 60 Hz ticks, then freezes it for the capture:
 ## - bot offense 2.5 s into its huddle (you on defense): PLAY :03, and it snaps when that hits 0
 ## - coin toss 2.5 s in: no play clock (the toss has its own window; the kickoff gets all 20 s)
+const Tick := preload("res://src/sim/tick.gd")
 
 const TICKS := 150   # 2.5 s of presnap at 60 Hz (mid-second: no rounding edge)
 
@@ -41,7 +42,7 @@ func _run() -> void:
 	# player would: it is set well before the shown clock runs out.
 	game.do_action({"a": "defense", "p": "cover_2"})
 	game.set_physics_process(true)
-	await _ticks(4 * 60)
+	await _ticks(4 * Tick.RATE)
 	check(game.world.phase != game.World.Phase.PRESNAP, "bots snapped")
 	check(snap_clock <= 0.0, "they snapped when the shown clock ran out (%.2f s left)" % snap_clock)
 

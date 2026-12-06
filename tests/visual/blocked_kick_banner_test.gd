@@ -6,8 +6,9 @@ extends "res://tests/visual/harness.gd"
 ## The snap, block, scoop and fumble run through the sim with main's physics tick off (as in
 ## replay_blocked_punt_label_test.gd), and main's recorder captures every tick.
 ## Captures: blocked-kick-banner (the block), blocked-kick-banner-scoop (the defense has it).
+const Tick := preload("res://src/sim/tick.gd")
 
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 
 var game
 var world

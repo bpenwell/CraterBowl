@@ -51,10 +51,10 @@ func is_open() -> bool:
 	return peer != null and peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
 
 func request_list() -> void:
-	_send({"k": "list"})
+	_send({"k": "list", "v": protocol_version})   # #222: the browser lists only our version
 
 func register_lobby(info: Dictionary) -> void:
-	_send({"k": "register", "info": info})
+	_send({"k": "register", "info": info, "v": protocol_version})
 
 func unregister_lobby() -> void:
 	_send({"k": "unregister"})

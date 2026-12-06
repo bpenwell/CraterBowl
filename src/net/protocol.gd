@@ -290,11 +290,9 @@ static func sanitize_input(msg) -> Dictionary:
 	return {"dir": (dir as Vector2).limit_length(1.0), "sprint": _flag(msg, "spr"), "seq": seq,
 		"block": _flag(msg, "block"), "low": _flag(msg, "low")}
 
-## True only for a real bool `true`. `v == true` raises a script error when a peer sends a
-## String/int there, so wire flags are type-checked first.
+## True only for a real bool `true` (`v == true` raises a script error on a String/int, #696).
 static func _flag(d: Dictionary, key: String) -> bool:
-	var v = d.get(key, false)
-	return v is bool and v
+	return Wire.get_flag(d, key)
 
 ## Shape gate for anything entering the host's action queue (#77): a Dictionary whose
 ## "a" is a String. Field-level checks stay in sanitize_action; this only guarantees
@@ -364,6 +362,8 @@ static func sanitize_action(act) -> Dictionary:
 			var ht = act.get("t")
 			var hr = act.get("r", "")
 			return {"a": "hot", "t": ht, "r": hr} if ht is int and hr is String and Routes.ROUTES.has(hr) else {}
+		"motion":   # #348: the QB sends receiver `t` (-1 = the first) in pre-snap motion
+			return {"a": "motion", "t": act["t"]} if act.get("t") is int else {}
 		"cplay", "cdefense":   # a play from the caller's custom playbook, validated field by field
 			var d := Playbook.sanitize_play(act.get("d"), "offense" if act["a"] == "cplay" else "defense")
 			return {} if d.is_empty() else {"a": act["a"], "d": d, "h": _flag(act, "h")}
@@ -433,6 +433,8 @@ static func apply_action(m, athlete_id: int, action) -> bool:
 			return w.phase == w.Phase.PRESNAP and w.set_route(athlete_id, act["r"])
 		"hot":
 			return w.hot_route(ath, act["t"], act["r"])
+		"motion":
+			return w.Motion.send(w, ath, act["t"])
 		"cplay":   # "h": the playbook's automatic first call (playbook_caller.gd) keeps the huddle
 			return ath.team == w.offense_team and w.kick_play != "kickoff" and w.call_custom_play(act["d"]) \
 				and (act["h"] or _break(w))
@@ -449,7 +451,7 @@ static func _break(w) -> bool:
 ## Wire/sim compatibility version. Bump it in the same PR as any change to the wire format
 ## (message keys or fields, snapshot layout, action shapes) or to sim rules a host and client
 ## must agree on (src/sim). Rule and reasons: docs/design/netcode.md "Version handshake".
-const VERSION := 28
+const VERSION := 32
 const VERSION_FILE := "res://VERSION"
 const VERSION_FLAG := "--protocol-version="   # debug: pretend to be another version (net_test.sh)
 

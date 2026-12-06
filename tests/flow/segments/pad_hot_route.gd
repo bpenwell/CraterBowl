@@ -43,7 +43,7 @@ func steps() -> Array:
 		[43, func():
 			check(main.world.ball.is_held_by(main.my_id), "live play: pad Y spins, it doesn't pitch")
 			flow._force_dead_if_live()
-			main.hot_route.target_id = -1   # the pick is client state that outlives the play; qb_hot_route starts clean
+			check(main.hot_route.target_id == -1, "the snap dropped the pad pick (#743)")
 			main.get_tree().root.get_node("Launch").pad_last = false
 			main.get_tree().current_scene = previous_scene],
 	]

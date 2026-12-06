@@ -1,5 +1,7 @@
 extends "res://tests/visual/harness.gd"
 ## #298: Start opens the pause menu and Controls shows the button and trigger reference.
+## #207: it lists the RB + d-pad chords (timeout, taunt, scoreboard, kick call); #697: and the
+## LB + d-pad clock plays (spike, kneel).
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -43,7 +45,9 @@ func _run() -> void:
 	var rows: Dictionary = help.rows("gamepad")
 	var expected := {"Move": ["L-STICK"], "Aim": ["R-STICK"], "Low": ["LB"], "Grab": ["LT"], "Lob": ["RB"],
 		"Sprint": ["L3"], "Replay": ["BACK"], "Next play": ["D-UP"], "Dash": ["D-DOWN"],
-		"Extra point": ["D-LEFT"], "Two-point try": ["D-RIGHT"], "Menu": ["START"]}
+		"Extra point": ["D-LEFT"], "Two-point try": ["D-RIGHT"], "Menu": ["START"],
+		"Timeout": ["RB+D-UP"], "Kick call": ["RB+D-RIGHT"], "Taunt": ["RB+D-DOWN"], "Scoreboard": ["RB+D-LEFT"],
+		"Spike": ["LB+D-LEFT"], "Kneel": ["LB+D-RIGHT"]}
 	for label in expected:
 		check(rows.get(label) == expected[label], "Controls shows the inputs for " + label)
 	check(root.get_visible_rect().encloses(help.pages["gamepad"].get_global_rect()), "gamepad help fits on screen")

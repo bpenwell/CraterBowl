@@ -5,7 +5,7 @@ const Predictor := preload("res://src/net/client_predictor.gd")
 const Interp := preload("res://src/net/interpolator.gd")
 const P := preload("res://src/net/protocol.gd")
 const NetSession := preload("res://src/net/net_session.gd")
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 
 class LocalHost extends NetSession:
 	var sent := []   # [target peer, message copy] per send
@@ -79,7 +79,7 @@ func test_interpolation_midpoint_and_clamps() -> void:
 	var it := Interp.new()
 	it.push(60, PackedFloat32Array([0, 0]), Vector3.ZERO)
 	it.push(66, PackedFloat32Array([10, 20]), Vector3(1, 2, 3))
-	var mid := it.sample(63.0 / 60.0)
+	var mid := it.sample(63.0 / Tick.HZ)
 	assert_near(mid["xy"][0], 5.0, 0.001, "x mid")
 	assert_near(mid["xy"][1], 10.0, 0.001, "y mid")
 	assert_true((mid["ball"] as Vector3).distance_to(Vector3(0.5, 1, 1.5)) < 0.001, "ball mid")
@@ -91,8 +91,8 @@ func test_interpolation_samples_nearest_snapshot() -> void:
 	var it := Interp.new()
 	it.push(60, PackedFloat32Array([0, 0]), Vector3.ZERO, {"t": 60})
 	it.push(66, PackedFloat32Array([10, 0]), Vector3.ZERO, {"t": 66})
-	assert_eq(it.sample(62.0 / 60.0)["snap"]["t"], 60, "nearer the older snapshot")
-	assert_eq(it.sample(64.0 / 60.0)["snap"]["t"], 66, "nearer the newer snapshot")
+	assert_eq(it.sample(62.0 / Tick.HZ)["snap"]["t"], 60, "nearer the older snapshot")
+	assert_eq(it.sample(64.0 / Tick.HZ)["snap"]["t"], 66, "nearer the newer snapshot")
 	assert_eq(it.sample(0.0)["snap"]["t"], 60, "before first -> first")
 	assert_eq(it.sample(99.0)["snap"]["t"], 66, "after last -> last")
 
@@ -219,10 +219,10 @@ func test_watchdog_warns_then_drops_once() -> void:
 	c.host_stalled.connect(func(): seen["stalled"] += 1)
 	c.host_recovered.connect(func(): seen["recovered"] += 1)
 	c.host_lost.connect(func(): seen["lost"] += 1)
-	for i in int(NetSession.STALL_AFTER * 60) - 1:
-		c.watch_host(1.0 / 60.0)
+	for i in int(NetSession.STALL_AFTER * Tick.RATE) - 1:
+		c.watch_host(Tick.DT)
 	assert_eq(seen["stalled"], 0, "no warning before STALL_AFTER of silence")
-	c.watch_host(2.0 / 60.0)
+	c.watch_host(2.0 / Tick.HZ)
 	assert_eq(seen["stalled"], 1, "warning at STALL_AFTER")
 	assert_true(c.stalled, "stalled flag set")
 	c.watch_host(NetSession.DROP_AFTER - NetSession.STALL_AFTER - 0.1)

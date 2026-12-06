@@ -4,6 +4,8 @@ extends "res://tests/test_case.gd"
 
 const MM := preload("res://src/net/matchmaker.gd")
 const P := preload("res://src/net/protocol.gd")
+const InviteCode := preload("res://src/net/invite_code.gd")
+const CODE := "3Z000-02RD8"   # InviteCode.encode("127.0.0.1", 25000): only a real code is relayed (#55)
 
 ## The real server with the clock and the socket stubbed out (no ENet, no scene tree).
 class FakeServer extends "res://src/net/mm_server.gd":
@@ -84,7 +86,7 @@ func test_host_silent_past_deadline_requeues_the_others() -> void:
 	s.at(t0 + s.HOST_REPLY_TIMEOUT + 0.1)
 	_assert_requeued_and_rematched(s, "timeout")
 	assert_eq(s.orders("cancel"), [[1, {"k": "match", "role": "cancel"}]], "only the expired host is notified")
-	s._on_packet(1, var_to_bytes({"k": "hosting", "code": "ABCDE-12345"}))
+	s._on_packet(1, var_to_bytes({"k": "hosting", "code": CODE}))
 	assert_eq(s.orders("join"), [], "a late code is ignored")
 	assert_eq(s.orders("cancel").size(), 1, "the host is cancelled once")
 	s.free()
@@ -92,7 +94,7 @@ func test_host_silent_past_deadline_requeues_the_others() -> void:
 func test_host_reply_at_deadline_before_timeout_tick_is_cancelled() -> void:
 	var s := _formed()
 	s.clock += s.HOST_REPLY_TIMEOUT
-	s._on_packet(1, var_to_bytes({"k": "hosting", "code": "ABCDE-12345"}))
+	s._on_packet(1, var_to_bytes({"k": "hosting", "code": CODE}))
 	assert_eq(s.orders("cancel"), [[1, {"k": "match", "role": "cancel"}]], "packet dispatch enforces the same deadline")
 	_assert_requeued_and_rematched(s, "late packet")
 	s.free()
@@ -103,14 +105,28 @@ func test_empty_invite_code_requeues_the_others() -> void:
 	_assert_requeued_and_rematched(s, "empty code")
 	s.free()
 
+## #55: the matchmaker relays only a code in InviteCode.encode's exact form. Anything else is a
+## host with nothing to join, like an empty code: drop it and re-queue the others.
+func test_malformed_invite_code_is_not_relayed() -> void:
+	assert_eq(InviteCode.encode("127.0.0.1", 25000), CODE, "CODE is a real code")
+	assert_true(InviteCode.is_canonical(CODE), "the encoder's form passes")
+	for bad in ["ABCDE-12345", CODE.to_lower(), CODE.replace("-", ""), CODE + "X", " " + CODE,
+			"3Z0O0-02RD8", CODE.repeat(1000), 12345, ["3Z000-02RD8"], null]:
+		if bad is String:
+			assert_true(not InviteCode.is_canonical(bad), "not canonical: %s" % bad.left(20))
+		var s := _formed()
+		s._on_packet(1, var_to_bytes({"k": "hosting", "code": bad}))
+		_assert_requeued_and_rematched(s, "malformed code %s" % str(bad).left(20))
+		s.free()
+
 ## Control: a host that answers in time is relayed exactly as before.
 func test_host_replies_in_time_relays_code() -> void:
 	var s := _formed()
 	s.at(s.clock + s.HOST_REPLY_TIMEOUT - 1.0)
-	s._on_packet(1, var_to_bytes({"k": "hosting", "code": "ABCDE-12345"}))
+	s._on_packet(1, var_to_bytes({"k": "hosting", "code": CODE}))
 	var joins := s.orders("join")
 	assert_eq(joins.map(func(j): return j[0]), [2, 3], "both joiners told")
-	assert_true(joins.all(func(j): return j[1]["code"] == "ABCDE-12345"), "with the host's code")
+	assert_true(joins.all(func(j): return j[1]["code"] == CODE), "with the host's code")
 	assert_true(s.pending.is_empty(), "relay done")
 	assert_eq(s.orders("cancel"), [], "an accepted host never gets cancelled")
 	s.at(s.clock + s.HOST_REPLY_TIMEOUT * 3)

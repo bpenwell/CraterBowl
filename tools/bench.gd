@@ -12,12 +12,13 @@ extends SceneTree
 ## game: an unseeded toss made the object-growth check a coin flip (#169).
 ##
 ## See docs/optimization/README.md for budgets and how to read the numbers.
+const Tick := preload("res://src/sim/tick.gd")
 const World := preload("res://src/sim/world.gd")
 const Match := preload("res://src/sim/match.gd")
 const Roster := preload("res://src/sim/roster.gd")
 const AI := preload("res://src/sim/ai.gd")
 
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 
 var _args := {}
 var _main: Node
@@ -57,7 +58,7 @@ func _bench_sim(minutes: float, size: int) -> void:
 	var t_step: Array = []
 	var t_total: Array = []
 	var dead_t := 0.0
-	var ticks := int(minutes * 60.0 * 60.0)
+	var ticks := int(minutes * 60 * Tick.HZ)
 	for i in ticks:
 		var t0 := Time.get_ticks_usec()
 		m.tick(DT)

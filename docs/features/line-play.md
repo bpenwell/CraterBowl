@@ -12,8 +12,19 @@ timed hold with a contact read and a leverage bar; this page says which parts ha
 ## How it plays
 
 ### Bodies
-- Every standing athlete is a circle of `BODY_RADIUS` (0.45 yd); overlaps push both apart equally. Grounded
-  (diving or recovering) athletes don't collide.
+- Every standing athlete is a circle of `BODY_RADIUS` (0.45 yd); overlaps push both apart equally, one pass a tick.
+  Athletes down on the turf (`is_grounded`: after a dive, a pancake or a fumble) don't collide; a diver in the air does.
+  Nothing collides after the whistle.
+- One pass leaves a crowd overlapping: a rusher a backer drives into his blocker, or a scrum on a loose ball, sits up
+  to ~0.35 yd inside each other in the sim. **The drawn bodies are spread a body apart**
+  (`src/game/components/body_spacing.gd`, #458): each frame it spreads the drawn spots of standing bodies (and,
+  separately, of bodies on the turf) to `BODY_RADIUS * 2` and eases each body there (`EASE_K`, ~0.15 s), so one who
+  gets up inside another steps out. A falling body and one jogging back to his sim spot are left alone. Display
+  only, live and in replays.
+- Why not in the sim: a strict sim (4 passes, bodies on the turf and dead-ball collisions, branch
+  `exp/458-sim-body-collisions`) moved balance in all-bot 7v7: about 30% fewer trips, tackles on a stumbling carrier
+  down from 114 to 23, and roughly twice the fumbles in the first 4 minutes of a game. Trips, strips and pursuit are
+  tuned on the loose collisions, so that change is an owner call (#744).
 
 ### Engagement rules
 - Only the team in possession blocks, only during live play, and never the ball carrier.
@@ -269,13 +280,15 @@ pipeline (#388).
   automatic for everyone.
 
 ## Code and tests
-- `src/sim/world.gd` — `_can_block`, `_can_be_blocked`, `_step_blocks`, `_release_block`, `block_mode` (#520), `_resolve_collisions`,
-  `protection_target`, `run_block_assignments`, `evade`.
+- `src/sim/world.gd` — `_can_block`, `_can_be_blocked`, `_step_blocks`, `_release_block`, `block_mode` (#520),
+  `protection_target`, `run_block_assignments`, `evade`. `src/sim/tackling.gd` — `resolve_collisions` (body contact).
 - `src/sim/player_motion.gd` — Grab speed and frozen facing. `src/sim/athlete.gd` — `blocking`, engagement fields.
 - `src/sim/line_play.gd` — contact read (`height`, `side`, `read`, `read_pair`, `apply`; #518) and leverage bar (`stick_side`, `struggle`, `finish`, `pancake_down`, `quantize_leverage`; #519), block modes (`mode_for`, `hold`, `drive`, `bar_bias`, `slide`; #520). Constants in `src/sim/tuning.gd`.
 - `src/sim/ai.gd` — `_respect_blocking_zone` (#253). `src/sim/ai_steer.gd` — `protect`, `approach_block`, `pursue`, `qb_pocket`.
 - `src/game/line_pose.gd` — the result clips (#522): `kind_of` from synced state, `play`, `apply_body`; `player.gd` calls in.
 - `src/game/main.gd` — Grab (right mouse / LT) and Low (C / LB) input, `World.HUMAN` flag on local and peer inputs, protection/run-block art.
+- `src/game/components/body_spacing.gd` — drawn bodies a body apart (#458); tests `tests/test_body_spacing.gd`,
+  capture `tests/visual/body_spacing_test.gd` (`body-spacing-block`, `body-spacing-pile`).
 - `src/game/components/line_hud.gd` (leverage bars, cue labels, `cue` signal), `src/game/line_cues.gd` (cues from synced state),
   `src/game/art/leverage_bar.gdshader` (#523). `tools/line_play_reps.gd` — scripted tuning reps.
 - Tests: `tests/test_blocking.gd`, `tests/test_live_controls.gd` (Grab, spin shed), `tests/test_line_play.gd` (contact read table + each outcome, leverage bar: pancake, pancake down-time per mode's hold, shed, timeout, spin/dash; block modes: `block_mode` per call, the mode table, hold, push/give, drive, chop, bar drift), `tests/test_line_pose.gd` (each result's clip kind on both sides, joiner and replay copies, distinct clips), `tests/visual/line_play_clips_test.gd` (a capture per result), `tests/test_low_input.gd` (`low` on the wire), `tests/test_controls.gd` (keys, pad map), `tests/test_line_hud.gd` (cues on host and joiner, bars),
@@ -284,6 +297,6 @@ pipeline (#388).
   (host flags a joined peer's lineman as human), `tests/test_penalties.gd` (bot linemen stay inside the blocking zone).
 
 ## Open issues
-- #15 Line Play 2.0 umbrella: #521 bot reads, #522 animations
+- #15 Line Play 2.0 umbrella: #521 bot reads (#522 animations shipped)
 - #535 `MIRROR_WINDOW` vs reaction time and latency (owner decision after a human playtest)
 - #534 blocking station levels 2-3 near-unwinnable for a Grab blocker

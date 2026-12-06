@@ -1,4 +1,5 @@
 extends "res://tests/visual/harness.gd"
+const Tick := preload("res://src/sim/tick.gd")
 const Ball := preload("res://src/sim/ball.gd")
 ## Fumble rolls are a deterministic hash of the play tick, so the jog length picks the
 ## situation: 5 frames is one of the ~25% of rear hits on a fresh jogger that strip the ball.
@@ -36,7 +37,7 @@ func _run() -> void:
 	check(risk > 0.2 and W.fumble_risk(0.0, c.stamina, -1.0, false) == 0.0, "fresh jogger: rear-hit risk %.2f, head-on 0" % risk)
 	var y := 44.0
 	for i in JOG_FRAMES:   # carrier jogs upfield with the linebacker on his heels
-		y += game.T.RUN_SPEED / 60.0
+		y += game.T.RUN_SPEED / Tick.HZ
 		c.position = Vector2(cx, y)
 		c.velocity = Vector2(0, game.T.RUN_SPEED)
 		c.facing = Vector2(0, 1)

@@ -3,8 +3,9 @@ extends "res://tests/visual/harness.gd"
 ## LOST, and it's a highlight. The snap, the block, the scoop and the return run through the sim
 ## with nothing drawn (main's physics tick is off), and main's recorder captures every tick. Then V
 ## opens the replay, paused on its last frame. Capture: replay-blocked-punt-label.
+const Tick := preload("res://src/sim/tick.gd")
 
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 const RETURN_YARDS := 8.0
 
 var game

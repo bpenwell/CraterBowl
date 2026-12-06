@@ -1,6 +1,7 @@
 extends "res://tests/visual/harness.gd"
-## #649: Settings -> Controls refuses a fixed match key. Snap is clicked, K (the kick call, read
-## literally by the match) is pressed: Snap keeps Space and the status tab says why.
+## #649: Settings -> Controls refuses a fixed match key. Snap is clicked, M (the host's lobby mode,
+## read literally by the match) is pressed: Snap keeps Space and the status tab says why. K was the
+## example until #207 made the kick call a rebindable action.
 
 const UITheme := preload("res://src/ui/ui_theme.gd")
 
@@ -27,16 +28,16 @@ func _run() -> void:
 		return
 	bind.pressed.emit()
 	var k := InputEventKey.new()
-	k.keycode = KEY_K
-	k.physical_keycode = KEY_K
+	k.keycode = KEY_M
+	k.physical_keycode = KEY_M
 	k.pressed = true
 	root.push_input(k)   # the real capture path: _unhandled_key_input -> capture_binding
 	UITheme.scroll_to_heading(menu.content_scroll, "Controls")   # Settings opened at its top
 	await _frames(10)   # the scroll waits a frame for layout; the rest lets the panel settle
-	check(not launch.settings.bindings.has("snap"), "Snap is not bound to K")
+	check(not launch.settings.bindings.has("snap"), "Snap is not bound to M")
 	bind = menu.content.find_child("Bind_snap", true, false)
 	check(bind != null and bind.text == "Space", "the Snap button still shows Space: %s" % (bind.text if bind else "missing"))
-	check(menu.status_bar.visible and menu.status_label.text == "K is fixed in matches (kick call). Pick another key.",
+	check(menu.status_bar.visible and menu.status_label.text == "M is fixed in matches (lobby mode). Pick another key.",
 		"the status tab says why: %s" % menu.status_label.text)
 	var view: Rect2 = menu.content_scroll.get_global_rect()
 	check(bind != null and view.encloses(bind.get_global_rect()), "the Snap row is in view")

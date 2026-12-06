@@ -1,7 +1,8 @@
 extends "res://tests/visual/harness.gd"
 ## #252: real snap and keyboard input for a one-second QB sprint at two depths.
+const Tick := preload("res://src/sim/tick.gd")
 
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 
 func _initialize() -> void:
 	_run.call_deferred()

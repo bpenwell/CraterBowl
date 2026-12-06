@@ -80,7 +80,7 @@ func test_zone_landmarks_and_blitz_pressure() -> void:
 	assert_true(m.world.snap())
 	var ai := AI.new()
 	for tick in 30:
-		m.world.step({}, 1.0 / 60.0)
+		m.world.step({}, Tick.DT)
 	var qb = m.world.carrier()
 	assert_true(qb != null)
 	var inputs := ai.think(m.world, [qb.id])
@@ -164,7 +164,7 @@ func _deep_completions(call: String) -> int:
 			w.snap()
 			var ai := AI.new()
 			for tick in 450:
-				w.step(ai.think(w, []), 1.0 / 60.0)
+				w.step(ai.think(w, []), Tick.DT)
 				if w.phase == World.Phase.DEAD:
 					break
 	return totals[0]

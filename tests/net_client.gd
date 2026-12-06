@@ -43,6 +43,7 @@ var lobby_size := 0
 var quarter_lobby_seen := false
 var quarter_clock_seen := false
 var pass_marker_off_in_lobby := false
+var opponent_names_off_in_lobby := false   # #505
 var lobby_code := ""
 var lead_samples := 0
 var was_locked := false     # C08d: joiner (defense) started in stance per host snapshot
@@ -65,6 +66,13 @@ var custom_seen := false   # a drawn custom play went to the host and came back 
 const NET_BOOK := {"id": "pb1", "name": "Net Book", "side": "offense", "size": 5, "plays": [
 	{"name": "Net Drawn", "kind": "pass", "formation": 1, "routes": {1: [Vector2(0, 6), Vector2(5, 9)], 2: "GO"}}]}
 var snapped_run := false
+var motion_sent_at := -1    # #348: frame the remote QB pressed Z on Inside Zone
+var motion_from := Vector2.ZERO
+var saw_motion := false     # host snapshots carry the motion flag and the left WR jogging
+var motion_snapped := false # ...then the snap
+var motion_reset := false   # and the next down's snapshots clear the flag
+var motion_reset_checked := false
+var motion_los := 0.0
 var sent_handoff := false
 var handoff_to := -1
 var remote_handoff_confirmed := false
@@ -82,6 +90,12 @@ var sideline_catch := false
 var sideline_incomplete := false
 var saw_grounded_breakup := false
 var shared_td_line := false   # the host Ann's touchdown sits in the name-keyed summary (#200)
+var rematch_voted_at := -1  # #26: frame we voted Rematch (the host votes at the final whistle)
+var rematch_vote_us := -1
+var rematch_frame := -1      # frame the host's `rematch` event arrived
+var rematch_after := -1.0    # s from our vote to the host's go
+var team_before := -1
+var seq_at_rematch := 0
 var host_loss := false      # #56 mode
 var in_lobby := false       # #175: the host dies while we wait in its lobby
 var lobby_since_us := -1    # wall clock of the first lobby state
@@ -94,6 +108,7 @@ var own_hitch := 0.0        # #279: s of our own frame gaps past SILENCE_STEP_MA
 var lost_hitch := -1.0      # own_hitch when host_lost fired
 var lost_silence := -1.0    # the watchdog's own clock (host_silence) when host_lost fired
 var _frame_us := -1         # wall clock of the previous process frame
+var _quitting := false
 const NetSession := preload("res://src/net/net_session.gd")
 const HOST_LOSS_SLACK := 0.75   # s over DROP_AFTER: frame granularity + the kill landing mid-gap
 const QUIET_LOBBY := NetSession.DROP_AFTER + 1.0   # s nothing changes in the lobby before the kill (#175)
@@ -102,6 +117,12 @@ func check(cond: bool, msg: String) -> void:
 	print(("  NET OK   " if cond else "  NET FAIL ") + msg)
 	if not cond:
 		ok = false
+
+## A cue still playing at exit leaks in Godot 4.3's audio teardown; net_test.sh fails on that (#659).
+func _quit_quietly(code: int) -> void:
+	_quitting = true
+	await load("res://tests/audio_drain.gd").quiet(self)
+	quit(code)
 
 func _on_snap(s: Dictionary) -> void:
 	snaps += 1
@@ -124,6 +145,11 @@ func _on_snap(s: Dictionary) -> void:
 		elif saw_live and next_play_clock < 0.0:
 			next_play_clock = s["c"][2]
 
+## How many athletes on (`opponents`) the other team / my team would show a name tag's name.
+func _names_shown(opponents: bool) -> int:
+	var me = main.world.get_athlete(main.my_id)
+	return main.world.athletes.filter(func(a): return me != null and (a.team != me.team) == opponents and main.ctx.shows_name(a.id)).size()
+
 func _on_lobby(st: Dictionary) -> void:
 	if not saw_lobby and st.get("phase", 1) == 0:
 		saw_lobby = true
@@ -131,6 +157,7 @@ func _on_lobby(st: Dictionary) -> void:
 		lobby_size = int(settings.get("size", 0))
 		quarter_lobby_seen = settings.get("quarters") == true and settings.get("quarter_minutes") == 3
 		pass_marker_off_in_lobby = st.get("settings", {}).get("pass_marker") == false
+		opponent_names_off_in_lobby = st.get("settings", {}).get("opponent_names") == false
 		lobby_code = str(st.get("code", ""))
 		main.lobby_key(KEY_ENTER)   # ready up through the real lobby key path
 
@@ -171,6 +198,10 @@ func _on_event(n: String, _d: Dictionary) -> void:
 			"replacement QB's network award excludes the previous player's completion and passing yards")
 		check(line.get("car", 0.0) == 1.0 and line.get("rush_yds", 0.0) == 7.0,
 			"QB's network award includes the fumbled keeper and excludes the previous player's run")
+	if n == "rematch":
+		rematch_frame = f
+		rematch_after = (Time.get_ticks_usec() - rematch_vote_us) / 1e6
+		seq_at_rematch = echoed_input_seq
 	if n == "summary":
 		got_summary = _d.get("mine") is Dictionary and _d["mine"].has(aid)
 		shared_td_line = _d.get("lines", []).any(func(l): return str(l).begins_with("Ann ") and str(l).contains("1TD"))
@@ -186,6 +217,8 @@ func _initialize() -> void:
 		current_scene = main   # like a real launch, so Launch.go_to_menu swaps it out
 
 func _physics_process(_dt: float) -> bool:
+	if _quitting:
+		return false
 	f += 1
 	if host_loss:
 		return _host_loss_step()
@@ -267,11 +300,13 @@ func _physics_process(_dt: float) -> bool:
 		_key(KEY_J)
 	if remote_handoff_confirmed and not checked_retreated_keeper:
 		_check_retreated_keeper()
-	if f == 1500 or (remote_handoff_confirmed and got_awards and got_summary):
+	if rematch_voted_at < 0 and (f == 1500 or (remote_handoff_confirmed and got_awards and got_summary)):
 		check(saw_grounded_breakup, "the client's elevated dead ball falls to turf after a breakup")
 		check(saw_lobby and lobby_size == 5 and lobby_code.length() == 11, "joined by code into the private lobby (5v5, code %s)" % lobby_code)
 		check(quarter_lobby_seen and quarter_clock_seen, "host lobby Q and H select three-minute quarters on both machines")
 		check(pass_marker_off_in_lobby and not main.lobby.settings["pass_marker"], "host I disables the pass marker on the client through match start")
+		check(opponent_names_off_in_lobby and _names_shown(true) == 0 and _names_shown(false) > 0,
+			"host O hides opponents' names on the client; teammates' still show (#505)")
 		check(aid >= 0, "readied up -> match started -> welcomed with athlete %d" % aid)
 		check(first_team == 1, "joiner initially placed on the opponent team")
 		check(main.match_size == 5 and main.world.athletes.size() == 10, "client adopted host's 5v5 (%d athletes)" % main.world.athletes.size())
@@ -303,6 +338,8 @@ func _physics_process(_dt: float) -> bool:
 		check(requested_slants and called_run, "remote QB audibles from Slants to Inside Zone in the play picker")
 		check(saw_hot and hot_cleared, "remote QB's H/F hot route returns in host snapshots and the audible clears it (#347)")
 		check(custom_seen, "remote QB calls a drawn play from a custom playbook; the host's custom_call event and \"*\" snapshots bring it back")
+		check(saw_motion and motion_snapped and motion_reset,
+			"remote QB's Z sends the left WR in motion (host flag + his jog), Space snaps, the next down clears it (#348) [sent %d saw %s snapped %s reset %s]" % [motion_sent_at, saw_motion, motion_snapped, motion_reset])
 		check(remote_handoff_confirmed, "client QB hands off through G and sees the host's RB possession")
 		check(remote_handoff_confirmed and main.controlled_id == aid, "online QB keeps the same athlete after the handoff")
 		check(sent_grounding_throw and got_grounding_flag, "online J throw receives the host's grounding flag")
@@ -321,9 +358,39 @@ func _physics_process(_dt: float) -> bool:
 		# The earlier grounding fixture also records the local QB’s incomplete pass.
 		check(mine.filter(func(l): return str(l).contains(" car ")) == ["QB: 0/1 0yd 0TD 0INT | 1 car 7yd 0TD"],
 			"QB's Your game shows only the local player's fumbled keeper (%s)" % str(mine))
+		_vote_rematch()
+	if rematch_voted_at >= 0 and (f == rematch_voted_at + 600 or (rematch_frame >= 0 and f == rematch_frame + 60)):
+		_check_rematch()
 		print("NET FLOW " + ("PASS" if ok else "FAIL"))
-		quit(0 if ok else 1)
+		_quit_quietly(0 if ok else 1)
 	return false
+
+## #26: at FINAL the vote is open to both humans; our R makes it 2 of 2 with the host's.
+func _vote_rematch() -> void:
+	check(main.rematch.shown.get("of") == 2 and main.rematch.layer.visible,
+		"the host's rematch vote reached the client at FINAL (%s)" % str(main.rematch.shown))
+	team_before = main.world.get_athlete(aid).team if aid >= 0 else -1
+	rematch_voted_at = f
+	rematch_vote_us = Time.get_ticks_usec()
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_R   # the vote key: dash's (does nothing after the whistle)
+	ev.pressed = true
+	main.rematch._unhandled_key_input(ev)
+	check(main.rematch.voted and main.rematch.holds(), "R votes Rematch, and the post-game holds for the vote")
+
+## #26: the vote passed and the host started a new match on this session: same athlete and
+## team, a fresh 0-0 match, our #88 look kept, and the host still taking our inputs.
+func _check_rematch() -> void:
+	check(rematch_frame >= 0 and rematch_after >= 0.0 and rematch_after < 10.0,
+		"2 of 2 voted: the host started the rematch %.2f s after our vote" % rematch_after)
+	var me = main.world.get_athlete(aid)
+	check(main.my_id == aid and main.controlled_id == aid and main.net.my_athlete == aid and me != null and me.team == team_before,
+		"the rematch keeps us on athlete %d, team %d (my_id %d)" % [aid, team_before, main.my_id])
+	check(main.series.score == [0, 0] and not main.series.is_final() and main.postgame == null and not main.rematch.layer.visible,
+		"the rematch is a fresh match: 0-0, not final, post-game and vote closed")
+	check(main.views[aid].number_text == "88", "our #88 look carried into the rematch (%s)" % main.views[aid].number_text)
+	check(input_acks_valid and echoed_input_seq > seq_at_rematch,
+		"the host keeps acknowledging our inputs after the rematch (seq %d -> %d)" % [seq_at_rematch, echoed_input_seq])
 
 func _check_retreated_keeper() -> void:
 	var world = main.world
@@ -340,6 +407,12 @@ func _test_remote_handoff() -> void:
 	var me = w.get_athlete(aid)
 	if me == null or me.team != 1:
 		return
+	if saw_motion and not motion_snapped and w.phase == w.Phase.LIVE:
+		motion_snapped = true
+		motion_los = w.los_y
+	if motion_snapped and not motion_reset_checked and w.los_y != motion_los:   # the next down (its presnap is brief here)
+		motion_reset_checked = true
+		motion_reset = w.motion_t < 0.0
 	if w.offense_team != 1 or me.role != main.Athlete.Role.QB:
 		return
 	if not sent_timeout and w.phase == w.Phase.PRESNAP:
@@ -373,7 +446,15 @@ func _test_remote_handoff() -> void:
 			called_run = _press_play_card("Inside Zone")
 	if called_run and w.play_name == "Inside Zone" and w.hot_route_id == -1:
 		hot_cleared = true
-	if not snapped_run and w.phase == w.Phase.PRESNAP and w.play_name == "Inside Zone":
+	if called_run and not snapped_run and w.phase == w.Phase.PRESNAP and w.play_name == "Inside Zone":   # #348: Z first
+		var wr = w.receivers_in_order()[0]
+		if motion_sent_at < 0:
+			motion_from = wr.position
+			_key(KEY_Z)
+			motion_sent_at = f
+		elif not saw_motion:
+			saw_motion = w.motion_t >= 0.0 and wr.position.distance_to(motion_from) > 0.3
+	if not snapped_run and w.phase == w.Phase.PRESNAP and w.play_name == "Inside Zone" and motion_sent_at >= 0 			and (saw_motion or f > motion_sent_at + 120):
 		_key(KEY_SPACE)
 		snapped_run = true
 	if snapped_run and not sent_handoff and w.handoff_receiver(aid) != null:
@@ -439,7 +520,7 @@ func _host_loss_step() -> bool:
 		check(lost_after > 0.0 and detect <= bound, "host loss detected within %.2fs of the last packet, own hitches excluded (%.2fs)" % [bound, detect])
 		check(stall_banner_seen, "'Connection to host lost…' showed before the drop")
 		print("NET HOSTLOSS " + ("PASS" if ok else "FAIL"))
-		quit(0 if ok else 1)
+		_quit_quietly(0 if ok else 1)
 	return false
 
 ## Any packet from the host resets the watchdog (NetSession._heard_host), so it's the reference.

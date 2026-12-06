@@ -1,5 +1,6 @@
 extends RefCounted
-## Queue rules (pure). Players: {id, mode, size, rating, since}.
+## Queue rules (pure). Players: {id, mode, size, rating, since, v}. `v` is the client's protocol
+## version (#222): a match only ever holds one version, so builds that can't play together never meet.
 
 const CASUAL_WAIT := 8.0
 const COMP_WAIT := 15.0
@@ -17,7 +18,7 @@ var queue: Array = []
 ## party: shared code among friends ("" = solo); party_size: members expected.
 ## seat: the client's random per-queue token; the host seats players by it, never by display
 ## name, because two players can share a name (#59). "" = an older client that sent none.
-func enqueue(id: int, mode: String, size: int, rating: float, now: float, name: String = "", party: String = "", party_size: int = 1, game: String = "classic", seat: String = "") -> bool:
+func enqueue(id: int, mode: String, size: int, rating: float, now: float, name: String = "", party: String = "", party_size: int = 1, game: String = "classic", seat: String = "", v: int = 0) -> bool:
 	if not GAMES.has(game):
 		return false
 	if game == "chaosball":
@@ -28,7 +29,7 @@ func enqueue(id: int, mode: String, size: int, rating: float, now: float, name: 
 		return false   # a party must fit on one team
 	dequeue(id)
 	queue.append({"id": id, "mode": mode, "size": size, "rating": rating, "since": now,
-		"name": name if name != "" else "P%d" % id, "party": party, "party_size": party_size if party != "" else 1, "game": game, "seat": seat})
+		"name": name if name != "" else "P%d" % id, "party": party, "party_size": party_size if party != "" else 1, "game": game, "seat": seat, "v": v})
 	return true
 
 func dequeue(id: int) -> void:
@@ -47,32 +48,36 @@ static func window_for(waited: float) -> float:
 ## Form as many matches as the rules allow at time `now`.
 func tick(now: float) -> Array:
 	var out := []
+	var versions := {}
+	for e in queue:
+		versions[e["v"]] = true
 	var formed := true
 	while formed:
 		formed = false
-		for game in GAMES:
-			for mode in MODES:
-				for size in [3, 5, 7]:
-					var m := _try_form(mode, size, now, game)
-					if not m.is_empty():
-						out.append(m)
-						for p in m["players"]:
-							dequeue(p)
-						formed = true
+		for v in versions:
+			for game in GAMES:
+				for mode in MODES:
+					for size in [3, 5, 7]:
+						var m := _try_form(mode, size, now, game, v)
+						if not m.is_empty():
+							out.append(m)
+							for p in m["players"]:
+								dequeue(p)
+							formed = true
 	return out
 
-func _group(mode: String, size: int, game: String = "classic") -> Array:
+func _group(mode: String, size: int, game: String = "classic", v: int = 0) -> Array:
 	var g := []
 	for e in queue:
-		if e["mode"] == mode and e["size"] == size and e.get("game", "classic") == game:
+		if e["mode"] == mode and e["size"] == size and e.get("game", "classic") == game and e["v"] == v:
 			g.append(e)
 	g.sort_custom(func(a, b): return a["since"] < b["since"])
 	return g
 
 ## Matchable units: solo players, and parties once every member has queued.
-func _units(mode: String, size: int, game: String = "classic") -> Array:
+func _units(mode: String, size: int, game: String = "classic", v: int = 0) -> Array:
 	var by_key := {}
-	for e in _group(mode, size, game):
+	for e in _group(mode, size, game, v):
 		var key: String = e["party"] if e["party"] != "" else "solo:%d" % e["id"]
 		if not by_key.has(key):
 			by_key[key] = []
@@ -91,8 +96,8 @@ func _units(mode: String, size: int, game: String = "classic") -> Array:
 	units.sort_custom(func(a, b): return a["since"] < b["since"])
 	return units
 
-func _try_form(mode: String, size: int, now: float, game: String = "classic") -> Dictionary:
-	var units := _units(mode, size, game)
+func _try_form(mode: String, size: int, now: float, game: String = "classic", v: int = 0) -> Dictionary:
+	var units := _units(mode, size, game, v)
 	if units.is_empty():
 		return {}
 	var coop := mode == "coop"
@@ -136,7 +141,7 @@ func _try_form(mode: String, size: int, now: float, game: String = "classic") ->
 			team_names[m["name"]] = teams[m["id"]]
 	for n in dup_names:
 		team_names.erase(n)
-	return {"mode": mode, "size": size, "game": game, "players": ids, "host": host, "teams": teams,
+	return {"mode": mode, "size": size, "game": game, "v": v, "players": ids, "host": host, "teams": teams,
 		"team_names": team_names, "team_seats": team_seats, "entries": entries}
 
 ## #303: put players from a match that fell through back in the queue. They keep their original

@@ -20,7 +20,7 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
-	var port := 32000 + randi() % 2000
+	var port := 32000 + port_rng.randi() % 2000
 	var host := OldHost.new()
 	host.name = "OldHost"
 	root.add_child(host)

@@ -2,7 +2,7 @@ extends RefCounted
 ## What a finished play was: its yards, tags, summary and label, and whether it's a highlight.
 ## replay.gd calls it when a play ends.
 
-## How a kick that nobody runs back ends its play (world.gd _kick_dead), and what the summary says (#565).
+## How a kick that nobody runs back ends its play (kicking.gd dead), and what the summary says (#565).
 const KICK_ENDS := {"field_goal": "", "touchback": "touchback", "kick_out_of_bounds": "out of bounds",
 	"kick_downed": "downed", "fair_catch": "fair catch"}
 const BIG_PLAY_YARDS := 20.0     # gains (or losses) this long are highlights

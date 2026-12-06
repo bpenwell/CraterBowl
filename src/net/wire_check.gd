@@ -18,3 +18,23 @@ static func finite_number(value) -> bool:
 
 static func finite_v(v) -> bool:
 	return v is Vector2 and is_finite(v.x) and is_finite(v.y)
+
+## Typed reads off an untrusted Dictionary (#696): the value when it has the expected type, else
+## `default`. `==` between mismatched types (`1 == "x"`, `"yes" == true`) and `int()` of an Array or
+## null raise a script error that aborts the handler, so peer fields are read through these first.
+static func get_str(d: Dictionary, key: String, default := "") -> String:
+	var v = d.get(key)
+	return v if v is String else default
+
+static func get_int(d: Dictionary, key: String, default := 0) -> int:
+	var v = d.get(key)
+	return v if v is int else default
+
+static func get_num(d: Dictionary, key: String, default := 0.0) -> float:
+	var v = d.get(key)
+	return float(v) if finite_number(v) else default
+
+## True only for a real bool `true`.
+static func get_flag(d: Dictionary, key: String) -> bool:
+	var v = d.get(key)
+	return v is bool and v

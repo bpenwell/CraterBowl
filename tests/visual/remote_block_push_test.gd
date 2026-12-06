@@ -32,7 +32,7 @@ func _run() -> void:
 	hosted_match.start(0, 25.0)
 	root.add_child(host)
 	host.match_size = 3
-	var port := 30000 + randi() % 20000
+	var port := 30000 + port_rng.randi() % 20000
 	var result := host.host(port, func(_peer): return 3, func(_peer): pass)
 	check(result == OK, "loopback host bound its port")
 	if result != OK:

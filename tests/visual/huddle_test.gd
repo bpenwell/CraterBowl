@@ -5,8 +5,9 @@ extends "res://tests/visual/harness.gd"
 ## on the line. #542, on defense: the bot offense comes out while the defense stays in its huddle
 ## with the menu up, until DEF_HUDDLE_TIME closes it. The world and the bots are stepped by hand
 ## (no process) so every capture is the same frame every run.
+const Tick := preload("res://src/sim/tick.gd")
 
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -68,7 +69,7 @@ func _run() -> void:
 	game.ai.reset_presnap()   # a new down: the bots huddle AI_HUDDLE_TIME, then call
 	game.ai.snaps_on_clock = true   # as in a match (main._physics_process): the bot snaps on the play clock
 	game.play_picker_open = true
-	_step(game, 60 * 4)
+	_step(game, Tick.RATE * 4)
 	await _settle(game)
 	var def: Array = w.athletes.filter(func(a): return a.team != w.offense_team)
 	var ring := Vector2(w.field.width * 0.5, w.los_y + game.T.HUDDLE_DEPTH)
@@ -77,7 +78,7 @@ func _run() -> void:
 	check(overlay.picker.visible and game.picking_play(), "with its play-call menu up")
 	check(not game.ai.snap(w) and w.phase == w.Phase.PRESNAP, "the bot offense can't snap on it")
 	await capture("huddle-defense-picking")
-	_step(game, int(60 * (game.T.DEF_HUDDLE_TIME - 2.8 + 0.25)))
+	_step(game, int(Tick.RATE * (game.T.DEF_HUDDLE_TIME - 2.8 + 0.25)))
 	await _settle(game)
 	check(w.def_huddle == w.Huddle.BREAK and not game.play_picker_open, "DEF_HUDDLE_TIME after the offense broke: out on its call, menu gone")
 	finish()

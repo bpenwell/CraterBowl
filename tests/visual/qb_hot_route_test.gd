@@ -1,7 +1,8 @@
 extends "res://tests/visual/harness.gd"
 ## #347: the QB presses H then F to hot-route the left WR (Mesh: IN to CURL). Captures the
 ## QB's view (pill naming the hot route, the route drawn red and wider) and the hot-routed
-## receiver's view of the same call, then (#662) the QB's pill after a pad Y picks the next receiver.
+## receiver's view of the same call, then (#662) the QB's pill after a pad Y picks the next receiver,
+## then (#743) the next down's pill with nobody picked.
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -55,6 +56,22 @@ func _run() -> void:
 	check(root.get_node("Launch").pad_last and game.hot_route.target_id == right.id, "pad Y moves the pick to the right WR")
 	check(game.hot_route.label.text == "R WR: %s   ·   B route  ·  Y next" % w.route_of[right.id], "the QB's pill names the pad buttons: %s" % game.hot_route.label.text)
 	await capture("hot-route-qb-pad")
+	# #743: the pick lasts one pre-snap. Snap, end the play and set up the next down: the QB's
+	# pill asks for a new pick instead of reopening on last down's right WR.
+	root.get_node("Launch").pad_last = false
+	_key(game, KEY_SPACE)
+	check(w.phase == w.Phase.LIVE, "Space snaps the play")
+	_settle(game)
+	game.series.last_result = {"type": "incomplete"}
+	w.phase = w.Phase.DEAD
+	_key(game, KEY_ENTER)
+	game.play_picker_open = false
+	_settle(game)
+	await process_frame
+	check(w.phase == w.Phase.PRESNAP and game.hot_route.target_id == -1, "the next down opens with nobody picked")
+	check(game.hot_route.pill.visible and game.hot_route.label.text == "HOT ROUTE: H picks a receiver",
+		"the QB's pill asks for a pick: %s" % game.hot_route.label.text)
+	await capture("hot-route-next-down")
 	finish()
 
 func _key(game, code: int) -> void:

@@ -223,11 +223,12 @@ func _setup() -> void:
 					"display preference saved for " + mode.get_item_text(i))
 			var bind: Button = menu.content.find_child("Bind_snap", true, false)
 			bind.pressed.emit()
-			_key(KEY_K)],
+			_key(KEY_M)],
 		[304, func():
-			# #649: K is the kick call, read literally by the match; binding Snap there is refused.
-			check(not launch.settings.bindings.has("snap") and not launch._xlate.has(KEY_K), "K refused for Snap")
-			check(menu.status_bar.visible and menu.status_label.text.contains("kick call"), "refusal says why: " + menu.status_label.text)
+			# #649: M is the host's lobby mode key, read literally by the match; binding Snap there is
+			# refused. (K was the example until #207 made the kick call an action.)
+			check(not launch.settings.bindings.has("snap") and not launch._xlate.has(KEY_M), "M refused for Snap")
+			check(menu.status_bar.visible and menu.status_label.text.contains("lobby mode"), "refusal says why: " + menu.status_label.text)
 			menu.content.find_child("Bind_snap", true, false).pressed.emit()
 			_key(KEY_Y)],
 		[306, func():

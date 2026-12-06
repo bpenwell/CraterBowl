@@ -162,7 +162,7 @@ score line) (#235). The jumbotron is #135.
 - **Rigged athletes are the most expensive thing on screen** (about 8 ms each on WSL's GL path). Measure before adding bones or characters. Details: `../optimization/README.md`.
 - **The helmet is fitted at runtime, in Head-bone space (#158).** `InnersceneHelmet.glb` as built by `tools/characters/build_uniforms.py` perched on the crown: its shell rode about 0.2 high and was 1.8x the skull's width. `football_uniforms.gd` scales it by 0.75 and drops it 0.106 so the shell's inside clears the crown by about 7 mm, covers the back of the head to the skull base and keeps every cranium vertex inside (median clearance about 1.4 cm). The helmet hangs directly on the `Head` `BoneAttachment3D`, not on the yard-sized gear holder: the holder's 1/MODEL_SCALE made the same fit 7% too small and pushed the scalp through the crown. Fixing it at runtime kept the GLB and Blender recipe untouched. Shrinking or hiding head vertices was not needed, because no cranium vertex reaches the shell in any sampled clip. The opponent uniform's helmet is skinned into its own mesh and was not changed.
 - **No floating marker over your player (#141).** A spinning cyan chevron used to hover above the controlled athlete. The owner removed it: you can never switch athletes (your seat is fixed for the match, position changes are rejected and Tab only shows the scoreboard), so there is no switch to re-find yourself after. The team-colored ground ring stays as the "you" marker. #12 plans rings for every athlete, with yours kept distinct.
-- **Team rings: one MultiMesh, and yours stays the odd one out (#503, part of #12).** All team rings are one `MultiMeshInstance3D` (shared 1.5 m quad, one unshaded additive shader `art/team_ring.gdshader`, the team color per instance, no shadow): one draw and one material for 14 athletes. Per frame only the instance transforms move, to each view's `ground_position()` (so a ring stays under a tackled body as he falls); colors are re-sent only when a view's color changes. Rejected: a `MeshInstance3D` per athlete (14 draws and instances against the render budget) and a ring inside `player.gd` (over its size budget, #405). Your own athlete gets no team ring: the existing 2.2 m dashed "you" ring sits there instead, so you see one ring, not two, and it differs in size, dashes and brightness from your teammates'. The component is registered from `presentation._ready` with one `main.add_component()` call. Name tags are #504; opponent-name settings #505.
+- **Team rings: one MultiMesh, and yours stays the odd one out (#503, part of #12).** All team rings are one `MultiMeshInstance3D` (shared 1.5 m quad, one unshaded additive shader `art/team_ring.gdshader`, the team color per instance, no shadow): one draw and one material for 14 athletes. Per frame only the instance transforms move, to each view's `ground_position()` (so a ring stays under a tackled body as he falls); colors are re-sent only when a view's color changes. Rejected: a `MeshInstance3D` per athlete (14 draws and instances against the render budget) and a ring inside `player.gd` (over its size budget, #405). Your own athlete gets no team ring: the existing 2.2 m dashed "you" ring sits there instead, so you see one ring, not two, and it differs in size, dashes and brightness from your teammates'. The component is registered from `presentation._ready` with one `main.add_component()` call. Name tags are #504. Whether a tag shows its name is `ctx.shows_name(id)` (#505): always for your own team, for the other team only while the host's "Show opponent names" lobby setting is on ([online](online.md#private-lobby-in-the-match-scene-text-hud)); streamer mode (#25) hooks in there too.
 - **The camera frames you above the HUD; the HUD doesn't move (#128).** The follow camera looks at the aim point (your player + aim range downfield), so a long aim range, a dead-ball whistle or backpedalling toward the lagging camera used to drop your ring to y≈630–760 of 720, behind the scorebug (top ≈623). `_framed_look` now pitches the look down just enough that the ring's near edge sits no lower than `FRAME_FEET_MAX` (0.80 of the screen height, ~576 px at 720p, clear of the status pill). It's exact geometry from the camera's real position, so it holds for any `FOLLOW_CAM_OFFSET` (a #140 zoom only has to scale it), FOV and follow lag, and it's a no-op when the look already frames you. It frames the ring where it's drawn, `player.ground_position()`: under the ragdoll while a tackled player lies there, so a sack that drops him a yard toward the camera no longer puts the ring on the scorebug's edge (#540; framing the view root left a 1–2 px margin that the ragdoll's rest spot decided). Rejected: moving or shrinking the scorebug (the #116 layout is the fix for the HUD side; #176/#216 edit it), and raising the follow camera (changes the stands-safety distance #140 depends on, and a far aim range still pushes you down).
 - **Wheel zoom dollies the follow camera; it doesn't change the FOV (#140).** The zoom scales `FOLLOW_CAM_OFFSET` (up and back together), so the camera slides along the same 34° sight line and `_framed_look` keeps the ring above the scorebug at every level. Changing FOV instead would have fought aim-zoom (#109, which owns the FOV) and flattened depth at the far end. Limits: **0.6x** (3.6 m up, 5.4 m back: well clear of a 2 m athlete; closer and your own player hides the line in front of him) to **1.6x** (9.6 m up, 14.4 m back: further and your player gets too small to read). The stands can't swallow the camera at any level: the boom rises 0.67 m per m, faster than any stand (upper deck 0.65), and is already ~5 m up at the end-zone wall even from 2 yd out of bounds. 0.1x per notch (trackpads send fractions), snapped to 0.01, eased with `1 - exp(-10·dt)`. Math in `src/game/camera_zoom.gd`, input in `main.gd` `zoom_camera`.
   - **The wheel is ignored in the passer's POV aim**, rather than given its own clamp: the POV pitch is the throw's launch angle and its FOV is aim-zoom, so any wheel effect there would either move a throw or fight #109. Also ignored with the taunt wheel open (C), in menus, the lobby, replays and the coin-toss cutscene.
@@ -182,7 +182,7 @@ score line) (#235). The jumbotron is #135.
   - **No mode line** (`5V5 CLASSIC  ·  RANKED`) under the scorebug. You picked the mode before the match, so it moved to the top line of the hold-Tab scoreboard. Drill titles and the queue search still show there because they change what you're doing.
   - **No phase words in the down cell.** `KICKOFF` and `COIN TOSS` used to fill it. The cell is down & distance, and a kickoff has none, so it stays empty and the bug keeps its width. The Tab board still names the phase.
   - **The toss pill has no key hints.** It reads `YOU WON THE TOSS` or `<TEAM> IS CHOOSING`. The owner disliked `PRESS 1 TO RECEIVE OR 2 TO KICK` on the HUD. Removing it can't strand anyone: no answer in `TOSS_WINDOW` (5 s) means receive, the usual pick. The choice stays discoverable in the controls list (`1` "Extra point / toss: receive", `2` "Two-point try / toss: kick"). The coin-toss cutscene (#129) now owns the toss moment and its choice (above). We rejected keeping the hints until #129 lands: the owner asked for them gone now.
-  - **The kicker keeps `PRESS J OR CLICK TO KICK`, and an offense with a kick called keeps `PUNT · PRESS K TO CHANGE`.** These pills are the only place a new player learns to kick, and they show only for the player who has to act. The kick meter (#68, `kicking.md`) shows power, not the key, so the pills stay. The return team's `GET READY TO RETURN` was narration with nothing to do, so it's gone.
+  - **The kicker keeps `PRESS J OR CLICK TO KICK`, and an offense with a kick called keeps `PUNT · PRESS K TO CHANGE` (the bound key, or `RB+D-RIGHT` on a pad, #207).** These pills are the only place a new player learns to kick, and they show only for the player who has to act. The kick meter (#68, `kicking.md`) shows power, not the key, so the pills stay. The return team's `GET READY TO RETURN` was narration with nothing to do, so it's gone.
   - **No `LOFT N°` readout** beside the QB crosshair. The view pitch is the loft, and the arc dots and landing reticle already show where the throw goes.
   - **The play clock only alarms on your own snap (#168).** Against bots it counts their 5 s huddle (#136), so the old "red at 5 s" rule painted it red for the whole presnap on defense. Red now means "your clock is running out".
 - **The carry is a procedural arm pose, not a clip (#244).** No Quaternius clip has a football carry, and the run clips swing the hand at the hip, so the old pin (`hand_position() + basis.z * 0.08`, and `+z` is backward in Godot) left the ball inside the torso. `art/athlete_pose.gd` is a `SkeletonModifier3D`: after the clip poses the skeleton it runs two-bone IK on the right arm to a hand target on the chest (`TUCK_HAND`, elbow toward `TUCK_POLE`, both in `spine_03` space), blended by a weight `player.gd` smooths over ~0.2 s. A QB for whom `world.can_throw()` holds instead holds the ball at `HOLD_BALL` in front of the chest, each wrist beside it with palms turned in (`HOLD_HAND_BASIS`), and the ball sits there rather than in the right palm. A first version sent both hands to the chest with the ball still in the right palm, so the hands stacked on one side of it. Every clip clenches a fist, so a hand on the ball blends its finger joints 70% back toward the rig's open rest pose (`HAND_OPEN`), leaving a slight curl around the ball; a free hand keeps the clip's fist. `throw_release()` zeroes the weight so the throw clip is untouched. The ball sits in a palm socket (`BALL_SOCKET`, `hand_r` space). Two Godot 4.3 facts shaped the code: modifier results exist only during the skeleton update (read the bones at any other time and you get the plain clip pose), so the view pins the ball from `skeleton_updated` and caches the socket transform for `ball_transform()`; and a skeleton outside the tree refreshes global poses lazily, so tests call `force_update_all_bone_transforms()`. Replays record the holder and the two-hand hold, so a replayed carrier gets the same pose (#557, `replays.md`). Rejected: authoring a tuck clip (needs Blender work and an `AnimationTree` with per-bone filters, and doesn't help the later head-look and reach work, #245/#246).
@@ -229,6 +229,7 @@ score line) (#235). The jumbotron is #135.
 - `src/game/art/football.gd`, `football.gdshader`: the football mesh and its seams, laces and stripes (#159)
 - `src/game/art/`: stadium, field, materials, shaders, quality presets
 - `src/game/render_cache.gd`: shared low-poly meshes and materials (lint forbids default-tessellation meshes)
+- `src/game/visual_freeze.gd`: `VISUAL_FREEZE=1` (set by `scripts/visual_test.sh`) seeds the RNG behind idle phase, shake and particles, holds shader `TIME` near 0, keeps the menu music silent and the home lobby drift still, so captures repeat run to run (#319; `tests/test_harness.gd`). Without the variable the game is unchanged
 - `src/ui/music_player.gd`: menu soundtrack
 - `src/game/components/sfx.gd`: in-match sound cues (#543); files in `assets/sfx/`, bus in `default_bus_layout.tres`
 - Tests:
@@ -257,15 +258,64 @@ score line) (#235). The jumbotron is #135.
   - `tests/visual/hud_declutter_test.gd` (#131) asserts a live match shows no mode line while the Tab board does, the toss and kickoff show no phase words or toss key hints (the kicker keeps the kick hint), a bot huddle's play clock isn't red, and no `LOFT` text is drawn beside the QB crosshair.
 
 ## Open issues
-- #247 Hold left click to reach: larger catch radius while held
-- #160 Uniform quality pass: jersey/pads materials, numbers, team colors
-- #10 C10 Throw readability: landing marker, aim-zoom
-- #12 C31 Who's who on the field: nameplates, rings, "you" marker (children: #504 name tags, #505 opponent-name settings)
-- #22 C16 Audio foundation + live play feed (simple cues split out as #543)
-- #38 B06 Juice: hit-stop, screenshake, crowd stingers (the coin-toss roar's sound)
-- #31 Team voice chat (team-only, host-relayed)
-- #34 C33 Team identity: names, colors, field branding, "ball on <TEAM> 19"
-- #43 C28 Commentary barks
-- #44 C29 Events and variety: weather, time of day, rotating modes
+Open `area:presentation` and `area:audio` issues, checked against GitHub on 2026-12-04 (#343).
+
+**Throw readability, camera and who's who**
+- #11 C10 Throw readability: landing marker, aim-zoom (aim-zoom shipped as #109)
+- #107 C10a Throw readability: landing reticle from the sim's ballistic solver
+- #110 Chaosball: throw reticle/arc ignore arena walls
+- #12 C31 Who's who on the field: nameplates, rings, "you" marker (#505's host setting shipped; its tags wait on #504)
+- #504 C31b Name tags over every athlete: fade with distance, never cover the ball carrier
 - #228 POV passer camera: your own ring sits behind the scorebug
+
+**HUD, banners and polish**
+- #125 UI polish pass: copy, Home consolidation, football typeface (umbrella)
+- #143 Gameplay polish pass: playtest feedback 2026-11-25 (umbrella)
+- #151 Playtest post-whistle credit for clutch blocks and QB pressure
+- #607 Live banner: picking up a blocked kick says RECOVERED / TURNOVER (and a block has no banner)
+- #620 Blocking station: the pancake and contact-read labels can overlap
+
+**Teams, stadium and uniforms**
+- #34 C33 Team identity: names, colors, field branding, "ball on <TEAM> 19"
+- #132 Original team set with logo art on scorebug, Tab board, jumbotron
 - #234 Team picker: host picks teams in the lobby, random for vs-bots, synced over the protocol
+- #135 Jumbotron scoreboard layout broken: logo crowds text, edge-to-edge names, blurry
+- #137 Art quality: helmet doesn't sit on the head; better football + uniforms
+- #160 Uniform quality pass: jersey/pads materials, numbers, team colors
+- #673 Goalpost art stands ~3 m behind the plane the sim judges field goals on
+- #44 C29 Events and variety: weather, time of day, rotating modes
+
+**Athletes and animation**
+- #388 Animation retarget pipeline: Mixamo and other humanoid clips onto the UAL skeleton
+- #537 Purpose-made line-play clips (cut block, rip/swim, lift-and-throw, body slam) via retarget
+- #427 Defenders' pre-snap and block stance holds one arm straight out (needs decision)
+- #470 Snap: the ball jumps from the turf to 1.1 m in one frame; the center has no hike motion
+- #471 Fair-catch arm stays raised through the catch; Flip celebration ends with a pop to Idle
+- #487 Tackled carrier's hugging hand dips ~6 cm into the turf as the ragdoll lands
+- #587 Dive landing: the body pops down when the cross-fade into the prone pose ends
+- #611 Tackle fall: the held football clips into the turf while the carrier is down
+- #687 Retreating carriers turn their back upfield, but the strip rule reads them as backpedaling (needs decision)
+
+**Replays** (also `area:replays`)
+- #561 A clip ends at the tackle or touchdown, so the fall and celebration never show
+- #562 Pausing or slow motion changes the players' poses
+- #563 V before the next snap shows the next play's markers and score over the last play
+- #568 Players' heads don't follow the pass
+- #570 Saved replays: linemen and huddles just stand before the snap
+- #586 The tackler can be lying flat while live he's still mid-dive
+- #608 Draw the center-to-QB snap and the center's hike
+- #624 Replay the recorded line of scrimmage and hide live field art
+- #625 Use replayed roles and end-zone colors after a possession change
+- #626 Show recorded down and score in replays
+
+**Audio**
+- #22 C16 Audio foundation + live play feed (simple cues shipped as #543)
+- #38 B06 Juice: hit-stop, screenshake, crowd stingers (the coin-toss roar's sound)
+- #43 C28 Commentary barks
+- #31 Team voice chat (team-only, host-relayed)
+
+**Tests and code health**
+- #124 Visual test captures aren't reproducible between identical runs (camera easing, animation)
+- #319 Visual captures: VISUAL_FREEZE hook for idle anims, particles, shader TIME and menu/lobby background
+- #405 Bring athlete presentation back within the player.gd size budget
+- #639 presentation.gd and replay.gd sit at the 500-line cap

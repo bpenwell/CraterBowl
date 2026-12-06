@@ -17,6 +17,9 @@ const Huddle := preload("res://src/sim/huddle.gd")
 const Motion := preload("res://src/sim/motion.gd")
 const Penalties := preload("res://src/sim/penalties.gd")
 const LinePlay := preload("res://src/sim/line_play.gd")
+const Kicking := preload("res://src/sim/kicking.gd")
+const Tackling := preload("res://src/sim/tackling.gd")
+const BallFlight := preload("res://src/sim/ball_flight.gd")
 
 enum Phase { PRESNAP, LIVE, DEAD }
 enum Formation { BALANCED, TWINS_RIGHT }
@@ -37,6 +40,7 @@ var _snap_dur := T.SNAP_TIME       # flight time of the snap, or of a pitch to t
 var _pitch_by := -1      # QB who pitched while a pitch is in the air, else -1
 var motion_t := -1.0     # pre-snap motion (#555, src/sim/motion.gd): seconds he has moved, -1 = not moving
 var motion_pts: Array = []   # his path in field points (host only)
+var motion_id := -1      # the man in motion while motion_t >= 0 (host only; #348: the QB may pick him)
 var forward_pass_thrown := false
 var last_thrower_id := -1
 var throw_origin := Vector2.ZERO
@@ -221,23 +225,21 @@ func signal_fair_catch(id: int) -> bool:
 func kicker() -> Athlete:
 	return find_role(offense_team, Athlete.Role.QB)
 
-## Presnap: offense calls a punt / field goal ("" = run a normal play). The kicker
-## backs up to punt/hold depth and the return team drops a returner deep on punts.
+## Kick plays (punt / field goal calls, kickoff alignment, the kick, the kicked ball): kicking.gd.
 func call_kick(kind: String) -> bool:
-	if phase != Phase.PRESNAP or is_chaos() or not KICK_CALLS.has(kind) or kick_play == "kickoff":
-		return false
-	kick_play = kind
-	var k := kicker()
-	var c := find_role(offense_team, Athlete.Role.C)
-	if k and c:   # 3v3 has no snapper: the QB kicks from where he stands
-		var depth: float = {"punt": T.PUNT_DEPTH, "fg": T.FG_HOLD_DEPTH}.get(kind, FORMATION_DEPTH[Athlete.Role.QB])
-		set_spot(k, Vector2(field.width / 2.0, los_y - depth))
-	var ret := returner()
-	if ret:
-		var deep: float = los_y + (T.PUNT_RETURNER_DEPTH if kind == "punt" else FORMATION_DEPTH.get(ret.role, 12.0))
-		ret.position = Vector2(field.width / 2.0 if kind == "punt" else ret.home_x, minf(deep, field.length + field.endzone_depth * 0.5))
-	_sync_ball()
-	return true
+	return Kicking.call_kick(self, kind)
+
+func setup_kickoff(los: float) -> void:
+	Kicking.setup_kickoff(self, los)
+
+func kick(id: int, target: Vector2, power: float) -> bool:
+	return Kicking.kick(self, id, target, power)
+
+static func kick_velocity(kind: String, from: Vector2, target: Vector2, power: float) -> Vector3:
+	return Kicking.launch_velocity(kind, from, target, power)
+
+static func kick_power_for(kind: String, dist: float, h: float, g: float) -> float:
+	return Kicking.power_for(kind, dist, h, g)
 
 ## The return team's deep man: a safety, else a corner, else anyone.
 func returner() -> Athlete:
@@ -245,100 +247,9 @@ func returner() -> Athlete:
 	for a in athletes:
 		if a.team == offense_team:
 			continue
-		if best == null or _return_rank(a.role) > _return_rank(best.role) or (_return_rank(a.role) == _return_rank(best.role) and a.id < best.id):
+		if best == null or Kicking.return_rank(a.role) > Kicking.return_rank(best.role) or (Kicking.return_rank(a.role) == Kicking.return_rank(best.role) and a.id < best.id):
 			best = a
 	return best
-
-static func _return_rank(role: int) -> int:
-	return {Athlete.Role.S: 3, Athlete.Role.CB: 2, Athlete.Role.LB: 1}.get(role, 0)
-
-## Kickoff alignment: kicker on the tee at the LOS with the coverage spread
-## beside him; the return team lines up 12+ yd off with a returner deep.
-func setup_kickoff(los: float) -> void:
-	setup_formation(los)
-	kick_play = "kickoff"
-	var cx := field.width / 2.0
-	var k := kicker()
-	var cover: Array = []
-	var ret := returner()
-	var front: Array = []
-	for a in athletes:
-		if a.team == offense_team and a != k:
-			cover.append(a)
-		elif a.team != offense_team and a != ret:
-			front.append(a)
-	# Front row + two deep returners (one deep man in 3v3).
-	var ret2: Athlete = null
-	if front.size() >= 3:
-		front.sort_custom(func(p, q): return _return_rank(p.role) > _return_rank(q.role) or (_return_rank(p.role) == _return_rank(q.role) and p.id < q.id))
-		ret2 = front.pop_front()
-	cover.sort_custom(func(p, q): return p.home_x < q.home_x)
-	front.sort_custom(func(p, q): return p.home_x < q.home_x)
-	for i in cover.size():
-		cover[i].position = Vector2(_spread(i, cover.size()), los - 1.0)
-	for i in front.size():
-		front[i].position = Vector2(_spread(i, front.size()), los + 12.0 + 6.0 * (i % 2))
-	var deep := field.length * (1.0 - T.KICKOFF_RETURNER_DEPTH)
-	if ret:
-		ret.position = Vector2(cx if ret2 == null else cx - field.width * 0.15, deep)
-	if ret2:
-		ret2.position = Vector2(cx + field.width * 0.15, deep)
-	if k:
-		k.position = Vector2(cx, los - 3.0)
-		ball.hold(k.id)
-	_sync_ball()
-
-func _spread(i: int, n: int) -> float:
-	var margin := minf(4.0, field.width * 0.1)
-	return lerpf(margin, field.width - margin, (i + 0.5) / float(n))
-
-## Kick from the holder toward `target` (field plane) with meter power 0..1.
-## Kickoff: from presnap (this starts the play). Punt/FG: live, behind the LOS.
-func kick(id: int, target: Vector2, power: float) -> bool:
-	var a := get_athlete(id)
-	if a == null or kick_play == "" or kicked or not ball.is_held_by(id) or a.team != offense_team:
-		return false
-	if kick_play == "kickoff":
-		if phase != Phase.PRESNAP or kick_locked:
-			return false
-		_go_live()
-		play_time = 0.0
-		event.emit("snap", {"qb": id})
-	elif phase != Phase.LIVE or forward_pass_thrown or a.position.y > los_y:
-		return false
-	ball.state = Ball.State.IN_FLIGHT
-	ball.holder_id = -1
-	ball.position = Vector3(a.position.x, a.position.y, T.KICK_HEIGHT)
-	ball.velocity = kick_velocity(kick_play, a.position, target, power)
-	kicked = true
-	kick_live = true
-	kick_free = true
-	kick_spot = a.position
-	forward_pass_thrown = true   # no throws after a kick
-	last_thrower_id = id
-	last_possession = a.team
-	throw_origin = a.position
-	event.emit("kick", {"by": id, "kind": kick_play, "power": power, "target": target})
-	return true
-
-## Launch velocity of a kick: fixed angle per kind, speed from the meter, forward only.
-static func kick_velocity(kind: String, from: Vector2, target: Vector2, power: float) -> Vector3:
-	var dir := target - from
-	dir = dir.normalized() if dir.length() > 0.01 else Vector2(0, 1)
-	if dir.y < 0.2:   # kicks go forward
-		dir = Vector2(signf(dir.x), 0.2).normalized()
-	var ang := deg_to_rad(T.KICK_ANGLE.get(kind, 45.0))
-	var speed := lerpf(T.KICK_SPEED_MIN, T.KICK_SPEED_MAX, clampf(power, 0.0, 1.0))
-	return Vector3(dir.x * speed * cos(ang), dir.y * speed * cos(ang), speed * sin(ang))
-
-## Kick speed needed to carry `dist` yd and be `h` yd high there (for bots).
-static func kick_power_for(kind: String, dist: float, h: float, g: float) -> float:
-	var ang := deg_to_rad(T.KICK_ANGLE[kind])
-	var denom := 2.0 * cos(ang) * cos(ang) * (dist * tan(ang) - h)
-	if denom <= 0.0:
-		return 2.0
-	var v := sqrt(g * dist * dist / denom)
-	return (v - T.KICK_SPEED_MIN) / (T.KICK_SPEED_MAX - T.KICK_SPEED_MIN)
 
 ## Eligible receivers in playbook order: left WR, right WR, RB.
 func receivers_in_order() -> Array:
@@ -381,7 +292,7 @@ func current_formation() -> int:
 	return int(custom_play.formation) if custom_play.has("spots") else offensive_formation()
 
 func choose_formation(by: Athlete, formation: int) -> bool:
-	if not can_choose_formation(by) or not valid_formation(formation):
+	if not can_choose_formation(by) or not valid_formation(formation) or motion_t >= 0.0:   # no shift once a man moves
 		return false
 	_apply_formation(formation)
 	return true
@@ -920,8 +831,7 @@ func snap() -> bool:
 	if kick_play == "kickoff":
 		var k := kicker()
 		return k != null and kick(k.id, Vector2(field.width / 2.0, field.length), T.KICKOFF_DEFAULT_POWER)
-	if Motion.start(self):
-		return true   # a motion play: the first snap sends him in motion, the cue snaps (#555)
+	if Motion.start(self): return true   # a motion play: the first snap sends him in motion, the cue snaps (#555)
 	var c := find_role(offense_team, Athlete.Role.C)
 	var qb := find_role(offense_team, Athlete.Role.QB)
 	if qb == null:
@@ -1016,7 +926,7 @@ func pitch_receiver(id: int) -> Athlete:
 			best_d = score
 	return best
 
-## Toss it to pitch_receiver on any call (H). The toss flies like the snap (_step_snap), leading
+## Toss it to pitch_receiver on any call (H). The toss flies like the snap (ball_flight.gd step_snap), leading
 ## the runner, and lands in his hands; the "handoff" event fires on the catch so stats credit
 ## the carry from there.
 func pitch(id: int) -> bool:
@@ -1187,25 +1097,25 @@ func step(inputs: Dictionary, dt: float) -> void:
 	if phase == Phase.LIVE:
 		_step_blocks(prev, inputs, dt)
 	if phase != Phase.DEAD:
-		_resolve_collisions()
+		Tackling.resolve_collisions(self)
 	if phase == Phase.PRESNAP:
 		if huddle != Huddle.NONE or def_huddle != Huddle.NONE:
 			Huddle.step(self, dt)   # breaking the huddle: jog to the line (and the defense's call clock)
 		for a in athletes:
 			enforce_neutral_zone(a)
 		Motion.step(self, dt)   # a man in motion; snaps on the play's cue (#555)
-	_step_snap(dt)
-	_step_flight(dt)
+	BallFlight.step_snap(self, dt)
+	BallFlight.step_flight(self, dt)
 	if phase == Phase.LIVE:
-		_step_loose(dt)
+		BallFlight.step_loose(self, dt)
 	_sync_ball()
 	if phase == Phase.LIVE:
-		_track_progress(dt)
-		_check_tackles()
+		Tackling.track_progress(self, dt)
+		Tackling.check_tackles(self)
 	if phase == Phase.LIVE:
-		_check_trips()
+		Tackling.check_trips(self)
 	if phase == Phase.LIVE and is_chaos():
-		_step_pass_clock(dt)
+		BallFlight.step_pass_clock(self, dt)
 	if phase == Phase.LIVE:
 		var rc := carrier()
 		if rc != null and rc.team == offense_team and rc.position.y > los_y:
@@ -1349,243 +1259,25 @@ func _release_block(d: Athlete, b: Athlete) -> void:
 		b.immune_t = T.BLOCKER_BEATEN
 	event.emit("shed", {"defender": d.id})
 
-func _resolve_collisions() -> void:
-	var min_d := T.BODY_RADIUS * 2.0
-	_fp_frame_push = 0.0
-	var c := carrier()
-	for i in athletes.size():
-		var a: Athlete = athletes[i]
-		if a.is_grounded():
-			continue
-		for j in range(i + 1, athletes.size()):
-			var o: Athlete = athletes[j]
-			if o.is_grounded():
-				continue
-			var delta: Vector2 = o.position - a.position
-			var d := delta.length()
-			if d < min_d:
-				var n := delta / d if d > 0.0001 else Vector2(1, 0)
-				var push := (min_d - d) * 0.5
-				a.position -= n * push
-				o.position += n * push
-				if c and a.team != o.team and (a == c or o == c):
-					# Opponent body contact moving the carrier; + = toward his own goal (driven back).
-					var moved: float = (-n.y if a == c else n.y) * push
-					_fp_frame_push -= moved * attack_sign(c.team)
-
-func _check_tackles() -> void:
-	var c := carrier()
-	if c == null:
-		return
-	last_possession = c.team
-	var z := field.zone_of(c.position)
-	var scoring_zone := Field.Zone.ENDZONE_B if c.team == offense_team else Field.Zone.ENDZONE_A
-	if z == scoring_zone:
-		_whistle("touchdown", {"carrier": c.id, "team": c.team, "points": streak_points() if is_chaos() else 6})
-		return
-	if z == Field.Zone.OUT_OF_BOUNDS:
-		_whistle("out_of_bounds", {"carrier": c.id, "team": c.team})
-		return
-	if c.is_grounded():
-		# Carrier dove and hit the turf: down where they landed (by = -1: no tackler).
-		_whistle("tackle", {"by": -1, "carrier": c.id, "team": c.team, "dive": true})
-		return
-	for a in athletes:
-		if a.team != c.team and a.is_diving() and not c.is_spinning() and a.position.distance_to(c.position) <= T.TACKLE_REACH:
-			# A stumbling carrier is tackled, never stripped: stumbles let pursuers catch him from
-			# behind, where strips are likeliest, and phase 1 adds no fumbles (#389; off balance is #391).
-			if not c.is_stumbling() and _is_strip(a, c):
-				_fumble(c, a)
-			else:
-				_whistle("tackle", {"by": a.id, "carrier": c.id, "team": c.team})
-			return
-
-## Stumbles (#389): a runner crossing a diving or lying opponent loses speed for a moment.
-## Runs after _check_tackles, so a dive in reach still tackles; this only covers near misses
-## and bodies on the turf. Pure function of positions, velocities and stamina (no RNG).
-func _check_trips() -> void:
-	var c := carrier()
-	for r in athletes:
-		if not r.can_act() or r.is_spinning() or r.is_jumping() or r.trip_immune_t > 0.0 				or r.velocity.length() < T.TRIP_MIN_SPEED:
-			continue
-		var best := 0.0
-		var by: Athlete = null
-		for o in athletes:
-			if o.team != r.team and (o.is_diving() or o.is_grounded()):
-				var sev := trip_severity(r, o, r == c)
-				if sev > best:   # the worst contact wins, whatever the iteration order
-					best = sev
-					by = o
-		var tier := trip_tier(best)
-		# A lighter contact late in a stumble never downgrades it (a bobble would give the sprint back).
-		if tier != Athlete.Stumble.NONE and not (r.is_stumbling() and tier < r.stumble_tier):
-			r.trip(tier)
-			event.emit("stumble", {"id": r.id, "by": by.id, "tier": tier})
-
-## How hard runner `r` trips on opponent `o` (0 = no contact). A carrier is clipped by a dive
-## that just missed (TACKLE_REACH < d <= ANKLE_REACH, no longer closing); anyone trips over a body within
-## TRIP_REACH, worst when crossing it square-on. Tired legs trip harder.
-static func trip_severity(r: Athlete, o: Athlete, is_carrier: bool) -> float:
-	var d := r.position.distance_to(o.position)
-	var square := 0.0
-	if o.is_diving() and is_carrier:
-		# Only a dive that missed: one still closing in may reach TACKLE_REACH next tick and tackle.
-		if d <= T.TACKLE_REACH or d > T.ANKLE_REACH or (o.velocity - r.velocity).dot(r.position - o.position) > 0.0:
-			return 0.0
-		square = T.ANKLE_SQUARE
-	elif d <= T.TRIP_REACH:
-		var across := absf(r.velocity.normalized().cross(o.facing.normalized()))
-		square = lerpf(T.TRIP_SQUARE_ALONG, 1.0, across)
-	else:
-		return 0.0
-	var balance := lerpf(T.TRIP_BALANCE_TIRED, T.TRIP_BALANCE_FRESH, r.stamina)
-	return r.velocity.length() / T.SPRINT_SPEED * square * balance
-
-## Severity to tier. TRIP (>= 1.0: falls) is phase 3 (#391); until then it stays a STUMBLE.
-static func trip_tier(severity: float) -> int:
-	if severity >= T.STUMBLE_SEVERITY:
-		return Athlete.Stumble.STUMBLE
-	if severity >= T.BOBBLE_SEVERITY:
-		return Athlete.Stumble.BOBBLE
-	return Athlete.Stumble.NONE
-
 ## +1 if `team` attacks +y (the world offense, incl. the kicking team), -1 for the other team.
 func attack_sign(team: int) -> float:
 	return 1.0 if team == offense_team else -1.0
 
-## Forward progress (#98): while an opponent is within CONTACT_REACH of the carrier (plus a short
-## grace after contact breaks), track the furthest point he reached and how far opposing bodies
-## pushed him back. A carrier who retreats on his own (a QB drifting back with a rusher on him)
-## isn't credited; one driven back by contact is.
-func _track_progress(dt: float) -> void:
-	var c := carrier()
-	if c == null:
-		_fp_carrier = -1
-		_fp_open = false
-		return
-	if c.id != _fp_carrier:
-		_fp_carrier = c.id
-		_fp_open = false
-	var s := attack_sign(c.team)
-	var touching := false
-	for a in athletes:
-		if a.team != c.team and a.position.distance_to(c.position) <= T.CONTACT_REACH:
-			touching = true
-			break
-	var y := s * c.position.y
-	if touching and not _fp_open:
-		_fp_open = true
-		_fp_best = y + maxf(0.0, _fp_frame_push)   # where he was before this frame's push
-		_fp_pushed = _fp_frame_push
-	elif _fp_open:
-		_fp_best = maxf(_fp_best, y)
-		_fp_pushed += _fp_frame_push
-	if touching:
-		_fp_grace = T.FORWARD_PROGRESS_GRACE
-	elif _fp_open:
-		_fp_grace -= dt
-		if _fp_grace <= 0.0:
-			_fp_open = false
-
-## Yards the spot moves forward of the carrier's current position under forward progress (>= 0).
-func forward_progress_credit() -> float:
-	var c := carrier()
-	if c == null or not _fp_open or c.id != _fp_carrier:
-		return 0.0
-	var y := attack_sign(c.team) * c.position.y
-	return maxf(0.0, minf(_fp_best, y + maxf(0.0, _fp_pushed)) - y)
-
-## Fumble chance is a hit-quality outcome: closing speed along the contact normal,
-## how far behind the carrier the diver came from, and the carrier's fatigue.
-func _is_strip(diver: Athlete, c: Athlete) -> bool:
-	var normal := diver.position.direction_to(c.position)
-	if normal.is_zero_approx():
-		normal = diver.facing
-	var impact := maxf(0.0, (diver.velocity - c.velocity).dot(normal))
-	# The diver is behind him only if behind both ways he can face: his travel facing and a backpedal,
-	# eyes upfield. They agree for a carrier moving upfield or across; one moving back toward his own goal
-	# could be either, so neither the rusher he gives ground to nor a diver he runs into hits him from behind (#119).
-	var backpedal := Vector2(c.facing.x, absf(c.facing.y) * attack_sign(c.team))
-	var behind := minf(diver.facing.dot(c.facing), diver.facing.dot(backpedal))
-	var risk := fumble_risk(impact, c.stamina, behind, c.last_sprinting)
-	return _impact_roll(diver.id, c.id) < risk
-
-## Deterministic pseudo-random roll in [0, 1) from the play situation (sim must stay pure).
-func _impact_roll(a: int, b: int) -> float:
-	_impact_rolls += 1
-	var h := hash([1837, a, b, int(round(play_time * Tick.HZ)), _impact_rolls])
-	return float(posmod(h, 100000)) / 100000.0
-
-## 0 when the diver comes from the side or front (facing dot <= FUMBLE_BEHIND_DOT),
-## rising to 1 when diver and carrier face the same way (hit squarely from behind).
-static func behind_factor(facing_dot: float) -> float:
-	return clampf((facing_dot - T.FUMBLE_BEHIND_DOT) / (1.0 - T.FUMBLE_BEHIND_DOT), 0.0, 1.0)
-
-## `impact`: closing speed (yd/s); `facing_dot`: diver.facing . carrier.facing, or less for a retreating carrier (_is_strip);
-## `sprinting`: the carrier was sprinting. Fresh carriers can fumble from big hits;
-## fatigue multiplies the whole chance.
+## Tackles, strips, stumbles: tackling.gd. Snaps, passes, catches, loose balls: ball_flight.gd.
 static func fumble_risk(impact: float, stamina: float, facing_dot: float = -1.0, sprinting: bool = false) -> float:
-	var force := clampf(impact / (T.DIVE_SPEED + T.SPRINT_SPEED), 0.0, 1.0)
-	var hit := T.FUMBLE_HIT_RISK * force * force
-	var rear := behind_factor(facing_dot) * (T.FUMBLE_REAR_SPRINT if sprinting else T.FUMBLE_REAR)
-	var fatigue := clampf((T.FUMBLE_FRESH_STAMINA - stamina) / T.FUMBLE_FRESH_STAMINA, 0.0, 1.0)
-	var mult := 1.0 + T.FUMBLE_FATIGUE_GAIN * fatigue * fatigue
-	return minf(T.FUMBLE_MAX_RISK, (hit + rear) * mult)
+	return Tackling.fumble_risk(impact, stamina, facing_dot, sprinting)
+
+static func trip_tier(severity: float) -> int:
+	return Tackling.trip_tier(severity)
 
 func _fumble(c: Athlete, by: Athlete) -> void:
-	ball.state = Ball.State.LOOSE
-	ball.holder_id = -1
-	ball.position = Vector3(c.position.x, c.position.y, T.BALL_CARRY_HEIGHT)
-	var knock := c.velocity * 0.45 + by.facing * 2.4
-	ball.velocity = Vector3(knock.x, knock.y, 3.0)
-	c.recover_t = T.FUMBLE_KNOCKDOWN
-	c.velocity *= 0.3
-	last_possession = c.team
-	event.emit("fumble", {"carrier": c.id, "by": by.id, "at": c.position})
+	Tackling.fumble(self, c, by)
 
 func _step_loose(dt: float) -> void:
-	if ball.state != Ball.State.LOOSE:
-		return
-	ball.velocity.z -= T.GRAVITY * dt
-	ball.position += ball.velocity * dt
-	if ball.position.z <= 0.0:
-		ball.position.z = 0.0
-		ball.velocity.z = -ball.velocity.z * T.LOOSE_BOUNCE if absf(ball.velocity.z) > 1.0 else 0.0
-		var flat := Vector2(ball.velocity.x, ball.velocity.y)
-		flat = flat.move_toward(Vector2.ZERO, T.LOOSE_FRICTION * dt)
-		ball.velocity.x = flat.x
-		ball.velocity.y = flat.y
-	var bp := Vector2(ball.position.x, ball.position.y)
-	if kick_free:
-		_step_free_kick(bp, dt)
-		return
-	if field.zone_of(bp) == Field.Zone.OUT_OF_BOUNDS:
-		dead_ball_spot = bp
-		dead_ball_team = last_possession
-		_end_play()
-		var data := {"spot": bp, "team": last_possession, "loose": true}
-		event.emit("out_of_bounds", data)
-		event.emit("whistle", data)
-		return
-	if ball.position.z > T.RECOVER_MAX_HEIGHT:
-		return
-	var best: Athlete = null
-	var best_d := T.RECOVER_RADIUS
-	for a in athletes:
-		if not a.can_act():
-			continue
-		var d: float = a.position.distance_to(bp)
-		if d <= best_d:
-			best_d = d
-			best = a
-	if best:
-		ball.hold(best.id)
-		var data := {"by": best.id, "team": best.team, "turnover": best.team != last_possession, "at": bp}
-		if kick_blocked:   # the first pickup of a blocked kick: a return or the kicker's ball, not a fumble (#607)
-			data["blocked_kick"] = true
-			kick_blocked = false
-		event.emit("recovery", data)
-		last_possession = best.team
+	BallFlight.step_loose(self, dt)
+
+func _try_catch() -> bool:
+	return BallFlight.try_catch(self)
 
 func _end_play() -> void:
 	ball.state = Ball.State.DEAD
@@ -1600,7 +1292,7 @@ func _whistle(reason: String, data: Dictionary) -> void:
 	if reason == "tackle" or reason == "out_of_bounds":
 		# Forward progress (#98, #103): driven back then tackled or forced out, the ball goes back to
 		# where contact stopped him. Out of bounds keeps x where he crossed (spot = y only).
-		var credit := forward_progress_credit()
+		var credit := Tackling.forward_progress_credit(self)
 		dead_ball_spot.y += credit * attack_sign(c.team)
 		c.position = dead_ball_spot   # the dead ball (and its carrier) sits at the spot
 		data["progress"] = credit
@@ -1610,57 +1302,6 @@ func _whistle(reason: String, data: Dictionary) -> void:
 	_end_play()
 	event.emit(reason, data)
 	event.emit("whistle", data)
-
-func _step_flight(dt: float) -> void:
-	if ball.state != Ball.State.IN_FLIGHT or _snap_to_id >= 0:
-		return
-	if kick_live:
-		_step_kick(dt)
-		return
-	ball.velocity.z -= gravity() * dt
-	ball.position += ball.velocity * dt
-	if rules["walls"]:
-		_wall_bounce()
-	if _try_catch():
-		return
-	if ball.position.z <= 0.0:
-		ball.position.z = 0.0
-		if rules["max_bounces"] > 0:
-			bounces += 1
-			event.emit("bounce", {"n": bounces})
-			if bounces < rules["max_bounces"]:
-				ball.velocity.z = -ball.velocity.z * T.BOUNCE_RESTITUTION
-				ball.velocity.x *= T.BOUNCE_FRICTION
-				ball.velocity.y *= T.BOUNCE_FRICTION
-				return
-		ball.velocity = Vector3.ZERO
-		_end_play()
-		var at := Vector2(ball.position.x, ball.position.y)
-		dead_ball_spot = at
-		event.emit("incomplete", {"at": at, "team": last_possession})
-
-## Arena walls (Chaosball): sidelines and back lines reflect the ball; each hit is a bounce.
-func _wall_bounce() -> void:
-	var lo := Vector2(0.0, -field.endzone_depth)
-	var hi := Vector2(field.width, field.length + field.endzone_depth)
-	var hit := false
-	if ball.position.x < lo.x or ball.position.x > hi.x:
-		ball.position.x = clampf(ball.position.x, lo.x, hi.x)
-		ball.velocity.x = -ball.velocity.x * T.BOUNCE_FRICTION
-		hit = true
-	if ball.position.y < lo.y or ball.position.y > hi.y:
-		ball.position.y = clampf(ball.position.y, lo.y, hi.y)
-		ball.velocity.y = -ball.velocity.y * T.BOUNCE_FRICTION
-		hit = true
-	if hit:
-		bounces += 1
-		event.emit("bounce", {"n": bounces, "wall": true})
-		if bounces >= rules["max_bounces"]:
-			ball.velocity = Vector3.ZERO
-			_end_play()
-			var at := Vector2(ball.position.x, ball.position.y)
-			dead_ball_spot = at
-			event.emit("incomplete", {"at": at, "team": last_possession})
 
 ## Offensive linemen (C, OL) are ineligible; all defenders may play the ball.
 func is_eligible_receiver(a: Athlete) -> bool:
@@ -1672,126 +1313,9 @@ func is_eligible_receiver(a: Athlete) -> bool:
 func catch_ceiling(a: Athlete) -> float:
 	return T.CATCH_MAX_HEIGHT + a.jump_height()
 
-## Resolve catches for a ball in flight. Returns true if the play state changed.
-func _try_catch() -> bool:
-	var z := ball.position.z
-	if z < T.CATCH_MIN_HEIGHT or z > T.CATCH_MAX_HEIGHT + T.JUMP_HEIGHT:
-		return false
-	var bp := Vector2(ball.position.x, ball.position.y)
-	var travel := bp.distance_to(throw_origin)
-	# Not catchable/deflectable until it has left the thrower's immediate area.
-	if travel < T.MIN_PASS_TRAVEL:
-		return false
-	if rules["anyone_throws"]:
-		return _try_catch_chaos()
-	var best := [null, null]   # per side: [offense, defense]
-	var best_d := [INF, INF]
-	for a in athletes:
-		if a.id == last_thrower_id or not is_eligible_receiver(a) or z > catch_ceiling(a):
-			continue
-		var d: float = a.position.distance_to(bp)
-		var side := 0 if a.team == offense_team else 1
-		# Defenders contest from slightly further out (body position matters).
-		var reach := T.CATCH_RADIUS + (T.CONTEST_MARGIN if side == 1 else 0.0)
-		if d > reach:
-			continue
-		if d < best_d[side]:
-			best_d[side] = d
-			best[side] = a
-	if best[0] == null and best[1] == null:
-		return false
-	var at := bp
-	var defender_reaches: bool = best[1] != null and best_d[1] <= T.CATCH_RADIUS
-	var defender_contests: bool = best[1] != null and best[0] != null and best_d[1] <= best_d[0] + T.CONTEST_MARGIN
-	if best[0] == null and not defender_reaches:
-		return false
-	var short_pass := travel <= T.BATTED_PASS_MAX_TRAVEL
-	var lone_defender: bool = defender_reaches and best[0] == null
-	var pick_wins_contest := false
-	if defender_contests and not short_pass:
-		# At joint reach, let the nearer player get their best contact before judging the gap.
-		var closer := 0 if best_d[0] <= best_d[1] else 1
-		var next_z := z + ball.velocity.z / Tick.HZ
-		if next_z <= T.CATCH_MAX_HEIGHT and _pass_is_closing_on(bp, best[closer].position, best_d[closer]):
-			return false
-		pick_wins_contest = best_d[1] <= T.INT_RADIUS and best_d[0] - best_d[1] > T.CONTEST_MARGIN
-	if (defender_contests and not pick_wins_contest) or (lone_defender and short_pass):
-		_end_incomplete("breakup", {"by": best[1].id, "at": at})
-		return true
-	if lone_defender or pick_wins_contest:
-		var dfn: Athlete = best[1]
-		# A defender outside clean interception reach can still deflect at closest approach.
-		if best_d[1] > T.INT_RADIUS:
-			if _pass_is_closing_on(bp, dfn.position, best_d[1]):
-				return false
-			_end_incomplete("breakup", {"by": dfn.id, "at": at})
-			return true
-		if field.zone_of(dfn.position) == Field.Zone.OUT_OF_BOUNDS:
-			_end_incomplete("breakup", {"by": dfn.id, "at": at})
-			return true
-		ball.hold(dfn.id)
-		last_possession = dfn.team
-		event.emit("interception", {"by": dfn.id, "at": at, "team": dfn.team})
-		return true
-	var rx: Athlete = best[0]
-	if field.zone_of(rx.position) == Field.Zone.OUT_OF_BOUNDS:
-		_end_incomplete("caught_out_of_bounds", {"by": rx.id, "at": at})
-		return true
-	ball.hold(rx.id)
-	event.emit("catch", {"by": rx.id, "at": at})
-	return true
-
-func _pass_is_closing_on(from: Vector2, player: Vector2, distance: float) -> bool:
-	var next := from + Vector2(ball.velocity.x, ball.velocity.y) / Tick.HZ
-	var next_z := ball.position.z + ball.velocity.z / Tick.HZ
-	return next_z >= T.CATCH_MIN_HEIGHT and next.distance_to(player) < distance
-
-## Chaosball: nearest standing player in reach catches (own pass allowed); no breakups.
-func _try_catch_chaos() -> bool:
-	var bp := Vector2(ball.position.x, ball.position.y)
-	var best: Athlete = null
-	var best_d := T.CATCH_RADIUS
-	for a in athletes:
-		if not a.can_act() or (a.id == last_thrower_id and not rules["self_catch"]) or ball.position.z > catch_ceiling(a):
-			continue
-		var d: float = a.position.distance_to(bp)
-		if d <= best_d:
-			best_d = d
-			best = a
-	if best == null:
-		return false
-	var swing: bool = best.team != last_possession
-	var thrower := last_thrower_id
-	ball.hold(best.id)
-	last_possession = best.team
-	hold_t = 0.0
-	if swing:
-		streak = 0
-	elif best.id != thrower:
-		streak += 1                     # self-catches don't farm the streak
-		event.emit("streak", {"n": streak, "team": best.team})
-	event.emit("interception" if swing else "catch", {"by": best.id, "at": bp, "team": best.team})
-	return true
-
 ## Chaosball touchdown value for the current streak.
 func streak_points() -> int:
 	return mini(T.STREAK_BASE_POINTS + streak, T.STREAK_MAX_POINTS)
-
-## Chaosball pass clock: the ball explodes in a hogger's hands.
-func _step_pass_clock(dt: float) -> void:
-	var c := carrier()
-	if c == null:
-		return
-	hold_t += dt
-	if hold_t >= T.PASS_CLOCK:
-		var spot := c.position
-		dead_ball_spot = spot
-		dead_ball_team = c.team
-		c.recover_t = T.FUMBLE_KNOCKDOWN
-		_end_play()
-		var data := {"carrier": c.id, "spot": spot, "team": c.team}
-		event.emit("explode", data)
-		event.emit("whistle", data)
 
 func _end_incomplete(reason: String, data: Dictionary) -> void:
 	ball.velocity = Vector3.ZERO
@@ -1821,26 +1345,6 @@ func enforce_neutral_zone(a: Athlete) -> bool:
 func snap_in_flight() -> bool:
 	return _snap_to_id >= 0
 
-func _step_snap(dt: float) -> void:
-	if _snap_to_id < 0 or ball.state != Ball.State.IN_FLIGHT:
-		return
-	_snap_t += dt
-	var qb := get_athlete(_snap_to_id)
-	var k := clampf(_snap_t / maxf(_snap_dur, 0.01), 0.0, 1.0)
-	# A pitch leads the runner (#556): it heads for where he'll be when it lands, so it flies
-	# straight at a running back instead of curving after him. The snap homes (the QB stands).
-	var at := qb.position + (qb.velocity * _snap_dur * (1.0 - k) if _pitch_by >= 0 else Vector2.ZERO)
-	var to := Vector3(at.x, at.y, T.BALL_CARRY_HEIGHT)
-	ball.position = _snap_from.lerp(to, k)
-	if k >= 1.0:
-		ball.hold(_snap_to_id)
-		_snap_to_id = -1
-		if _pitch_by >= 0:
-			event.emit("handoff", {"by": _pitch_by, "to": qb.id, "pitch": true})
-			_pitch_by = -1
-		else:
-			event.emit("snap_received", {"qb": qb.id})
-
 func _sync_ball() -> void:
 	if huddle != Huddle.NONE and phase == Phase.PRESNAP and ball.state == Ball.State.HELD:
 		ball.position = Vector3(field.width * 0.5, los_y, 0.15)   # waits on the spot while they huddle
@@ -1849,138 +1353,3 @@ func _sync_ball() -> void:
 		var h := get_athlete(ball.holder_id)
 		if h:
 			ball.position = Vector3(h.position.x, h.position.y, T.BALL_CARRY_HEIGHT)
-
-## Kick in the air: block window near the kicker, uprights for field goals,
-## fair fielding by the return team for punts/kickoffs, then a live bounce.
-func _step_kick(dt: float) -> void:
-	var prev := ball.position
-	ball.velocity.z -= gravity() * dt
-	ball.position += ball.velocity * dt
-	var bp := Vector2(ball.position.x, ball.position.y)
-	var travel := bp.distance_to(kick_spot)
-	if kick_play != "kickoff" and travel <= T.KICK_BLOCK_WINDOW and ball.position.z <= T.KICK_BLOCK_HEIGHT:
-		for a in athletes:
-			if a.team != offense_team and a.can_act() and a.position.distance_to(bp) <= T.KICK_BLOCK_REACH:
-				_block_kick(a)
-				return
-	if kick_play == "fg":
-		var py := field.posts_y()
-		if prev.y < py and ball.position.y >= py:
-			var k := (py - prev.y) / maxf(ball.position.y - prev.y, 0.0001)
-			var x := lerpf(prev.x, ball.position.x, k)
-			var z := lerpf(prev.z, ball.position.z, k)
-			var good := absf(x - field.width / 2.0) <= field.upright_span() / 2.0 and z >= T.CROSSBAR_HEIGHT
-			_kick_dead("field_goal", Vector2(x, py), {"good": good, "distance": py - kick_spot.y})
-			return
-		if ball.position.z <= 0.0:
-			_kick_dead("field_goal", bp, {"good": false, "distance": field.posts_y() - kick_spot.y})
-		return
-	# Punt / kickoff: sails past the end line -> touchback.
-	if ball.position.y > field.length + field.endzone_depth:
-		_kick_dead("touchback", bp, {})
-		return
-	if travel > T.KICK_BLOCK_WINDOW and ball.position.z >= T.CATCH_MIN_HEIGHT and ball.position.z <= T.CATCH_MAX_HEIGHT:
-		var best: Athlete = null
-		var best_d := T.CATCH_RADIUS
-		for a in athletes:
-			if a.team == offense_team or not a.can_act():
-				continue
-			var d: float = a.position.distance_to(bp)
-			if d <= best_d:
-				best_d = d
-				best = a
-		if best:
-			_field_kick(best, bp, true)
-			return
-	if ball.position.z <= 0.0:
-		ball.position.z = 0.0
-		kick_live = false
-		if field.zone_of(bp) == Field.Zone.OUT_OF_BOUNDS or bp.x < 0.0 or bp.x > field.width:
-			_kick_dead("touchback" if bp.y > field.length else "kick_out_of_bounds", bp, {})
-			return
-		if bp.y > field.length:
-			_kick_dead("touchback", bp, {})
-			return
-		ball.state = Ball.State.LOOSE
-		ball.velocity = Vector3(ball.velocity.x * 0.55, ball.velocity.y * 0.55, absf(ball.velocity.z) * T.LOOSE_BOUNCE)
-		event.emit("kick_land", {"at": bp})
-
-## The return team gets the ball (catch in the air or a clean pickup).
-## After a fair-catch signal there is no return: the signaler's catch in the air is
-## a fair catch, and any other return-team possession (a teammate's catch, or a
-## pickup after a muff) is dead where it happened, as in the NFL.
-func _field_kick(a: Athlete, bp: Vector2, in_air := false) -> void:
-	kick_live = false
-	kick_free = false
-	if a.position.y > field.length:
-		ball.state = Ball.State.DEAD   # fielded in the end zone: downed for a touchback
-		_kick_dead("touchback", a.position, {"by": a.id})
-		return
-	if fair_catch_id >= 0:
-		ball.hold(a.id)
-		last_possession = a.team
-		var fair: bool = in_air and a.id == fair_catch_id
-		_kick_dead("fair_catch" if fair else "kick_downed", a.position, {"by": a.id, "fair_catch": fair})
-		return
-	ball.hold(a.id)
-	last_possession = a.team
-	event.emit("kick_catch", {"by": a.id, "team": a.team, "at": bp})
-
-func _block_kick(a: Athlete) -> void:
-	kick_live = false
-	kick_free = false
-	kick_blocked = true
-	fair_catch_id = -1   # a blocked kick is a loose ball; the signal no longer applies
-	ball.state = Ball.State.LOOSE
-	var side := signf(ball.position.x - a.position.x)
-	ball.velocity = Vector3(side * 2.5, -absf(ball.velocity.y) * 0.25 - 2.0, 3.0)
-	ball.position.z = maxf(ball.position.z, T.RECOVER_MAX_HEIGHT + 0.2)   # pops up: a live scramble, not an instant pickup
-	last_possession = offense_team
-	event.emit("kick_blocked", {"by": a.id, "team": a.team, "at": Vector2(ball.position.x, ball.position.y)})
-
-## A kicked ball on the ground that nobody has possessed yet.
-func _step_free_kick(bp: Vector2, dt: float) -> void:
-	if bp.x < 0.0 or bp.x > field.width or field.zone_of(bp) == Field.Zone.OUT_OF_BOUNDS:
-		_kick_dead("touchback" if bp.y > field.length else "kick_out_of_bounds", bp, {})
-		return
-	if bp.y > field.length:
-		_kick_dead("touchback", bp, {})
-		return
-	if Vector2(ball.velocity.x, ball.velocity.y).length() < 0.3 and ball.position.z <= 0.01:
-		_kick_rest_t += dt
-		if _kick_rest_t >= T.KICK_REST_TIME:
-			_kick_dead("kick_downed", bp, {})
-			return
-	if ball.position.z > T.RECOVER_MAX_HEIGHT:
-		return
-	var best: Athlete = null
-	var best_d := T.RECOVER_RADIUS
-	for a in athletes:
-		if a.can_act() and a.position.distance_to(bp) <= best_d:
-			best_d = a.position.distance_to(bp)
-			best = a
-	if best == null:
-		return
-	if best.team != offense_team:
-		_field_kick(best, bp)
-	elif onside and kick_play == "kickoff" and bp.y - kick_spot.y >= T.ONSIDE_MIN_TRAVEL:
-		kick_free = false
-		ball.hold(best.id)
-		last_possession = best.team
-		event.emit("recovery", {"by": best.id, "team": best.team, "turnover": false, "onside": true})
-	else:
-		_kick_dead("kick_downed", bp, {"by": best.id})   # kicking team downs it
-
-## Kick play over. `reason`: field_goal, touchback, kick_out_of_bounds, kick_downed, fair_catch.
-func _kick_dead(reason: String, at: Vector2, extra: Dictionary) -> void:
-	kick_live = false
-	kick_free = false
-	ball.velocity = Vector3.ZERO
-	_end_play()
-	dead_ball_spot = at
-	dead_ball_team = offense_team
-	var data := {"spot": at, "team": offense_team, "kind": kick_play}
-	data.merge(extra)
-	event.emit(reason, data)
-	event.emit("whistle", data)
-

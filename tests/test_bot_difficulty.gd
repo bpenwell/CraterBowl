@@ -9,10 +9,12 @@ const Roster := preload("res://src/sim/roster.gd")
 const AI := preload("res://src/sim/ai.gd")
 const BotDifficulty := preload("res://src/sim/bot_difficulty.gd")
 const T := preload("res://src/sim/tuning.gd")
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 ## Same conditions for every matchup: a 7v7 drive from each of these spots (midfield to the
-## opponent's 22, where drives end in points often enough to separate the levels) for each side.
-const SPOTS := [50.0, 54.0, 58.0, 62.0, 66.0, 70.0, 74.0, 78.0]
+## opponent's 20, where drives end in points often enough to separate the levels) for each side.
+## Every 2 yd (#208): with 8 spots every 4 yd one changed drive flipped a margin. 16 spots hold every
+## ordering with and without #208's carrier moves.
+const SPOTS := [50.0, 52.0, 54.0, 56.0, 58.0, 60.0, 62.0, 64.0, 66.0, 68.0, 70.0, 72.0, 74.0, 76.0, 78.0, 80.0]
 const DRIVE_SECONDS := 90.0
 ## Drives skip most of the huddle (play calls happen on the first presnap tick) to keep the run short.
 const QUICK_SNAP := 0.2
@@ -38,6 +40,7 @@ func test_easy_and_hard_move_every_knob() -> void:
 	assert_true(h["pass_power"] > n["pass_power"], "hard throws with more zip")
 	assert_true(e["chasers"] < n["chasers"], "easy: fewer defenders break on a thrown ball")
 	assert_true(h["zone_squeeze"] > n["zone_squeeze"], "hard: zone defenders squeeze the nearest receiver")
+	assert_true(e["moves"] < n["moves"] and n["moves"] < h["moves"], "carrier moves (#208): easy fewer, hard more")
 	var m := BotDifficulty.miss(e, 25.0, 2.0)
 	assert_true(m.length() > 0.0 and m.length() <= e["throw_miss"], "easy miss within its range (%.2f)" % m.length())
 	assert_eq(BotDifficulty.miss(e, 25.0, 2.0), m, "misses are deterministic")
@@ -70,8 +73,9 @@ func test_win_rate_ordering() -> void:
 	assert_true(hard_easy["wins"] > hard_easy["losses"], "Hard beats Easy more often %s" % str(hard_easy))
 	assert_true(hard_normal["wins"] > hard_normal["losses"], "Hard beats Normal more often %s" % str(hard_normal))
 	assert_true(normal_easy["wins"] > normal_easy["losses"], "Normal beats Easy more often %s" % str(normal_easy))
-	# Margins over 8 drives are noisy: with Line Play 2.0 (#517) Hard v Normal outscored Hard v Easy
-	# (+15 vs +9) while every win ordering held. Keep the stable part: Hard does more to Easy than Normal does.
+	# Margins are noisy: with Line Play 2.0 (#517) Hard v Normal outscored Hard v Easy (+15 vs +9) over
+	# 8 spots while every win ordering held, and #208's carrier moves left Hard v Easy +6 against Normal v
+	# Easy +9 there. Keep the stable part: Hard does more to Easy than Normal does.
 	assert_true(hard_easy["margin"] > normal_easy["margin"], "Hard beats Easy by more than Normal does")
 
 ## `a` vs `b`: one shootout game per spot. Each side gets a drive from that spot against the

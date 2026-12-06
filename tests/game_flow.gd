@@ -1,6 +1,7 @@
 extends SceneTree
 ## Scripted end-to-end flow through the real main scene (presentation glue).
 ## Each step: [physics frame @60Hz, callable]. Exits 1 on failed check.
+const Tick := preload("res://src/sim/tick.gd")
 
 const Emotes := preload("res://src/sim/emotes.gd")
 const RIVAL_INSTALL := "feedfacecafebeef"   # #102: the ranked rival's install id
@@ -160,7 +161,7 @@ func _initialize() -> void:
 			var shown: int = main.series.play_clock_shown()
 			check(shown >= 0 and shown <= int(main.T.HUDDLE_SECONDS) and main.pres.overlay.play_clock_l.text == "PLAY :%02d" % shown,
 				"bot huddle on the scorebug (%s)" % main.pres.overlay.play_clock_l.text)],
-		[4171 + int(60 * 5.0) + 10, func():
+		[4171 + int(Tick.RATE * 5.0) + 10, func():
 			check(main.world.phase != main.World.Phase.PRESNAP, "bot offense snapped by itself")
 			check(bot_snap_clock <= 0.0, "bot snap waited for the shown play clock (%.2f s left)" % bot_snap_clock)],
 		# A15: rebuild as 3v3 in place
@@ -182,7 +183,7 @@ func _initialize() -> void:
 		[4625, func(): _key(KEY_E)],
 		[4626, func(): check(main.player.athlete.is_spinning() and main.player.athlete.move_charge < 1.0, "E (spin right) consumes one spin charge")],
 		# #183 (window 4640-4649): a set defender sees "SPACE ×2 TO ROAM" (the bound key) in the
-		# pill and the text HUD until the first double-tap roam; later plays read plain SET.
+		# pill until the first double-tap roam; later plays read plain SET (#307, visual test).
 		# The defense calls its play first: no roaming out of the huddle (src/sim/huddle.gd).
 		[4640, func(): check(not main.roamed_once, "no roam yet this session"); main.series.start(1, 25.0); main.set_controlled(main.my_id); main.do_action({"a": "defense", "p": "cover_2"})],
 		[4644, func():
@@ -190,7 +191,6 @@ func _initialize() -> void:
 			var hint := "PRE-SNAP: SET  ·  SPACE ×2 TO ROAM"
 			check(me.set_lock and me.role != main.Athlete.Role.DL, "set non-DL defender (%s)" % me.role)
 			check(main.pres.overlay.status_l.text == hint and main.pres.overlay.status_pill.visible, "pill shows the roam hint (%s)" % main.pres.overlay.status_l.text)
-			check(main.hud.text.find(hint) >= 0, "text HUD prompt carries the hint")
 			var launch = root.get_node_or_null("Launch")
 			var saved: Dictionary = launch.settings.bindings
 			launch.settings.bindings = {"snap": KEY_B}
@@ -203,8 +203,8 @@ func _initialize() -> void:
 		[4645, func(): main.series.start(1, 25.0)],
 		[4649, func():
 			check(main.world.get_athlete(main.my_id).set_lock, "later play: set again")
-			check(main.pres.overlay.status_l.text == "" and not main.pres.overlay.status_pill.visible, "later play: no hint in the pill (%s)" % main.pres.overlay.status_l.text)
-			check(main.hud.text.find("PRE-SNAP: SET") >= 0 and main.hud.text.find("TO ROAM") < 0, "later play: plain PRE-SNAP: SET")],
+			check(main.world.def_huddle == main.World.Huddle.IN, "later play: no call yet, still huddling")
+			check(main.pres.overlay.status_l.text == "" and not main.pres.overlay.status_pill.visible, "later play: no hint or stance in the huddle (%s)" % main.pres.overlay.status_l.text)],
 		# Defense Space double-tap unlocks a stance without snapping; one press does nothing (#142).
 		[4650, func(): main.series.start(1, 25.0); main.do_action({"a": "defense", "p": "cover_2"})],   # called: out of the huddle
 		[4651, func():
@@ -245,7 +245,7 @@ func _initialize() -> void:
 		# A20: streak HUD + pass clock explosion through the real game
 		[6000, func(): main.configure(3, "", "chaosball"); main.ai.defense_enabled = false; main.ai.offense_enabled = false],
 		[6002, func(): check(main.hud.text.find("STREAK 0 -> TD 2") >= 0, "HUD shows streak + TD value"); _key(KEY_SPACE)],
-		[6002 + int(60 * 5.3), func(): check(main.last_whistle == "EXPLODE", "held too long: ball exploded (%s)" % main.last_whistle); main.ai.defense_enabled = true; main.ai.offense_enabled = true],
+		[6002 + int(Tick.RATE * 5.3), func(): check(main.last_whistle == "EXPLODE", "held too long: ball exploded (%s)" % main.last_whistle); main.ai.defense_enabled = true; main.ai.offense_enabled = true],
 		# A21: stats from a real completion -> final whistle -> HUD summary
 		[6400, func(): main.configure(7); main.ai.defense_enabled = false; main.world.call_play("Verticals")],
 		[6401, func(): _key(KEY_SPACE)],
@@ -440,7 +440,7 @@ func _initialize() -> void:
 			main.replay_active = true
 			check(not main.zoom_camera(1.0) and is_equal_approx(main.cam_zoom, 1.1), "wheel ignored during a replay")
 			main.camera_follow = main.player.global_position
-			main._update_camera(1.0 / 60.0)
+			main._update_camera(Tick.DT)
 			var d: float = main.camera.global_position.distance_to(main.player.global_position)
 			check(absf(d - main.FOLLOW_CAM_OFFSET.length()) < 0.01, "the replay Player cam uses the default framing (%.2f m)" % d)
 			main.replay_active = false
@@ -878,7 +878,7 @@ func _check_kick_return_touchdown() -> void:
 		return
 	world.ball.hold(returner.id)
 	returner.position = Vector2(world.field.width / 2.0, -0.5)
-	world.step({}, 1.0 / 60.0)
+	world.step({}, Tick.DT)
 	check(main.stats.summary_lines().any(func(line): return line.ends_with("1 ret TD")),
 		"match summary records the kick return touchdown")
 	main.next_play()

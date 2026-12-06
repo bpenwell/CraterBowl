@@ -31,9 +31,11 @@ ok=0
 wait_for "$WAIT_SECS" "$MM $A $B" started && ok=1
 kill_tree $A $B $MM; wait $A $B $MM 2>/dev/null
 grep -hE "^MM |^QUEUE|NET match started|NET seats|NET assigned" .mm-server.log .mm-a.log .mm-b.log
-if grep -hE "SCRIPT ERROR|Parse Error" .mm-server.log .mm-a.log .mm-b.log | grep -q .; then
-  grep -hE "SCRIPT ERROR|Parse Error|at: " .mm-server.log .mm-a.log .mm-b.log | head; echo "MM TEST FAIL (script errors)"; exit 1
-fi
+# Every process ends by kill_tree (no engine teardown), so any engine ERROR: is real (#659).
+source scripts/engine_errors.sh   # the one ERROR: matcher (#280), script errors included
+for log in $LOGS; do
+  engine_errors "$log" && { echo "MM TEST FAIL ($MODE): engine errors in $log"; exit 1; }
+done
 # The started match must be the queued 3v3 with both named humans in it.
 if [ $ok -eq 1 ] && grep -qE "NET match started: (Chaosball )?3v3.*(Ann ✓, $NAME_B ✓|$NAME_B ✓, Ann ✓)" .mm-a.log .mm-b.log; then
   if [ "$MODE" = "competitive" ]; then

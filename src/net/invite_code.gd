@@ -41,3 +41,8 @@ static func decode(code: String) -> Dictionary:
 
 static func looks_like_code(s: String) -> bool:
 	return not decode(s).is_empty() and s.find(".") < 0
+
+## Exactly the "XXXXX-XXXXX" form encode() makes: the only code the matchmaker relays (#55).
+static func is_canonical(code: String) -> bool:
+	var d := decode(code) if code.length() == 11 else {}
+	return not d.is_empty() and encode(d["ip"], d["port"]) == code

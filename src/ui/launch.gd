@@ -31,7 +31,10 @@ var _overlay: CanvasLayer
 var _xlate := {}             # pressed key -> default key (rebinding)
 var _key_held := {}          # pressed key -> default key we synthesized a press for
 var _pad_held := {}          # synthesized key -> mask of held gamepad sources
+var _pad_chord := {}         # d-pad button -> the chord action its press took (#207)
+var _chord_mods := {}        # chord modifier (Controls.PAD_CHORDS: RB, LB) -> it is down
 var _stick := Vector2.ZERO
+var right_stick := Vector2.ZERO   # raw; main.gd aims with it via Controls.right_stick (#33)
 var pad_last := false        # the player's last press came from a gamepad: hints name pad buttons (#309)
 
 func _ready() -> void:
@@ -158,6 +161,8 @@ func _input(e: InputEvent) -> void:
 	if e.device == Controls.SYNTH_DEVICE:
 		return
 	_track_device(e)
+	if e is InputEventJoypadMotion and (e.axis == JOY_AXIS_RIGHT_X or e.axis == JOY_AXIS_RIGHT_Y):
+		right_stick[e.axis - JOY_AXIS_RIGHT_X] = e.axis_value   # also out of a match: a release in a menu counts
 	if not in_game():
 		return
 	var esc: bool = (e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_ESCAPE) \
@@ -185,7 +190,7 @@ func _input(e: InputEvent) -> void:
 				_key_held[e.keycode] = _xlate[e.keycode]
 			synth_key(_xlate[e.keycode], e.pressed, e.echo)
 	elif e is InputEventJoypadButton and Controls.PAD_BUTTONS.has(e.button_index):
-		_pad(Controls.default_key(Controls.PAD_BUTTONS[e.button_index]), e.pressed, PadSource.BUTTON)
+		_pad(Controls.default_key(_pad_action(e)), e.pressed, PadSource.BUTTON)
 	elif e is InputEventJoypadMotion:
 		if e.axis == JOY_AXIS_LEFT_X or e.axis == JOY_AXIS_LEFT_Y:
 			if e.axis == JOY_AXIS_LEFT_X:
@@ -205,6 +210,23 @@ func _track_device(e: InputEvent) -> void:
 		pad_last = true
 	elif (e is InputEventKey or e is InputEventMouseButton) and e.pressed:
 		pad_last = false
+
+## The action a pad button acts as: RB or LB held while a d-pad button goes down makes it a chord
+## (Controls.PAD_CHORDS, #207 #697). Its release lets go of the same action, even if the shoulder
+## came up first. Both shoulders held: RB's chord.
+func _pad_action(e: InputEventJoypadButton) -> String:
+	var b: int = e.button_index
+	if Controls.PAD_CHORDS.has(b):
+		_chord_mods[b] = e.pressed
+	if e.pressed:
+		_pad_chord.erase(b)
+		for mod in Controls.PAD_CHORDS:
+			if _chord_mods.get(mod, false) and Controls.PAD_CHORDS[mod].has(b) and not _pad_chord.has(b):
+				_pad_chord[b] = Controls.PAD_CHORDS[mod][b]
+		return _pad_chord.get(b, Controls.PAD_BUTTONS[b])
+	var action: String = _pad_chord.get(b, Controls.PAD_BUTTONS[b])
+	_pad_chord.erase(b)
+	return action
 
 ## Press on the first source and release after the last (a key two pad sources share, #404).
 ## Repeated samples from one source are idempotent.

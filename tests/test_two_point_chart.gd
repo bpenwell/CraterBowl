@@ -11,7 +11,7 @@ const Athlete := preload("res://src/sim/athlete.gd")
 const AI := preload("res://src/sim/ai.gd")
 const T := preload("res://src/sim/tuning.gd")
 const Chart := preload("res://src/sim/two_point_chart.gd")
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 const R := Athlete.Role
 
 func test_chart_rows() -> void:

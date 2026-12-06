@@ -1,5 +1,6 @@
 extends "res://tests/visual/harness.gd"
 ## #345: open the formation popup and select Twins Right in the QB's picker.
+const Tick := preload("res://src/sim/tick.gd")
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -43,7 +44,7 @@ func _run() -> void:
 		for i in 400:
 			if w.huddle == w.Huddle.NONE:
 				break
-			w.step({}, 1.0 / 60.0)
+			w.step({}, Tick.DT)
 		_settle(game)
 		check(menu.selected == 1 and wideouts[0].position.x > w.field.width * 0.5 and wideouts[1].position.x > wideouts[0].position.x,
 			"both wideouts line up on the right and the picker shows the choice")

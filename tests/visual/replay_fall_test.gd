@@ -8,6 +8,7 @@ extends "res://tests/visual/harness.gd"
 ## Only the captures are drawn (render_loop_enabled): bones, physics and replays update without
 ## drawing, and software GL takes about 0.1 s a frame.
 
+const Tick := preload("res://src/sim/tick.gd")
 const JOG_FRAMES := 20
 ## Captures of each tackle: [name, recorded frames after the hit].
 const SHOTS := {"dead": [["replay-fall", 18], ["replay-get-up", 46]], "fumble": [["replay-fumble-fall", 13]]}
@@ -67,7 +68,7 @@ func _tackle_case(kind: String, lb_at: Vector2, lb_face: Vector2) -> void:
 	var lb = world.find_role(1, game.Athlete.Role.LB)
 	var y := 44.0
 	for i in JOG_FRAMES:
-		y += game.T.RUN_SPEED / 60.0
+		y += game.T.RUN_SPEED * Tick.DT
 		c.position = Vector2(world.field.width / 2.0, y)
 		c.velocity = Vector2(0, game.T.RUN_SPEED)
 		c.facing = Vector2(0, 1)

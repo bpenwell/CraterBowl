@@ -6,7 +6,7 @@ const Clock := preload("res://src/sim/clock.gd")
 const Protocol := preload("res://src/net/protocol.gd")
 const Roster := preload("res://src/sim/roster.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 const R := Athlete.Role
 
 var mevents: Array = []

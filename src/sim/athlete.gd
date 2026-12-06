@@ -89,7 +89,7 @@ func stumble_mult() -> float:
 func stumble_locked() -> bool:
 	return stumble_tier >= Stumble.STUMBLE and roundi(stumble_t * Tick.HZ) > roundi((T.STUMBLE_TIME - T.STUMBLE_LOCK) * Tick.HZ)
 
-## Start a stumble (World._check_trips decides the tier). A STUMBLE cancels a dash.
+## Start a stumble (tackling.gd check_trips decides the tier). A STUMBLE cancels a dash.
 func trip(tier: int) -> void:
 	stumble_tier = tier
 	stumble_t = stumble_time(tier)

@@ -247,7 +247,7 @@ const CONTACT_HEIGHT := 0.55   # yd
 
 func _tackle_fall(carrier: int, by: int, fumble := false) -> void:
 	var run := _sim_velocity(carrier)
-	if fumble:   # the sim already slowed him (world.gd _fumble): use how he was moving into the hit
+	if fumble:   # the sim already slowed him (tackling.gd fumble): use how he was moving into the hit
 		run = main.views[carrier]._vel
 		run.y = 0.0
 	var at: Vector3 = main.views[carrier].global_position

@@ -62,13 +62,13 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
 |---|---|---|---|---|
 | `hello` | C→S | reliable, ch 0, first message | `v` (protocol version, int), `build` (VERSION file, informational) | from a peer in `_awaiting_hello`, once; `P.version_refusal(v)` must be `""`, else `refuse(id, why, true)`. See [Version handshake](#version-handshake-165) |
 | `in` | C→S | unreliable-ordered, ch 1, every tick | `dir`, `spr`, `seq`, `block` (Grab), `low` (Low, #517; built by `P.input_packet`) | sender has an athlete; `P.sanitize_input`; `seq` must exceed the last queued or consumed sequence |
-| `act` | C→S | reliable, ch 0 | `act` (action dict) | sender has an athlete; `P.is_action(act)` (Dictionary with a String `a`, else dropped); queued as `[peer, aid, act]`, fields validated when applied |
-| `lact` | C→S | reliable, ch 0 | `act` = `{"a":"ready"}` / `{"a":"name","n":…}` / `{"a":"seat","s":…}` (queue matches, #59) / `{"a":"id","i":…}` (install id, 16–32 hex chars, #102) | sender is in `lobby.players`; `act` is a Dictionary |
+| `act` | C→S | reliable, ch 0 | `act` (action dict) | sender has an athlete; `P.is_action(act)` (Dictionary with a String `a`, else dropped); queued as `[peer, aid, act]`, fields validated when applied; ≤ 30/s per peer with `lact` (#55) |
+| `lact` | C→S | reliable, ch 0 | `act` = `{"a":"ready"}` / `{"a":"name","n":…}` / `{"a":"seat","s":…}` (queue matches, #59) / `{"a":"id","i":…}` (install id, 16–32 hex chars, #102) | sender is in `lobby.players` and the lobby is open; `act` is a Dictionary; ≤ 30/s per peer with `act` (#55) |
 | `refused` | S→C | reliable, ch 0 | `why` (reason text), `v` (server protocol version, only on a version mismatch) | from peer 1; cut to 120 chars. Client stores `refused_reason` (and `version_refused` when `v` is present), emits `refused`, closes its peer and ignores later packets |
 | `welcome` | S→C | reliable, ch 0 | `aid`, `size`, `mode`, `v` (host's protocol version, #224) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host (see [Version handshake](#version-handshake-165)); `aid` must index an athlete, `size` is 3, 5 or 7 (default 7), and `mode` is classic (default) or chaosball. Invalid fields leave the current assignment intact |
 | `snap` | S→each seated peer (if connected: `_send` skips an id SceneMultiplayer doesn't know, #280) | unreliable-ordered, ch 1, 30 Hz | see Snapshots | from peer 1; tick `t` > last seen |
 | `ev` | S→each admitted peer | reliable, ch 0 | `n` (event name), `d` | from peer 1; `d` forced to Dictionary |
-| `lobby` | S→each admitted peer | reliable, ch 0 | `s` = `lobby.to_dict()`, with host settings including boolean `pass_marker` (#108); `v` (host's protocol version, #317) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host as on `welcome`; `s` is a Dictionary |
+| `lobby` | S→each admitted peer | reliable, ch 0 | `s` = `lobby.to_dict()`, with host settings including booleans `pass_marker` (#108) and `opponent_names` (#505); `v` (host's protocol version, #317) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host as on `welcome`; `s` is a Dictionary |
 | `hb` | S→each admitted peer | reliable, ch 0, every `LOBBY_BEAT` (1 s) while the lobby is in `Phase.LOBBY` | none | from peer 1; arms the client's host-silence watchdog in the lobby (#175). Added in protocol 27 |
 
 `snap` and `ev` are only broadcast once at least one peer holds an athlete.
@@ -77,7 +77,21 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
 `snap` goes to each peer that holds an athlete, one send each, so its `ack` can carry only that peer's
 entry (`NetSession.broadcast_snapshot`, #645).
 The host re-broadcasts every world event from `main.gd:_on_world_event`, plus match-level `looks`,
-`ranked`, `awards`, `summary`.
+`ranked`, `awards`, `summary`, and the rematch vote's `rematch_vote` / `rematch` (below).
+
+**Rematch (#26, protocol 30).** At `final` (not ranked) the host opens a vote to its own player and every
+seated peer (`components/rematch.gd`, tally `src/net/rematch_vote.gd`) and sends `rematch_vote`
+`{yes, of}` on every change (open, vote, leave); a client opens its panel on the first one and checks both
+are ints. A client votes with the action `{"a": "rematch"}`, which, like `look`, `_step_authoritative`
+intercepts before the whitelist (the `act` gate already limits it to seated peers); a non-voter's vote and
+a repeat are ignored. A strict majority of the voters still connected passes it; `peer_left` removes a
+voter. The host then broadcasts `rematch` `{}` and runs `main.start_rematch` (deferred out of the sim
+step): `configure()` with the same size and mode, the quarter length kept, every human re-claiming their
+old athlete. `rematch` goes out before `configure()` so the new match's `looks` land after the client has
+rebuilt. The client rebuilds synchronously on `rematch` (deferring would let that `looks` hit the old match)
+and keeps its predictor `seq`: no `welcome` is re-sent, so the host's acks stay valid. Re-sending `welcome`
+(which resets the client's `seq`) would make the host drop every new input as older than ones still in
+flight from the old match.
 
 A custom playbook call reaches clients once, as the world event `custom_call` (`{"o": play}` with the routes
 in effect, Flip play included, or `{"d": call}`), which `components/playbook_caller.gd` hands to
@@ -126,6 +140,12 @@ never show up there.
   The `hot` action (#347) takes an int receiver id `t` and a route `r` in `Routes.ROUTES`. Like `formation` it
   has no separate client path: `apply_action` calls `World.hot_route`, which is the only rule (offensive QB,
   pre-snap, Classic pass play, target already in `route_of`), so the host step and a local game agree.
+  The `motion` action (#348, protocol v32) takes an int receiver id `t` (-1 = the left WR; the client sends the
+  receiver it picked with H). `apply_action` calls `Motion.send`, the only rule (offensive QB, pre-snap, Classic,
+  huddle broken, nobody moving yet, no drawn motion on the play). Nothing new goes on the wire after it: the host
+  moves him, his position travels in the ordinary snapshot arrays and `pf` bit 2 (`MOTION_FLAG`) says he's moving
+  (call locks, status pill). The host's `motion_pts` and `motion_id` stay host-only; the next down's
+  `setup_formation` clears the flag.
   The client sends it with H (pick a receiver, kept locally) then F. The result travels with the receiver's
   route (the `rt` array then, the role int's route field since #645), and bit 8 names the hot receiver. A new
   snapshot key was rejected for its bytes. While a receiver is hot-routed, the host refuses their own `route`
@@ -138,14 +158,37 @@ never show up there.
 - `protocol.gd:apply_action` then checks side and phase (e.g. `play`/`flip_play`/`try` offense only,
   `defense` defense only, `play`/`route` PRESNAP only) and delegates to `World`/`Match`. Client throws
   always use `T.PLAYER_PASS_POWER`; the client's `p` is sanitized but not used.
-- `look` is the one action outside the whitelist: `main.gd:_step_authoritative` intercepts it and runs
-  `Cosmetics.sanitize_look` before rebroadcasting `looks`.
+- `look` and `rematch` are the actions outside the whitelist: `main.gd:_step_authoritative` intercepts
+  them. `look` runs `Cosmetics.sanitize_look` before rebroadcasting `looks`; `rematch` is a vote that
+  counts only for a voter, once (#26).
 - Lobby: names stripped and cut to 16 chars (`lobby.gd:set_name`); settings change only via
   `set_setting(by == host_id, phase LOBBY)` with whitelisted values, called from the host's own keys.
 - `Roster.claim` rejects occupied slots before releasing the requester's current slot. Unit tests check
   both the protocol rejection and the roster rule. The network flow checks that the legacy requests
   leave the connected client's assignment intact.
-- Not validated: message rate. `actions` and `lobby_actions` are unbounded queues drained once per tick.
+- Message rate: capped per peer, see "Rate limits (#55)" below.
+
+## Rate limits (#55)
+
+The host's `actions` and `lobby_actions` queues are drained once per tick, so before #55 a client could
+grow them without bound. Now:
+
+- **`act` + `lact`: `NetSession.ACTION_RATE_MAX` = 30 per peer per second**, counted together by
+  `src/net/rate_limit.gd` (one-second windows, the clock is `NetSession._now()`). Only a message that
+  passed the other checks counts, so junk never uses up the budget. Over the cap the message is dropped,
+  the first drop per peer per window prints `NET action cap: peer N over 30 messages/s`, and the peer stays
+  connected. `in` (movement, every tick) is not counted: its queue is already bounded by `INPUT_BUFFER_LIMIT`.
+- **`lact` only while the lobby is open** (`lobby.phase == LOBBY`). `main._step_lobby` drains the queue
+  only then, so a lobby action sent after the start used to sit in `lobby_actions` for the rest of the match.
+- Why 30: a real client sends one `act` per key press (echoes are ignored) or play-call click, and
+  `lact` four at once on joining (`name`, `id`, `seat`, `ready`) and then one per Enter press. Even a
+  button masher stays under about 15 a second; 30 leaves room for that and still bounds a flooder to
+  30 queued actions per second per peer.
+- The matchmaker has its own cap (20 packets per peer per second) and only relays a well-formed invite
+  code: [matchmaking.md](matchmaking.md) "Rate limit" and "The rule".
+- Tests: `tests/test_net_rate_limits.gd` floods `CAP + 50` actions and lobby actions in one instant and
+  asserts `CAP` are queued, another peer is unaffected, the next second has a fresh budget, and no `lact`
+  is queued once the match started.
 
 ## Version handshake (#165)
 
@@ -178,16 +221,27 @@ new actions rejected as unknown, a different lobby shape).
   Unlike #224 this did bump `VERSION` (24 → 25): a v24 host built before #317 sends `lobby` with no
   `v`, which a new client would take for a pre-#165 host. With the bump that host refuses the new
   client's hello first.
-- **Matchmaker.** `mm_client` puts `v` on `enq`. `mm_server` answers a mismatch (or a missing `v`)
-  with `{"k":"refused","why":…,"v":…}` and doesn't queue the player. `mm_client` emits `refused` and
-  hangs up, and `main.gd:_queue_up` sends the player back to the menu with the reason as the status.
+- **Matchmaker.** `mm_client` puts `v` on `enq`. `mm_server` answers a version it doesn't accept (or a
+  missing `v`) with `{"k":"refused","why":…,"v":…}` and doesn't queue the player. `mm_client` emits
+  `refused` and hangs up, and `main.gd:_queue_up` sends the player back to the menu with the reason as
+  the status.
+- **Rollouts: several versions on one matchmaker (#222).** `mm_server` always accepts its own
+  `protocol_version` and also every version in `--accept-versions=31,32` (`accept_flag`, ints only;
+  the startup log prints `MM accepts protocol vN [..]`). So a hosted matchmaker can be deployed on
+  the new build with the old version still accepted, and keep it there until players have updated.
+  Each queue entry carries its `v` and `matchmaker.gd` groups by it like it groups by game, mode
+  and size: a match, and so its elected host, only ever holds one version (`match.v`, logged on
+  `MM formed … v32`). Refusals still name the matchmaker's own version. A party whose members run
+  different versions never completes, so it waits. The server browser is version-aware too:
+  `mm_client` puts `v` on `list` and `register`, the registry stores the host's `v`, and
+  `listing(now, v)` hides lobbies of another version. A `list` or lobby with no `v` (a build from
+  before #222) hides nothing, as before, so no `VERSION` bump was needed: older matchmakers ignore
+  the extra keys. Test: `tests/test_mm_versions.gd`.
 - **Reasons** (`Protocol.version_refusal`, ≤ 120 chars): older client → `Update Crater Bowl to play
   online (server is vX, you have vY)`; newer client → `This server runs an older Crater Bowl (server
   is vX, you have vY)`; no version → `…(server is vX, you have an older build)`. The client-side
   `Protocol.host_version_refusal` says the same from the client's side (`server is an older build`
   when the welcome has no `v`).
-- **Not covered yet.** The server browser (`list`, `register`) is not version-aware, and
-  the matchmaker refuses rather than queueing each version separately during a rollout (#222).
 
 ### When to bump `Protocol.VERSION`
 
@@ -322,20 +376,24 @@ and full rollback of the whole sim is overkill when the host owns every contact.
 
 A separate headless process (`--matchmaker --port=N`, default `MMServer.DEFAULT_PORT = 24600`, up to 64
 peers). It never relays game traffic: it elects a host and forwards that host's invite code. All
-messages are reliable on channel 0.
+messages are reliable on channel 0. Handlers read every peer field typed (`wire_check.gd`
+`get_str`/`get_int`/`get_num`/`get_flag`, #696), because `==` or `int()` on a mistyped value raises a
+script error that drops the packet. A mistyped optional field gets its default (`enq`: `size` 7,
+`rating` 1000, `game` classic, no party; `register`: `players` 1, `in_game` false, `name` "Match");
+a mistyped `enq.mode` or lobby `code`/`size` is refused. Test: `tests/test_mm_wire_types.gd`.
 
 | `k` | Direction | Payload / effect |
 |---|---|---|
-| `enq` | C→MM | `mode` (casual/competitive/coop, #263), `size`, `rating`, `name`, `party`, `party_size`, `game`, `seat`, `v` (protocol version, #165) → `mm.enqueue`, or `refused` on a version mismatch |
-| `refused` | MM→C | `why`, `v`: the client's version doesn't match (#165); the client hangs up and shows `why` on the menu |
+| `enq` | C→MM | `mode` (casual/competitive/coop, #263), `size`, `rating`, `name`, `party`, `party_size`, `game`, `seat`, `v` (protocol version, #165) → `mm.enqueue` (queued with same-`v` players only, #222), or `refused` on a version the matchmaker doesn't accept |
+| `refused` | MM→C | `why`, `v`: the client's version isn't accepted (#165, #222); the client hangs up and shows `why` on the menu |
 | `queued` | MM→C | `ok`, `n` (queue length) |
 | `match` | MM→C | `role:"host"` + `mode`, `size`, `expected`, `seats` (seat token → team), `teams` (name → team, legacy), `game`; `role:"join"` + `code`; or `role:"cancel"` to an elected host whose order expired (#308) |
-| `hosting` | C→MM | `code` from the elected host → MM sends `match/join` to the others when the code arrives before the order deadline; an empty `code` means the host failed |
-| `list` / `lobbies` | C↔MM | server browser: `registry.listing()` + `queued` count |
-| `register` / `registered`, `unregister` | C↔MM | public lobby advertising |
+| `hosting` | C→MM | `code` from the elected host → MM sends `match/join` to the others when the code arrives before the order deadline; an empty or malformed `code` (not exactly `InviteCode.encode`'s `XXXXX-XXXXX`, #55) means the host failed |
+| `list` / `lobbies` | C↔MM | server browser: `list` carries `v` (#222) → `registry.listing(now, v)` (same-version and unversioned lobbies) + `queued` count |
+| `register` / `registered`, `unregister` | C↔MM | public lobby advertising; `register` carries the host's `v` (#222) |
 
-- `matchmaker.gd:tick` (called from `mm_server._process` every frame) forms matches per (game, mode,
-  size). Parties are one unit once all `party_size` members queued and must fit one team. Competitive
+- `matchmaker.gd:tick` (called from `mm_server._process` every frame) forms matches per (protocol
+  version, game, mode, size). Parties are one unit once all `party_size` members queued and must fit one team. Competitive
   filters by rating window `min(100 + 25·waited, 600)`. A match forms when full, or after `CASUAL_WAIT`
   8 s / `COMP_WAIT` 15 s with ≥ 2 players. Host = oldest unit's first member. Teams: `unit_teams`.
 - **Seat tokens (#59).** Display names aren't unique, so queue seating is keyed by a per-queue token:
@@ -406,5 +464,4 @@ messages are reliable on channel 0.
 - #20 C14 Spectators
 - #26 C20 Rematch and keep-the-lobby
 - #55 No rate limits on client actions or matchmaker messages
-- #222 Matchmaker serves more than one protocol version during a rollout
 - #223 CI enforces the `Protocol.VERSION` bump

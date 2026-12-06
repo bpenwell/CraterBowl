@@ -11,6 +11,7 @@ extends "res://tests/visual/harness.gd"
 ## modifier) and must stay at least MIN_WRIST up. Captures are keyed to clip frames.
 ## m: hand_floor.gd HAND_FLOOR (0.025) less 0.005. A literal, so before_after.sh can run this
 ## test on a main without hand_floor.gd.
+const Tick := preload("res://src/sim/tick.gd")
 const MIN_WRIST := 0.02
 const CLIP := "u2/LayToIdle"
 
@@ -55,7 +56,7 @@ func _case(kind: String, shot_at: int) -> void:
 	var cx: float = world.field.width / 2.0
 	var y := 44.0
 	for i in 5:   # the carrier jogs upfield, the linebacker on him
-		y += game.T.RUN_SPEED / 60.0
+		y += game.T.RUN_SPEED / Tick.HZ
 		c.position = Vector2(cx, y)
 		c.velocity = Vector2(0, game.T.RUN_SPEED)
 		c.facing = Vector2(0, 1)

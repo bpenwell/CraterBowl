@@ -12,12 +12,17 @@ var reported_ids := false
 var replay_start_tick := -1
 var replay_start_frame := 0
 var replay_start_position := Vector2.ZERO
+var voted_rematch := false   # #26: the host votes Rematch at the final whistle
+var checked_rematch := false
+var host_aid := -1
+var host_seats := {}
 
 func _initialize() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 
 func _physics_process(dt: float) -> bool:
+	_rematch_step()
 	if prepared_handoff or not main.is_server():
 		return false
 	if main.in_lobby():
@@ -25,6 +30,7 @@ func _physics_process(dt: float) -> bool:
 			_key(KEY_Q)   # #130: no-op now (halves are gone); the client checks the lobby stayed quarters
 			_key(KEY_H)   # 2.5 -> 3-min quarters
 			_key(KEY_I)   # #108: disable the pass landing marker in the hosted match
+			_key(KEY_O)   # #505: hide opponents' names on the joiner
 			set_quarters = true
 		return false
 	if not reported_ids:   # match started: the joiner's install id came in through the lobby (#102)
@@ -237,6 +243,24 @@ func _record_fumbled_keeper() -> void:
 	world._step_loose(0.0)
 	defender.position.x = -0.5
 	world.step({}, 1.0 / world.Tick.HZ)
+
+## #26: vote Rematch once the whistle opens the vote (the client's vote passes it), then print
+## whether the new match kept every human's seat; net_test.sh asserts the line.
+func _rematch_step() -> void:
+	if not voted_rematch and main.rematch.tally != null:
+		voted_rematch = true
+		host_aid = main.my_id
+		host_seats = main.net.peer_athlete.duplicate()
+		var ev := InputEventKey.new()
+		ev.keycode = KEY_R
+		ev.pressed = true
+		main.rematch._unhandled_key_input(ev)
+	if voted_rematch and not checked_rematch and main.series.score == [0, 0]:
+		checked_rematch = true
+		var same: bool = main.my_id == host_aid and main.net.peer_athlete == host_seats and not host_seats.is_empty()
+		for peer in host_seats:
+			same = same and main.roster.athlete_of(peer) == host_seats[peer]
+		print("NET host rematch seats %s" % ("kept %s" % str(host_seats) if same else "CHANGED %s -> %s" % [host_seats, main.net.peer_athlete]))
 
 func _key(code: int) -> void:
 	var event := InputEventKey.new()

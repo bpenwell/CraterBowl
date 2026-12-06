@@ -3,6 +3,9 @@ extends "res://tests/test_case.gd"
 const Code := preload("res://src/net/invite_code.gd")
 const Lobby := preload("res://src/net/lobby.gd")
 const Clock := preload("res://src/sim/clock.gd")
+const World := preload("res://src/sim/world.gd")
+const Athlete := preload("res://src/sim/athlete.gd")
+const GameContext := preload("res://src/game/game_context.gd")
 
 func test_code_round_trip() -> void:
 	for pair in [["127.0.0.1", 24565], ["203.0.113.7", 65535], ["10.0.0.1", 1]]:
@@ -71,6 +74,43 @@ func test_pass_marker_defaults_on_and_round_trips_the_host_choice() -> void:
 	assert_eq(client.settings["pass_marker"], true, "missing option defaults on")
 	l.phase = Lobby.Phase.IN_GAME
 	assert_true(not l.set_setting(1, "pass_marker", true), "setting stays locked during the match")
+
+## Stand-in for main: what GameContext.shows_name reads.
+class FakeMain:
+	var world
+	var my_id := -1
+	var lobby
+
+func test_opponent_names_setting_reaches_the_client_and_hides_only_opponents() -> void:   # #505
+	var l := Lobby.new()
+	l.add(1)
+	l.add(7)
+	assert_true(l.settings["opponent_names"], "opponent names are on by default")
+	assert_true(not l.set_setting(7, "opponent_names", false), "joiner cannot change the option")
+	assert_true(not l.set_setting(1, "opponent_names", "off"), "requires a boolean")
+	assert_true(l.set_setting(1, "opponent_names", false))
+	assert_true(l.summary().contains("Opponent names off"), "setting is shown in the lobby")
+	var client := Lobby.new()
+	client.from_dict(bytes_to_var(var_to_bytes(l.to_dict())))
+	assert_eq(client.settings["opponent_names"], false, "host can turn opponent names off for clients")
+	# What the client's name tags read: its own team keeps names, the other team loses them.
+	var w := World.new()
+	var me := w.add_athlete(0, Athlete.Role.QB, Vector2(10, 20))
+	var mate := w.add_athlete(0, Athlete.Role.WR, Vector2(14, 20))
+	var opp := w.add_athlete(1, Athlete.Role.CB, Vector2(14, 24))
+	var fake := FakeMain.new()
+	fake.world = w
+	fake.my_id = me.id
+	fake.lobby = client
+	var ctx := GameContext.new(fake)
+	assert_true(ctx.shows_name(me.id) and ctx.shows_name(mate.id), "teammates' names always show")
+	assert_true(not ctx.shows_name(opp.id), "an opponent's name is hidden while the setting is off")
+	client.from_dict({"settings": {"opponent_names": 0}})
+	assert_true(client.settings["opponent_names"] and ctx.shows_name(opp.id), "malformed option falls back to on")
+	client.from_dict({"settings": {}})
+	assert_true(client.settings["opponent_names"], "missing option (older host) defaults on")
+	l.phase = Lobby.Phase.IN_GAME
+	assert_true(not l.set_setting(1, "opponent_names", true), "setting stays locked during the match")
 
 func test_lobby_serialization() -> void:
 	var l := Lobby.new()

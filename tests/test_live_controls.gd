@@ -4,7 +4,7 @@ const World := preload("res://src/sim/world.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const Ball := preload("res://src/sim/ball.gd")
 const T := preload("res://src/sim/tuning.gd")
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 
 func test_run_picks_up_speed_and_stops_in_one_step() -> void:
 	var runner := Athlete.new(0, 0, Athlete.Role.WR, Vector2(20, 30))

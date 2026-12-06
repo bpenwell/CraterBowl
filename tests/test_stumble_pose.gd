@@ -16,7 +16,7 @@ func test_envelope_peaks_early_and_ends_with_the_stumble() -> void:
 	assert_true(StumblePose.envelope(S.STUMBLE, 0.45) < 0.25, "mostly recovered by 0.45 s")
 	var bob := 0.0
 	for i in 16:
-		bob = maxf(bob, StumblePose.envelope(S.BOBBLE, i / 60.0))
+		bob = maxf(bob, StumblePose.envelope(S.BOBBLE, i / Tick.HZ))
 	assert_near(bob, StumblePose.BOBBLE_AMOUNT, 0.02, "a bobble is a smaller lurch")
 	assert_eq(StumblePose.envelope(S.NONE, 0.1), 0.0, "no stumble: no lean")
 
@@ -24,19 +24,19 @@ func test_envelope_peaks_early_and_ends_with_the_stumble() -> void:
 func test_follows_the_sim_and_the_replay_bits() -> void:
 	var p := StumblePose.new()
 	var a := Athlete.new()
-	p.follow(a, -1, 1.0 / 60.0)
+	p.follow(a, -1, Tick.DT)
 	assert_eq(p.weight, 0.0, "upright athlete")
 	assert_true(not p.active, "idle layer is off: no per-frame cost")
 	a.trip(S.STUMBLE)
 	a.stumble_t -= StumblePose.PEAK_T
-	p.follow(a, -1, 1.0 / 60.0)
+	p.follow(a, -1, Tick.DT)
 	assert_near(p.weight, 1.0, 0.01, "peak, from the sim")
 	assert_true(p.active, "on while stumbling")
-	p.follow(null, Replay.stumble_bits(S.STUMBLE, 0.5), 1.0 / 60.0)
+	p.follow(null, Replay.stumble_bits(S.STUMBLE, 0.5), Tick.DT)
 	assert_near(p.weight, StumblePose.envelope(S.STUMBLE, 0.1), 0.01, "replay frame alone gives the same moment")
-	p.follow(null, Replay.stumble_bits(S.STUMBLE, 0.1), 1.0 / 60.0)
+	p.follow(null, Replay.stumble_bits(S.STUMBLE, 0.1), Tick.DT)
 	assert_near(p.elapsed, 0.5, 0.034, "a seek jumps the clock to the frame")
-	p.follow(null, Replay.F_PUSH, 1.0 / 60.0)
+	p.follow(null, Replay.F_PUSH, Tick.DT)
 	assert_eq(p.weight, 0.0, "frame without a stumble: upright")
 	assert_near(p.anim_scale(), 1.0, 0.0001, "clip at full speed")
 	p.free()
@@ -79,7 +79,7 @@ func test_catch_step_envelope() -> void:
 	assert_near(StumblePose.step_envelope(S.STUMBLE, StumblePose.STEP_PEAK), StumblePose.STEP_WEIGHT, 0.0001, "planted at the peak")
 	assert_near(StumblePose.step_envelope(S.STUMBLE, StumblePose.STEP_END), 0.0, 0.0001, "back in the clip by STEP_END")
 	for i in 16:
-		assert_eq(StumblePose.step_envelope(S.BOBBLE, i / 60.0), 0.0, "a bobble takes no catch-step")
+		assert_eq(StumblePose.step_envelope(S.BOBBLE, i / Tick.HZ), 0.0, "a bobble takes no catch-step")
 
 ## On the real rig and Sprint clip: the trailing foot lands ahead of its hip, near the ground;
 ## the other leg keeps the clip.

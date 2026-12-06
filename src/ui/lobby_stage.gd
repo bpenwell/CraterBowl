@@ -7,6 +7,7 @@ extends Control
 const Athlete := preload("res://src/sim/athlete.gd")
 const PlayerView := preload("res://src/game/player.gd")
 const C := preload("res://src/ui/ui_theme.gd")
+const VisualFreeze := preload("res://src/game/visual_freeze.gd")
 
 ## Jersey color for the lobby squad (matches the cyan away team in-game).
 const SQUAD_COLOR := Color(0.3, 0.8, 0.95)
@@ -59,7 +60,8 @@ func set_panel_open(open: bool) -> void:
 	_shift_to = PANEL_SHIFT if open else 0.0
 
 func _process(delta: float) -> void:
-	_t += delta
+	if not VisualFreeze.on:   # #319: captures hold the drift at t = 0
+		_t += delta
 	_shift = move_toward(_shift, _shift_to, delta * 14.0)
 	if camera:
 		camera.h_offset = _shift

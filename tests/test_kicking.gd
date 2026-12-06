@@ -10,7 +10,7 @@ const P := preload("res://src/net/protocol.gd")
 const T := preload("res://src/sim/tuning.gd")
 const Stats := preload("res://src/sim/stats.gd")
 const Replay := preload("res://src/sim/replay.gd")
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 const R := Athlete.Role
 
 var events: Array = []

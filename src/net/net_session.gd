@@ -30,6 +30,9 @@ const DROP_AFTER := 4.0        # s of silence: give up -> host_lost (the #17 rec
 const SILENCE_STEP_MAX := 0.25 # s: one frame counts at most this much, so our own hitch isn't the host's silence
 const LOBBY_BEAT := 1.0        # s: host -> lobby heartbeat, so a quiet lobby isn't silence (#175)
 const HELLO_TIMEOUT := 5.0      # s: server refuses a peer that never says hello (a pre-#165 build)
+# #55: `act` + `lact` a peer may queue per second. A real client sends one per non-echo key press or
+# menu click, plus 4 `lact` in one frame on joining; why 30: docs/design/netcode.md "Rate limits".
+const ACTION_RATE_MAX := 30
 
 enum Mode { OFFLINE, SERVER, CLIENT }
 
@@ -61,6 +64,7 @@ var _beat_t := 0.0             # server: s since the last lobby heartbeat
 var version_refused := false   # client: the refusal was a protocol version mismatch (#165)
 var protocol_version := P.local_version()   # both: announced (client) / required (server) wire version
 var _awaiting_hello := {}      # server: peer_id -> true until its hello arrives (#165)
+var _action_rate := preload("res://src/net/rate_limit.gd").new(ACTION_RATE_MAX, "NET action cap")   # server (#55)
 
 func _ready() -> void:
 	api = SceneMultiplayer.new()
@@ -313,6 +317,9 @@ func _send_admitted(msg: Dictionary) -> void:
 func _peers() -> PackedInt32Array:   # connected peer ids (tests fake this, as they fake _send)
 	return api.get_peers()
 
+func _now() -> float:   # s, for the action cap (tests fake it)
+	return Time.get_ticks_msec() / 1000.0
+
 func take_lobby_actions() -> Array:
 	var out := lobby_actions
 	lobby_actions = []
@@ -373,10 +380,13 @@ func _on_packet(from: int, bytes: PackedByteArray) -> void:
 			if mode == Mode.SERVER and peer_athlete.has(from):
 				_queue_input(peer_athlete[from], P.sanitize_input(msg))
 		"act":
-			if mode == Mode.SERVER and peer_athlete.has(from) and P.is_action(msg.get("act")):
+			if (mode == Mode.SERVER and peer_athlete.has(from) and P.is_action(msg.get("act"))
+					and _action_rate.allow(from, _now())):
 				actions.append([from, peer_athlete[from], msg["act"]])
 		"lact":
-			if mode == Mode.SERVER and lobby != null and lobby.players.has(from) and msg.get("act") is Dictionary:
+			# Drained only while the lobby is open (main._step_lobby), so later ones would pile up (#55).
+			if (mode == Mode.SERVER and lobby != null and lobby.phase == lobby.Phase.LOBBY and lobby.players.has(from)
+					and msg.get("act") is Dictionary and _action_rate.allow(from, _now())):
 				lobby_actions.append([from, msg["act"]])
 		"hb":
 			if mode == Mode.CLIENT and from == 1:

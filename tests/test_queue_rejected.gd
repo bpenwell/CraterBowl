@@ -7,7 +7,7 @@ extends "res://tests/test_case.gd"
 func test_rejected_queue_returns_to_the_menu_with_a_reason() -> void:
 	var out := []
 	var code := OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"),
-		"--fixed-fps", "60", "--quit-after", "1200", "-s", "res://tests/queue_rejected_flow.gd"], out, true)
+		"--fixed-fps", str(Tick.RATE), "--quit-after", str(Tick.RATE * 20), "-s", "res://tests/queue_rejected_flow.gd"], out, true)
 	var log: String = "".join(out)
 	assert_true(code == 0 and log.contains("QUEUE REJECTED FLOW PASS"), "queue_rejected_flow.gd passes (exit %d): %s" % [code, _lines(log)])
 

@@ -10,7 +10,7 @@ const ClockPlays := preload("res://src/sim/clock_plays.gd")
 const Protocol := preload("res://src/net/protocol.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const Replay := preload("res://src/sim/replay.gd")
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 const R := Athlete.Role
 
 func _match(los: float = 40.0) -> Match:

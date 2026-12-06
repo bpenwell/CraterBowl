@@ -16,6 +16,7 @@
 | **Hold X** | Taunt wheel: drag toward a taunt, release to perform | Taunt wheel |
 | Mouse wheel | **Camera zoom**: up = closer, down = further (clamped, saved). Middle click resets. Does nothing in QB POV aim | Camera zoom (same) |
 | **T** | Team timeout (outside live play) | |
+| **K** | Kicking team: cycle the kick call (punt, field goal, none). Rebindable since #207 | |
 | G | | Handoff |
 | Hold Tab | Scoreboard | Scoreboard |
 | Enter / V | Next play (after the whistle) / instant replay | |
@@ -42,7 +43,8 @@ Taunts are cosmetic. There are 8, rate-limited to one per second, and everyone i
   Online, only the chosen taunt id is sent (`emote` action), as before.
 - The 1 s taunt cooldown also runs while you're stance-locked before the snap, so you can taunt more than
   once in a pre-snap (#240: since #142 it only ran for athletes who could move).
-- Gamepad: no pad button opens the wheel yet (#207). Right-stick slice selection is left for #33.
+- Gamepad: hold **RB + D-pad down** (#207) to open the wheel; releasing D-pad down performs, and a tap repeats
+  your last taunt. While it's open the right stick picks a slice like the mouse (#33).
 
 ### Why this layout (#138)
 The defaults match Gridiron's: WASD, Q/E spin, F dive, R dash, T timeout, C taunt. Next play used to be R;
@@ -62,7 +64,7 @@ input can't share a key with a wheel that opens on press and taunts on release, 
 taunt moves to X and Low takes C; if X or C is already one of your keys, taunt stays on C and Low starts unbound.
 
 Gamepad: **LT is Grab** and **LB is Low**. LT used to be a second sprint (sprint stays on L3, #404), and LB was
-the scoreboard, which has no pad button now (every face, shoulder and d-pad button is taken). The design asked
+the scoreboard, which moved to the RB + D-pad left chord (#207). The design asked
 for Low on B, but B is dive / tackle, which a rusher needs at the same moment, so Low went to the free shoulder
 next to Grab. Grab has no keyboard action of its own: the pad layer presses a key no keyboard has
 (`Controls.PAD_ONLY_KEYS`) and `main.gd` reads it next to right mouse.
@@ -78,7 +80,8 @@ Chaosball) the mouse is captured and steers an over-the-shoulder camera:
 - The landing reticle and arc preview show where it will come down.
 
 Everyone else uses the orbit camera: mouse X orbits, mouse Y sets how far ahead it looks
-(middle-drag before the snap). The ESC menu releases the mouse. On a gamepad, the right stick aims.
+(middle-drag before the snap). The ESC menu releases the mouse. On a gamepad the right stick does
+what the mouse does (#33): the passer's look, otherwise the orbit and aim range.
 
 ## Camera zoom (#140)
 - **Mouse wheel** dollies the follow camera in (wheel up) or out (wheel down), 10% of the default
@@ -99,7 +102,7 @@ that moment. Keyboard rebinds don't move pad buttons, and the pad itself isn't r
 | Pad | Acts as | What it does |
 |---|---|---|
 | Left stick | WASD | Move (digital, past a 0.4 deadzone) |
-| Right stick | mouse look | QB POV aim while you're the passer (first connected pad). Nothing otherwise (#33) |
+| Right stick | mouse look | Aim (#33). Passer: X turns the throw, Y lofts it. Otherwise (kicks, other carriers, the camera when not aiming): X orbits the camera, Y sets the aim range. Taunt wheel open: picks a slice. Eased, 0.2 deadzone; any pad |
 | A | Space | Snap (offense). Defense: double-tap to break stance. Live: jump. Fair catch while a kick is in the air. Coin toss: skip once the result shows. Replay: pause |
 | B | F | Live: dive / tackle. Before the snap: cycle your route |
 | X | Q | Live: spin left. Before the snap: open / close the play picker |
@@ -108,7 +111,7 @@ that moment. Keyboard rebinds don't move pad buttons, and the pad itself isn't r
 | LT (hold) | right mouse | **Grab** (#517) |
 | RT | J | Throw (QB: hold to charge, release to throw) |
 | RB (hold) | Ctrl | Lob modifier |
-| LB (hold) | C | **Low** (#517). The scoreboard lost its pad button (it was LB) |
+| LB (hold) | C | **Low** (#517). The scoreboard (LB until #517) is now RB + D-pad left (#207) |
 | R3 | G | Handoff |
 | D-pad up | Enter | Next play (dead ball; offline or host). Lobby: ready. Coin toss: skip. Instant replay: exit |
 | D-pad down | R | Dash (live play, needs a charge) |
@@ -116,9 +119,31 @@ that moment. Keyboard rebinds don't move pad buttons, and the pad itself isn't r
 | D-pad right | 2 | Try, before the snap: two-point try. Coin toss winner: kick |
 | Back | V | Instant replay outside a live play. At FINAL: highlight reel. Again: exit |
 | Start | Esc | Pause / match menu |
+| RB + D-pad up | T | Team timeout, outside live play (#207) |
+| RB + D-pad right | K | Kick call: cycle punt / field goal / none on a scrimmage down (#207) |
+| RB + D-pad down (hold) | X | Taunt wheel; release to taunt, tap repeats the last one (#207) |
+| RB + D-pad left (hold) | Tab | Scoreboard (#207) |
+| LB + D-pad left | L | QB before the snap: spike (#697) |
+| LB + D-pad right | N | QB before the snap: kneel (#697) |
 
-Not on the pad yet (#207): team timeout (T), the taunt wheel (X), the scoreboard (Tab) and the kick call (K).
-The live-play pitch (H) has no pad input either; R3 pitches on a pitch call.
+**RB chords (#207).** Every pad input already had a job, so the four actions the pad lacked ride on RB held
+with the d-pad (`Controls.PAD_CHORDS`). RB is the Lob modifier, which only matters while a pass is released,
+so holding it does nothing else. `Launch` decides when the d-pad button goes down: with RB held it presses the
+chord's key instead of the button's own, and the d-pad release lets go of that same key even if RB came up
+first. Plain d-pad is unchanged. Rejected: overloading plain buttons by game phase (like #662's Y→H) because a
+stray D-pad press calling a timeout is worse than a two-button chord, and the Guide / Share buttons, which not
+every pad has and the OS or Steam often takes. Known overlap: a QB holding RB for a lob who presses D-pad down
+gets the taunt wheel, not a dash.
+
+**LB chords (#697).** The QB's clock plays (#91) ride on LB, which is Low: it only matters at contact, so a
+QB holding it before the snap does nothing else. Only D-pad left / right, whose own jobs (the tries, the coin
+toss) never come up in live play, so the chord can't take an input a player needs mid-play; LB + D-pad down is
+still a dash for a rusher dipping into a block. Left spikes, right kneels, in the order the prompt reads
+(`LB+D-LEFT SPIKE · LB+D-RIGHT KNEEL`). With both shoulders held, RB's chord wins. Rejected: RB + a face
+button (a scrambling QB holding Lob who spins or dives would get a spike instead), and a pre-snap overload of
+a plain button (a stray press would spend a down).
+
+The live-play pitch (H) has no pad input; R3 pitches on a pitch or option call.
 
 On-screen hints follow the device you last pressed (#309): after a pad press they name the pad input
 (`A ×2 TO ROAM`, `PRESS A FOR A FAIR CATCH`, `PRESS RT TO KICK`, `Y picks a receiver`, post-game

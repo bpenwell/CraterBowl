@@ -383,6 +383,23 @@ func set_scoreboard(text: String) -> void:
 		if l.text != text:
 			l.text = text
 
+## One Sky for every game scene, never freed before exit (#658). Godot 4.3's GL renderer leaks
+## a Sky's two radiance cubemaps ("Texture with GL ID of N: leaked 5460 bytes" at exit) when the
+## Sky is freed before any frame draws it: it stays on the renderer's dirty-sky list and the next
+## draw allocates them for the dead Sky (godotengine/godot#125105, unfixed through 4.7). A game
+## scene opened and left within one frame did that.
+static var _sky: Sky
+
+static func _shared_sky() -> Sky:
+	if _sky == null:
+		_sky = Sky.new()
+		var skym := Mats.shader("res://src/game/art/sky.gdshader")
+		skym.set_shader_parameter("panorama", load("res://assets/sky/skybox-space-galaxy.png"))
+		_sky.sky_material = skym
+		_sky.radiance_size = Sky.RADIANCE_SIZE_32
+		_sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	return _sky
+
 ## Build the lunar night environment + lights (once per scene).
 static func build_environment(parent: Node3D) -> void:
 	var key := DirectionalLight3D.new()
@@ -404,14 +421,8 @@ static func build_environment(parent: Node3D) -> void:
 	var env := WorldEnvironment.new()
 	env.name = "WorldEnvironment"
 	var e := Environment.new()
-	var sky := Sky.new()
-	var skym := Mats.shader("res://src/game/art/sky.gdshader")
-	skym.set_shader_parameter("panorama", load("res://assets/sky/skybox-space-galaxy.png"))
-	sky.sky_material = skym
-	sky.radiance_size = Sky.RADIANCE_SIZE_32
-	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	e.background_mode = Environment.BG_SKY
-	e.sky = sky
+	e.sky = _shared_sky()
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(0.42, 0.48, 0.64)
 	e.ambient_light_energy = 0.55
