@@ -59,7 +59,7 @@ or `MMClient` child. Key functions:
 | `configure(size, practice, mode)` | Rebuilds field, roster, sim, views. Called at start, from the lobby start, and on clients when the host's size/mode differs. |
 | `do_action(action)` | Single funnel for human actions: client → `net.send_action`, else `Protocol.apply_action(series, controlled_id, action)`. |
 | `_physics_process` | Lobby → `_step_lobby`; replay → `replay.advance`; client → predict + interpolate; host/offline → `_step_authoritative`. Then `replay.capture` and `_render`. |
-| `_step_authoritative` | `series.tick`, drill tick, auto next play, drain peer actions, `ai.presnap_tick` + `ai.think`, overlay human inputs, `world.step`, snapshot every `SNAPSHOT_EVERY` ticks. |
+| `_step_authoritative` | `series.tick`, drill tick, auto next play, drain peer actions, `ai.presnap_tick` + `ai.think`, overlay human inputs, `world.step`, snapshot when `SnapshotRate.due` (30 Hz LIVE, 15 Hz otherwise, #164). |
 | `_on_world_event` / `_on_match_event` | Fan sim events to presentation, HUD text, stats; on host re-broadcast to clients; at `final` record leaderboard/ranked/XP and post-game. |
 
 ## Tick model

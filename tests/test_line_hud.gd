@@ -11,8 +11,9 @@ const LineHud := preload("res://src/game/components/line_hud.gd")
 const P := preload("res://src/net/protocol.gd")
 const HeadlessMeshGuard := preload("res://src/game/headless_mesh_guard.gd")
 const T := preload("res://src/sim/tuning.gd")
+const Codec := preload("res://src/net/snapshot_codec.gd")   # the snapshot wire format (#164)
 const DT := Tick.DT
-const SNAPSHOT_EVERY := 2   # main.SNAPSHOT_EVERY
+const SNAPSHOT_EVERY := 2   # SnapshotRate.EVERY_LIVE: line play is LIVE (src/net/snapshot_rate.gd)
 
 ## Same pair as test_line_play.gd: a bot OL 0.9 yd in front of a DL, facing him; the C has the ball.
 func _pair_world() -> World:
@@ -51,7 +52,7 @@ func _run(setup: Callable, inputs_at: Callable, ticks: int) -> Array:
 		for c in hc.observe(host):
 			h_out.append(c["text"])
 		if t % SNAPSHOT_EVERY == SNAPSHOT_EVERY - 1:
-			P.apply_snapshot(jm, bytes_to_var(var_to_bytes(P.encode_snapshot(m, t))))
+			P.apply_snapshot(jm, Codec.decode(Codec.encode(P.encode_snapshot(m, t))))
 			for c in jc.observe(joiner):
 				j_out.append(c["text"])
 	return [h_out, j_out, host]

@@ -151,7 +151,7 @@ and the pair's movement; the numbers live in `LinePlay` (`hold`, `drive`, `bar_b
   `last_read`, or a fresh jump of the burst / knockdown timer with a partner holding the same read nearby, is
   CHOP/FLIP/HURDLE/BEAT (so the same outcome twice in a row still cues). The first look after a configure or a
   replay only records. `tests/test_line_hud.gd` runs every outcome on a host World and on a joiner World fed only
-  snapshots (every 2 ticks, as `main.SNAPSHOT_EVERY`) and asserts the same cues.
+  snapshots (every 2 ticks, `SnapshotRate.EVERY_LIVE`, through the binary codec) and asserts the same cues.
 - Hidden during replays and the lobby. Captures: `tests/visual/line_hud_test.gd` (`line-hud-bar`, `line-hud-cue`).
 - Training: the blocking station drills the read and the mirror with the outcome shown ([training.md](training.md)).
 

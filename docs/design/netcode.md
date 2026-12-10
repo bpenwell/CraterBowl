@@ -14,10 +14,13 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
   keeps bandwidth explicit and testable. Lockstep was rejected as too fragile over the internet with 14 athletes.
 - Game port `NetSession.DEFAULT_PORT = 24565`, `MAX_PEERS = 13` (7v7 minus the host). Queue hosts use
   `main_menu.gd:QUEUE_HOST_PORT = 24566` from the menu, or a random 25000–29999 if `--host-port` isn't given.
-- **Rates:** sim 60 Hz (physics tick); client input sent every tick (60 Hz); snapshots every
-  `main.gd:SNAPSHOT_EVERY = 2` ticks (30 Hz); clients render others `INTERP_DELAY = 0.1` s in the past.
+- **Rates:** sim 60 Hz (physics tick); client input sent every tick (60 Hz); snapshots at 30 Hz in LIVE and
+  15 Hz in PRESNAP and DEAD (`src/net/snapshot_rate.gd`, #164); clients render others `INTERP_DELAY = 0.1` s
+  in the past, so even the 15 Hz stream (67 ms apart) has a snapshot on each side of the drawn time.
 - Encoding: every message is a `Dictionary` → `var_to_bytes`; receivers use `bytes_to_var` (never
-  decodes objects) and drop anything that isn't a Dictionary. Routing key is `msg.k`.
+  decodes objects) and drop anything that isn't a Dictionary. Routing key is `msg.k`. The exception is
+  the snapshot: since protocol 35 it travels in a binary format ([Snapshot wire format](#snapshot-wire-format-164)),
+  told apart by its first byte.
 - Channels (`NetSession._send`): reliable → `TRANSFER_MODE_RELIABLE` on channel 0; unreliable →
   `TRANSFER_MODE_UNRELIABLE_ORDERED` on channel 1.
 
@@ -333,8 +336,62 @@ Protocol 24 freed the bytes by folding the per-athlete `rt` (76 bytes) and `move
 spare bits of the role int and by sending each peer only its own ack (it was 16 bytes per client in
 everyone's snapshot). That leaves 115 bytes of headroom on the worst case. Each 1-4 letter key costs
 12 bytes plus its value (an int or a float that fits in 32 bits: 8), so add fields as bits of an existing
-int where they fit. Not done yet: built-in call names as small ints (#510's idea), scalar keys packed
-into one array (#193's), or a binary codec (#164).
+int where they fit. Since protocol 35 the wire carries the binary format below instead of
+`var_to_bytes`, so the limit now applies to `SnapshotCodec.encode(snapshot).size() + 1`: the same worst
+case is 457 bytes. The Dictionary stays the in-memory shape that `valid_snapshot` and `apply_snapshot` read.
+
+### Snapshot wire format (#164)
+
+`src/net/snapshot_codec.gd` packs the Dictionary from `Protocol.encode_snapshot` into a `StreamPeerBuffer`
+(little-endian) in a fixed order, and `decode` rebuilds the same Dictionary, which then goes through
+`valid_snapshot` as before. `NetSession._send` encodes every `k == "snap"` message this way;
+`_on_packet` decodes a packet whose first byte is `SnapshotCodec.FORMAT` (0xB1) and hands everything
+else to `bytes_to_var`. `var_to_bytes` output starts with a Variant type id (a Dictionary is 27), so the
+two can't be confused. A layout change takes a new `FORMAT` byte and a `Protocol.VERSION` bump.
+
+| Field | Encoding | Error on the client |
+|---|---|---|
+| format, tick `t` | u8 0xB1, u32 | exact |
+| athlete count | u8 (decode rejects > 32) | exact |
+| `ph` `off` `ms` `pt` `rf` `kk` | one byte of bits | exact |
+| `tw`+1, clock final, has `fc`, has `to` | one byte of bits | exact |
+| `pf`, `tp` | u8 each | exact |
+| `los` | float32 | float32 (the dict held a double) |
+| per athlete: position, velocity | 4 × int16 cm, cm/s (±327.67) | ≤ 0.5 cm, ≤ 0.5 cm/s |
+| per athlete: facing | u8 angle, 256 steps | ≤ 0.7° |
+| per athlete: stamina | u16, 0..1 (a sliver above 0 never rounds to 0) | ≤ 1/131070 |
+| per athlete: role, flags, team ints | 3 × unsigned LEB128 varint of the 32-bit value | exact (bit 31 comes back negative, as in the `PackedInt32Array`) |
+| ball state, holder+1 | u8, u8 | exact |
+| ball position, velocity | 6 × int16 cm, cm/s | ≤ 0.5 cm |
+| downs team, down, los, first-down y | u8, u8, float32, float32 | exact |
+| clock half, remaining, play clock, quarter, quarter length | u8, float32, float32, u8, float32 | exact |
+| timeouts | 2 × u8, when present | exact |
+| `pl` `dc` `kp` | u8 length + printable ASCII (decode rejects anything else) | exact |
+| score, score, Chaosball streak | 3 × varint | exact |
+| `hc`, hold time | float32 each | float32 |
+| `fc` | u8, when present | exact |
+| acks | u8 count, then (u8 athlete id, varint seq) | exact |
+
+`decode` returns `{}` for a wrong first byte, a buffer that ends early (every read is length-checked
+first, so a short buffer never reaches StreamPeer's own error path), trailing bytes, a varint longer than
+32 bits, more than 32 athletes, or a name byte outside printable ASCII. Ranges (phase, holder, down…)
+stay `valid_snapshot`'s job. Tests: `tests/test_snapshot_codec.gd` (round trip per field, applied
+positions within 1 cm, every truncation, fuzz, byte budgets `LIVE_7V7_BUDGET` = 420 and
+`WORST_7V7_BUDGET` = 480).
+
+Sizes (`tools/snapshot_bench.gd`: AI vs AI, classic rules, seed 1234, 2 simulated minutes per size,
+one ack, + 1 raw byte; Windows 11, Godot 4.3 headless, 2026-12-10):
+
+| Size | protocol 34 (`var_to_bytes`) | protocol 35 (binary), all phases | protocol 35, LIVE only | egress per client: 34 (30 Hz) → 35 (phase rate) |
+|---|---|---|---|---|
+| 7v7 | 1202 B | 395 B | 397 B | 36.1 → 8.7 KB/s |
+| 5v5 | 1043 B | 307 B | 311 B | 31.3 → 6.7 KB/s |
+| 3v3 | 881 B | 212 B | 212 B | 26.4 → 4.3 KB/s |
+
+That bench's phase split is PRESNAP 31% / LIVE 46% / DEAD 21% for 7v7 (it runs without huddles; a real
+match with huddles spends longer pre-snap, so the 15 Hz rate saves more there). A 7v7 listen host with
+13 clients goes from about 3.8 Mbps up to under 1 Mbps. Not done yet (follow-up issue): delta snapshots
+against the client's last acked one, and built-in call names as small ints.
 
 ## Client prediction (`client_predictor.gd`)
 
