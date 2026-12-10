@@ -70,10 +70,7 @@ var formation_select: OptionButton
 var scoreboard: PanelContainer
 var scoreboard_label: Label
 var me_panel: PanelContainer
-var stamina_bar: ProgressBar
-var stamina_fill: StyleBoxFlat
-var move_circles: Array[Control] = []
-var move_charge := 2.0
+var _meters := preload("res://src/game/movement_meters.gd").new()   # stamina + dash/spin charges (#783)
 var banner: Label
 var banner_sub: Label
 var banner_t := 0.0
@@ -264,42 +261,8 @@ func _build_picker() -> void:
 	formation_select = picker.formation_select
 
 func _build_me() -> void:
-	me_panel = PanelContainer.new()
-	me_panel.name = "MovementMeters"
-	me_panel.add_theme_stylebox_override("panel", _box(NAVY, 8, Color(1, 1, 1, 0.08), 1))
-	# Beside the scorebug (left), not stacked above it on the player's ring. Placed in
-	# _layout_stack once the bug has its size.
-	me_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	root.add_child(me_panel)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 9)
-	me_panel.add_child(row)
-	stamina_bar = ProgressBar.new()
-	stamina_bar.show_percentage = false
-	stamina_bar.custom_minimum_size = Vector2(175, 10)
-	stamina_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	stamina_bar.max_value = 1.0
-	stamina_bar.add_theme_stylebox_override("background", _box(Color(1, 1, 1, 0.15), 4))
-	stamina_fill = _box(ACCENT, 4)
-	stamina_fill.content_margin_top = 0
-	stamina_fill.content_margin_bottom = 0
-	stamina_bar.add_theme_stylebox_override("fill", stamina_fill)
-	row.add_child(stamina_bar)
-	for i in 2:
-		var circle := Control.new()
-		circle.custom_minimum_size = Vector2(21, 21)
-		circle.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		circle.draw.connect(_draw_move_circle.bind(circle, i))
-		row.add_child(circle)
-		move_circles.append(circle)
-
-func _draw_move_circle(circle: Control, index: int) -> void:
-	var center := circle.size * 0.5
-	var fraction := clampf(move_charge - index, 0.0, 1.0)
-	circle.draw_circle(center, 8.0, Color(1, 1, 1, 0.12), true, -1.0, true)
-	circle.draw_arc(center, 8.0, -PI / 2.0, TAU - PI / 2.0, 32, Color(1, 1, 1, 0.25), 2.0, true)
-	if fraction > 0.0:
-		circle.draw_arc(center, 8.0, -PI / 2.0, fraction * TAU - PI / 2.0, 32, ACCENT, 4.0, true)
+	_meters.build(root, _box, NAVY)
+	me_panel = _meters.panel
 
 func _build_scoreboard() -> void:
 	scoreboard = PanelContainer.new()
@@ -645,14 +608,7 @@ func _refresh_picker(main, final: bool) -> void:
 	picker.refresh(main, final)
 
 func _refresh_me(main) -> void:
-	var a = main.player.athlete
-	stamina_bar.value = a.stamina
-	var low: bool = a.sprint_locked or a.stamina < 0.25
-	stamina_fill.bg_color = ALERT if low else ACCENT.lerp(Color(0.4, 1.0, 0.55), a.stamina)
-	if not is_equal_approx(move_charge, a.move_charge):
-		move_charge = a.move_charge
-		for circle in move_circles:
-			circle.queue_redraw()
+	_meters.refresh(main.player.athlete)
 
 ## Short player-facing dead-ball line ("TACKLED · +3", "SACK · -5") for whistle `code` (#116).
 func whistle_summary(code: String, w) -> String:

@@ -421,33 +421,9 @@ func _build_ball_view() -> void:
 	add_child(ball_view)
 
 func _build_aim_visuals() -> void:
-	reticle = MeshInstance3D.new()
-	reticle.name = "Reticle"
-	var q := QuadMesh.new()
-	q.size = Vector2(2.2, 2.2)
-	q.orientation = PlaneMesh.FACE_Y
-	reticle.mesh = q
-	var rm := ArtMats.shader("res://src/game/art/ring.gdshader")
-	rm.set_shader_parameter("color", Color(1.0, 1.0, 1.0, 0.9))
-	rm.set_shader_parameter("dashes", 4.0)
-	rm.set_shader_parameter("pulse", 1.0)
-	reticle.material_override = rm
-	reticle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(reticle)
-	for i in ARC_DOTS:
-		var d := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		var r := lerpf(0.05, 0.11, float(i) / ARC_DOTS)
-		sm.radius = r
-		sm.height = r * 2.0
-		sm.radial_segments = 8
-		sm.rings = 4
-		d.mesh = sm
-		d.material_override = ArtMats.emissive(Color(1.0, 0.9, 0.3).lerp(Color(1.0, 0.55, 0.15), float(i) / ARC_DOTS), 3.0)
-		d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		d.visible = false
-		add_child(d)
-		arc_dots.append(d)
+	var v: Array = preload("res://src/game/aim_visuals.gd").build(self, ARC_DOTS)
+	reticle = v[0]
+	arc_dots = v[1]
 
 func _draw_crosshair() -> void:
 	var c := crosshair.size * 0.5
