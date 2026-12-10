@@ -83,8 +83,9 @@ Gridiron's C17 mode: you and a bot rival race to 15 catches (`CatchDuel.WIN`) of
   (or hosts with `--host --mode=duel`); the lobby then seats 2. The joiner plays the rival, the host's catcher is
   you, and the bot QB throws for both. The race runs on the host; both screens show the same score from their own
   side (`YOU 1 – 0 RIVAL` on the joiner, `YOU 0 – 1 RIVAL` on the host; banners and the result card say `RIVAL`
-  instead of `BOT`). At 15 both get the result card: the host's has REMATCH (a new race, both stay seated), the
-  joiner's says `THE HOST CAN CALL A REMATCH`. No TRAINING GROUND online; Esc leaves. If the joiner drops, the bot
+  instead of `BOT`). At 15 both get the result card with REMATCH focused: either player's press starts a new race
+  for both at 0–0, both staying seated (#735: the joiner's press is a request the host carries out at once; no
+  vote, since the host's own press already restarts without asking). No TRAINING GROUND online; Esc leaves. If the joiner drops, the bot
   takes the rival over. Wire and design: [netcode.md](../design/netcode.md) "1v1 Catching". Local two-player needs
   local multiplayer input, which doesn't exist yet.
 
@@ -132,9 +133,9 @@ pairs you, `main._end_warmup()` rebuilds the queued match's world and the normal
 - `src/game/overlay.gd` — training title, card, status, hints and banners. `src/ui/main_menu.gd` — Training screen.
 - Tests: `tests/test_catch_duel.gd` (1v1 Catching: setup, mirrored spots, scoring for both, first to 15, the open-catch contest, a full race;
   #698: host and client see the same race from their own sides, a malformed `duel` event is dropped), `tests/net_duel_host.gd` +
-  `tests/net_duel_client.gd` via `scripts/net_test.sh` (#698: a private duel lobby, the joiner's catch scores on both, its win shows both result cards),
+  `tests/net_duel_client.gd` via `scripts/net_test.sh` (#698: a private duel lobby, the joiner's catch scores on both, its win shows both result cards; #735: the joiner's Enter on REMATCH restarts the race on both at 0–0, seats kept),
   `tests/flow/segments/catch_duel.gd` (menu → 1v1 Catching, a catch through the real keys, the result screen and an Enter rematch),
-  `tests/visual/catch_duel_test.gd` (`catch-duel`, `catch-duel-result`, `catch-duel-online-result`: the joiner's card, #698); `tests/test_training.gd` (incl. the #523 rush moves, reads, mirrors, pancake and shed) and `tests/test_drills.gd` (unit); `tests/game_flow.gd` steps 4700–5300 (classic drills)
+  `tests/visual/catch_duel_test.gd` (`catch-duel`, `catch-duel-result`, `catch-duel-online-result`: the joiner's card with REMATCH, #698/#735, and its Enter sends the `rematch` action); `tests/test_training.gd` (incl. the #523 rush moves, reads, mirrors, pancake and shed) and `tests/test_drills.gd` (unit); `tests/game_flow.gd` steps 4700–5300 (classic drills)
   and 8600–9200 (training ground, real keys); `tests/visual/training_scoreboard_test.gd` (jumbotron and scorebug in drills, widest line per drill fits the bug, #147/#631); `scripts/mm_test.sh` asserts both queued clients warm up and leave the training ground when matched.
 
 ## Open issues

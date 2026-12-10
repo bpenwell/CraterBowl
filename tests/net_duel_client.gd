@@ -4,7 +4,9 @@ extends SceneTree
 ## host's `throw` event target) through main's movement override. Checks that the lobby says
 ## 1v1 Catching, that we're seated on the rival of a duel built here too, that our first catch
 ## scores on our side of the scorebug ("YOU 1 – 0 RIVAL", from the host's `duel` event), and that
-## our winning catch puts the result card up here (YOU WIN; no REMATCH, the host calls that).
+## our winning catch puts the result card up here (YOU WIN, REMATCH focused). #735: Enter (a real
+## key event) on that REMATCH asks the host for a rematch; the host restarts the race, and its
+## `duel` event clears our card with the score back to 0–0, seats kept.
 ## Run: -- --join=127.0.0.1 --port=N
 
 const LIMIT := 3600   # physics frames (60 s): a few reps after joining
@@ -17,6 +19,7 @@ var seated := false
 var scored := false
 var target := Vector2.INF   # where the current throw comes down
 var final_whistle := false   # the whistle after the winning catch came in (its sound stops before we quit)
+var asked := false   # we pressed REMATCH on our result card
 var _quitting := false
 
 func check(cond: bool, msg: String) -> void:
@@ -35,7 +38,7 @@ func _physics_process(_dt: float) -> bool:
 	if not main.net.event_received.is_connected(_on_event):
 		main.net.event_received.connect(_on_event)
 	if f > LIMIT:
-		check(false, "the race finished within %d frames (seated %s, scored %s)" % [LIMIT, seated, scored])
+		check(false, "the race and our rematch finished within %d frames (seated %s, scored %s, asked %s)" % [LIMIT, seated, scored, asked])
 		_finish()
 		return false
 	if main.in_lobby():
@@ -56,10 +59,20 @@ func _physics_process(_dt: float) -> bool:
 		check(d.you == 1 and d.rival_name == "RIVAL", "the client sees the race from the rival's side")
 	_chase(d)
 	var card = main.find_child("DuelResult", false, false)
-	if d.winner >= 0 and card.panel.visible and final_whistle:
+	if not asked and d.winner >= 0 and card.panel.visible and final_whistle:
+		asked = true
 		check(scored and d.winner == 1 and card.headline.text == "YOU WIN" and d.label().begins_with("YOU %d – 0 RIVAL" % d.WIN),
 			"our winning catch: %s, %s" % [card.headline.text, d.label()])
-		check(not card.rematch.visible and not card.training.visible, "the host calls the rematch: no buttons here")
+		check(card.rematch.visible and card.rematch.has_focus() and not card.training.visible, "our card has REMATCH, focused (#735)")
+		for pressed in [true, false]:   # a real key event: the focused REMATCH takes it
+			var ev := InputEventKey.new()
+			ev.keycode = KEY_ENTER
+			ev.physical_keycode = KEY_ENTER
+			ev.pressed = pressed
+			Input.parse_input_event(ev)
+			Input.flush_buffered_events()
+	elif asked and d.winner < 0 and not card.panel.visible:
+		check(d.score == [0, 0] and main.my_id == d.rival, "our REMATCH restarted the race, seats kept: %s" % d.label())
 		_finish()
 	return false
 

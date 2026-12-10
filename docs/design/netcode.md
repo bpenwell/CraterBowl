@@ -86,6 +86,9 @@ no drill. `components/duel_result.gd` sends the host's `CatchDuel.state()` as th
 `{s: [host catches, rival catches], w: winner -1/0/1, o: rep over, th: thrown, t: race clock}` whenever
 anything but `t` changes (about three per rep). The client checks `s` (two ints, else the whole event is
 dropped), clamps the rest (`CatchDuel.apply_state`) and shows it from the rival's side.
+The joiner's REMATCH (#735, protocol 36) sends the existing action `{"a": "rematch"}`; in a duel
+`Rematch.vote_from` restarts the race (`CatchDuel.restart`, seats kept) only while a result is up, so a late
+repeat can't wipe a fresh race, and the next `duel` event clears the joiner's card. Older hosts ignored it.
 
 **Rematch (#26, protocol 30; Shuffle #695, protocol 33).** At `final` (not ranked) the host opens a vote to its own player and every
 seated peer (`components/rematch.gd`, tally `src/net/rematch_vote.gd`) and sends `rematch_vote`
