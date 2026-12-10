@@ -75,7 +75,11 @@ host_loss() {
   if [ $status -ne 0 ]; then
     show_logs "$clog" "$hlog"; echo "NET TEST FAIL ($label)"; exit 1
   fi
-  if ! grep -q "NET host lost (silent" "$clog"; then
+  # #800: the watchdog clock skips the part of a frame past SILENCE_STEP_MAX, so a starved client
+  # (parallel check.sh) legitimately lets ENet's own timeout win. Accept that only when the client
+  # reports >= 0.5 s of its own hitches; otherwise the watchdog must have fired.
+  hitch=$(grep -oE "[0-9.]+s of it our own hitches" "$clog" | head -1 | cut -d's' -f1)
+  if ! grep -q "NET host lost (silent" "$clog" && ! awk -v h="${hitch:-0}" 'BEGIN{exit !(h>=0.5)}'; then
     echo "NET TEST FAIL ($label): the silence watchdog didn't fire ($(grep 'NET host lost' "$clog"))"; exit 1
   fi
 }
