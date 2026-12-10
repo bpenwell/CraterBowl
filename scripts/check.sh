@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The one gate. Run before every commit that touches code.
-#   ./scripts/check.sh          full: lint + unit + perf + smoke (flow, net, matchmaking)  ~3-4 min
-#   ./scripts/check.sh --fast   lint + unit + perf (what the pre-commit hook runs)          ~45 s
+#   ./scripts/check.sh          full: lint + unit + perf + smoke (flow, net, matchmaking)
+#   ./scripts/check.sh --fast   lint + unit + perf (what the pre-commit hook runs)
+# Runtimes drift with machine load, so they live in docs/TESTING.md, not here.
 # Never opens a window. See docs/TESTING.md.
 set -uo pipefail
 cd "$(dirname "$0")/.."
