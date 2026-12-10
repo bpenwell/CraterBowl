@@ -353,10 +353,13 @@ Input rule (from LOOP.md): player-facing input must be exercised through the rea
 In game_flow that's `_key()`; in shot.sh that's `--press`. Mouse motion goes through `_mouse(rel)`
 (`main._unhandled_input`). Headless can't capture the mouse, so a step that needs mouse-look sets
 `main.mouse_captured_override = true` and clears it after (the #139 taunt-wheel step does).
-Mouse clicks on GUI controls are another exception: a headless viewport doesn't hit-test
-`root.push_input` mouse events (#251), so game_flow emits the control's own `gui_input` (the #129
-toss cards, `_click()`), and the hit-tested click lives in a `tests/visual` test under Xvfb
-(`coin_toss_test.gd`).
+Mouse clicks on GUI controls go through the real hit test headless too (#251): use
+`root.push_input(ev, true)` (second arg `in_local_coords`), as `game_flow._click(ctrl)` does for the
+#129 toss cards. Plain `root.push_input(ev)` and `Input.parse_input_event` never reach a Control in
+a headless run (`gui_get_hovered_control()` stays null, even after warping the mouse or a
+`WM_MOUSE_ENTER`); the local-coords form does, so z-order and `mouse_filter` apply and a covering
+Control eats the click (asserted in game_flow's toss step). Needs no motion event first. `tests/visual`
+tests under Xvfb can keep the plain `push_input`.
 
 Holding bots still: `main.ai.offense_enabled = false` / `defense_enabled = false` stop that side's
 off-ball bots, including breaking on a pass in the air (#353), so placed athletes stay put while the
