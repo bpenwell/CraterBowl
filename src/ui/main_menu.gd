@@ -736,8 +736,8 @@ func _screen_settings() -> void:
 	_slider("3D resolution", s.render_scale, 0.5, 1.0, 0.05, func(v): s.render_scale = v; launch.save_settings())
 	_option("Frame cap", Settings.FPS_CAPS.map(func(c): return "Unlimited" if c == 0 else str(c)), Settings.FPS_CAPS.find(s.max_fps), func(i): s.max_fps = Settings.FPS_CAPS[i]; launch.save_settings())
 	content.add_child(UITheme.heading("Camera", 22, UITheme.CYAN))   # #25; the game reads these when a match loads
-	_slider("Field of view", s.camera_fov, Settings.FOV_MIN, Settings.FOV_MAX, 1.0, func(v): s.camera_fov = v; launch.save_settings()).name = "CameraFov"
-	_slider("Mouse sensitivity", s.mouse_sensitivity, Settings.SENS_MIN, Settings.SENS_MAX, 0.05, func(v): s.mouse_sensitivity = v; launch.save_settings()).name = "MouseSensitivity"
+	_slider("Field of view", s.camera_fov, Settings.FOV_MIN, Settings.FOV_MAX, 1.0, func(v): s.camera_fov = v; launch.save_settings(), "deg").name = "CameraFov"
+	_slider("Mouse sensitivity", s.mouse_sensitivity, Settings.SENS_MIN, Settings.SENS_MAX, 0.05, func(v): s.mouse_sensitivity = v; launch.save_settings(), "x").name = "MouseSensitivity"
 	_check("POV passer aiming (the QB aims over the shoulder)", s.pov_aim, func(v): s.pov_aim = v; launch.save_settings()).name = "PovAim"
 	content.add_child(UITheme.heading("Audio", 22, UITheme.CYAN))
 	_slider("Master volume", s.master_volume, 0.0, 1.0, 0.05, func(v): s.master_volume = v; launch.save_settings())
@@ -973,19 +973,19 @@ func _option(t: String, items: Array, selected: int, cb: Callable) -> OptionButt
 	h.add_child(o)
 	return o
 
-func _slider(t: String, value: float, lo: float, hi: float, step: float, cb: Callable) -> HSlider:
+func _slider(t: String, value: float, lo: float, hi: float, step: float, cb: Callable, kind: String = "pct") -> HSlider:
 	var h := HBoxContainer.new()
 	content.add_child(h)
 	_text(t, h).custom_minimum_size = Vector2(200, 0)
 	var s := HSlider.new()
-	s.min_value = lo
-	s.max_value = hi
+	s.min_value = lo; s.max_value = hi
 	s.step = step
 	s.value = value
 	s.custom_minimum_size = Vector2(260, 24)
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s.value_changed.connect(cb)
 	h.add_child(s)
+	SliderValue.attach(h, s, kind)
 	return s
 
 func _size_picker(include_label: bool) -> void:
