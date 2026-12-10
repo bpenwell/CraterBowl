@@ -65,9 +65,12 @@ or `MMClient` child. Key functions:
 ## Tick model
 
 - **Sim: fixed 60 Hz.** The rate has one source: `src/sim/tick.gd` (`Tick.RATE`, `Tick.HZ`, `Tick.DT`).
-  `project.godot` sets `physics/common/physics_ticks_per_second` to the same value explicitly; sim runs only
-  in `_physics_process(delta)`. Tests force it with `--fixed-fps` at that rate (the scripts source `scripts/tick_rate.sh`, which reads
-  `project.godot`), and `test_determinism.gd` steps `Tick.DT`.
+  `project.godot` sets `physics/common/physics_ticks_per_second` to the same value through the
+  `editor` and `template` feature overrides. These cover local runs and exports and survive a Godot
+  4.3 settings save, which drops the unqualified key when it equals the engine default (#532).
+  Sim runs only in `_physics_process(delta)`. Tests force it with `--fixed-fps` at that rate (the scripts
+  source `scripts/tick_rate.sh`, which reads the `template` override from `project.godot`), and
+  `test_determinism.gd` steps `Tick.DT`.
 - **Render: display rate.** `_render()` (per tick) calls `views.sync()` and `_place_ball` to record
   targets; `_render_frame()` (per frame, from `_process`) interpolates by
   `Engine.get_physics_interpolation_fraction()`. Big jumps snap (`PlayerNode.TELEPORT_DIST`).
@@ -108,9 +111,9 @@ All feel numbers (speeds, stamina, field size, ball, run game, AI timers, Chaosb
 | File | Format | Owner (class) | Written by |
 |---|---|---|---|
 | `settings.cfg` | ConfigFile | `ui/settings_store.gd` | `Launch.save_settings()` (menu). Headless runs ignore it unless `--settings-file` is passed. |
-| `profile.json` | JSON | `sim/cosmetics.gd` | `main.gd:_apply_award` (XP/achievements at final), `--equip`, menu `_equip` |
-| `leaderboard.json` | JSON | `sim/leaderboard.gd` | `main.gd:_record_leaderboard` — host/offline only, at final |
-| `ranked.json` | JSON | `sim/ranked.gd` | `main.gd:_record_ranked` — host only, ranked matches |
+| `profile.json` | JSON | `sim/cosmetics.gd` | `components/match_awards.gd:_apply_award` (XP/achievements at final), `--equip`, menu `_equip` |
+| `leaderboard.json` | JSON | `sim/leaderboard.gd` | `components/match_awards.gd:_record_leaderboard` — host/offline only, at final |
+| `ranked.json` | JSON | `sim/ranked.gd` | `components/match_awards.gd:_record_ranked` — host only, ranked matches |
 | `training.json` | JSON | `sim/drills.gd:save_bests` | practice drills (personal bests) |
 | `replays/*.replay` | zstd-compressed | `sim/replay.gd:save` | `main.gd:_save_replay` at final (non-drill) |
 | `.migrated` | text | `Launch.migrate` | first non-headless run (copies the legacy "Fourth & Long" dir) |

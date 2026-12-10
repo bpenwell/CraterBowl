@@ -40,7 +40,7 @@ func _run() -> void:
 	v.set_process(false)   # no sim here: drive the clip choice directly, then hold a frame
 	v.celebrate("hop")
 	v._choose_anim(0.0, false)
-	check(v._cur == v.Celebration.HOP_CLIP, "the hop plays the fist pump (%s)" % v._cur)   # arms measured in test_athlete_pose.gd
+	check(v._cur == v.HOP_CLIP, "the hop plays the fist pump (%s)" % v._cur)   # arms measured in test_athlete_pose.gd
 	v.anim.advance(0.3)   # past the cross-fade: pausing mid-blend would freeze it on the old clip
 	v.anim.seek(0.6, true)
 	v.anim.pause()

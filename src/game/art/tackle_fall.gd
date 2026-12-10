@@ -120,6 +120,7 @@ func start(run: Vector3, impulse: Vector3, point: Vector3, fumble := false) -> v
 	_point = point
 	_pending = true
 	view.pose.secure = 1.0
+	view.pose.secure_turf = true
 	if view.anim:
 		view.anim.speed_scale = 0.0   # hit-stop: hold the contact frame
 
@@ -135,6 +136,7 @@ func stop() -> void:
 		_hold.queue_free()
 		_hold = null
 	view.pose.secure = 0.0
+	view.pose.secure_turf = false
 	if view.anim:
 		view.anim.speed_scale = 1.0
 
@@ -222,6 +224,7 @@ func _start_ragdoll() -> void:
 	var sk: Skeleton3D = view._skel
 	_sim = PhysicalBoneSimulator3D.new()
 	sk.add_child(_sim)
+	sk.move_child(sk.get_node("HandFloor"), -1)   # clear the wrists in the resulting ragdoll pose
 	var names := Rig.build(sk, _sim, BONES, LAYER_TURF)
 	_bodies = _sim.get_children()
 	_turf = StaticBody3D.new()

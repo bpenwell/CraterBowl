@@ -7,6 +7,8 @@ const Replay := preload("res://src/sim/replay.gd")
 const FallTrack := preload("res://src/sim/fall_track.gd")
 const AI := preload("res://src/sim/ai.gd")
 const PlayerNode := preload("res://src/game/player.gd")
+const ReplayBits := preload("res://src/game/replay_bits.gd")
+const FieldMarkers := preload("res://src/game/components/field_markers.gd")
 const Ball := preload("res://src/sim/ball.gd")
 const T := preload("res://src/sim/tuning.gd")
 const DT := Tick.DT
@@ -19,6 +21,69 @@ func _rec() -> Array:
 	var r := Replay.new()
 	r.attach(w)
 	return [w, m, r]
+
+func test_replay_field_line_uses_only_the_current_recorded_play() -> void:
+	var s := _rec()
+	var r: Replay = s[2]
+	for i in 18: r.capture(s[0])
+	r.plays = [{"start": 1, "end": 4, "los": 35.0}, {"start": 6, "end": 8}]
+	r.time = 0.0
+	assert_eq(FieldMarkers.recorded_los(r), INF, "before the recorded snap there is no line")
+	r.time = 2.0
+	assert_eq(FieldMarkers.recorded_los(r), 35.0, "the visible line uses the recording")
+	r.time = 5.0
+	assert_eq(FieldMarkers.recorded_los(r), INF, "the line disappears between plays")
+	r.time = 7.0
+	assert_eq(FieldMarkers.recorded_los(r), INF, "a legacy play without a line does not invent one")
+
+func test_replay_evasion_records_both_spin_sides_and_dash() -> void:
+	var s := _rec()
+	var w: World = s[0]
+	var r: Replay = s[2]
+	var qb := w.find_role(0, 0)
+	w.start_live_with(qb.id)
+	for side in [-1, 1, 0]:
+		qb.move_charge = 1.0
+		var start := r.frames.size()
+		assert_true(w.spin(qb.id, side) if side != 0 else w.evade(qb.id, false, qb.facing), "start the move")
+		for i in 10:
+			w.step({}, DT)
+			r.capture(w)
+		r.time = float(start + 2)
+		var pose: Vector2 = r.sample().get("evasions", {}).get(qb.id, Vector2.ZERO)
+		assert_eq(signf(pose.x), float(side), "the replay knows the spin side")
+		assert_true(absf(pose.x) > 0.0 if side != 0 else pose.y > 0.0, "active move time was recorded")
+		r.paused = true
+		r.speed = 0.5
+		r.advance(0.1)
+		assert_eq(r.sample().get("evasions", {}).get(qb.id, Vector2.ZERO), pose, "a pause holds the pose")
+		r.paused = false
+		r.advance(1.0 / Replay.FPS)
+		var stepped: Vector2 = r.sample().get("evasions", {}).get(qb.id, Vector2.ZERO)
+		assert_near(stepped.length(), pose.length() - 0.5 / Replay.FPS, 0.001, "half-speed playback advances half a frame")
+		qb.move_t = 0.0   # simulate a move interrupted before the next sample
+		for i in 2: r.capture(w)
+		r.time = float(r.frames.size() - 1)
+		assert_true(r.sample().get("evasions", {}).is_empty(), "a stopped move releases the pose")
+
+	var path := "user://test_replay_evasion.replay"
+	assert_true(r.save(path), "the captured move data saves")
+	var loaded := Replay.new()
+	assert_true(loaded.load_file(path), "the captured move data loads")
+	loaded.time = 2.0
+	assert_true(loaded.sample().get("evasions", {}).get(qb.id, Vector2.ZERO).x < 0.0, "the saved spin still turns left")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+func test_older_replay_has_no_evasion_pose() -> void:
+	var path := "user://test_replay_v7_evasion.replay"
+	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	f.store_var({"version": 7, "frames": [PackedFloat32Array([0, 1, 2, 3, 5, 6, 0])]})
+	f.close()
+	var r := Replay.new()
+	r.evasions[0] = {0: Vector2(-0.2, 0.0)}
+	assert_true(r.load_file(path), "v7 still opens")
+	assert_true(r.sample().get("evasions", {}).is_empty(), "older files stand or run with no recorded move")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 func test_relayed_snap_and_ruling_bracket_client_samples() -> void:
 	var s := _rec()
@@ -58,6 +123,52 @@ func test_replay_placement_releases_live_chase() -> void:
 	assert_eq(view.position, Vector3(0, 0, -20.75), "later replay samples interpolate normally")
 	view.free()
 
+func test_scoreboard_samples_step_with_the_frame_and_survive_a_round_trip() -> void:
+	var s := _rec()
+	var w: World = s[0]
+	var m: Match = s[1]
+	var r: Replay = s[2]
+	m.score = [3, 7]
+	m.downs.apply({"type": "tackle", "spot": 29.0})
+	for i in 2 * Replay.FRAME_EVERY:
+		r.capture(w, PackedInt32Array(), m)
+	assert_eq(r.scoreboard.samples.size(), 1, "identical recorded frames share a single scorebug sample")
+	var first := r.scoreboard.at(0)
+	m.start(1, 94.0)
+	m.score = [3, 13]
+	for i in Replay.FRAME_EVERY:
+		r.capture(w, PackedInt32Array(), m)
+	var next := r.scoreboard.at(2.0)
+	assert_eq(first[Replay.Scoreboard.Column.DOWN], 2.0)
+	assert_eq(first[Replay.Scoreboard.Column.AWAY], 7.0)
+	assert_eq(first[Replay.Scoreboard.Column.POSSESSION], 0.0)
+	assert_eq(first[Replay.Scoreboard.Column.FIRST_DOWN] - first[Replay.Scoreboard.Column.LOS], 6.0)
+	assert_eq(next[Replay.Scoreboard.Column.POSSESSION], 1.0)
+	assert_eq(next[Replay.Scoreboard.Column.AWAY], 13.0)
+	assert_eq(next[Replay.Scoreboard.Column.FIRST_DOWN], next[Replay.Scoreboard.Column.GOAL], "the line to gain is now the goal line")
+	assert_eq(r.scoreboard.at(1.99), first, "a fractional time before the change uses the earlier state")
+
+	var path := "user://test_replay_scoreboard.replay"
+	assert_true(r.save(path))
+	var loaded := Replay.new()
+	assert_true(loaded.load_file(path))
+	assert_eq(loaded.scoreboard.at(2), next)
+	assert_eq(loaded.scoreboard.at(0), first, "rewinding after load returns the earlier scorebug")
+	_write_stamped(path, 7)
+	assert_true(loaded.load_file(path))
+	assert_true(loaded.scoreboard.at(0).is_empty(), "loading a prior clip discards the earlier clip's scoreboard")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+func test_scoreboard_drops_a_malformed_optional_timeline() -> void:
+	var board := Replay.Scoreboard.new()
+	board.load_samples([PackedFloat64Array([0.0])], 1)
+	assert_true(board.at(0).is_empty())
+	var invalid := PackedFloat64Array()
+	invalid.resize(Replay.Scoreboard.Column.COUNT)
+	invalid[0] = 1.0
+	board.load_samples([invalid], 1)
+	assert_true(board.at(0).is_empty(), "a row outside the recording is ignored")
+
 func test_capture_rate_and_contents() -> void:
 	var s := _rec()
 	var w: World = s[0]
@@ -93,7 +204,7 @@ func test_capture_records_block_catch_and_fair_catch_bits() -> void:
 	w.ball.state = Ball.State.IN_FLIGHT
 	w.ball.position = Vector3(at.x, at.y + 3.0, 2.0)
 	w.ball.velocity = Vector3(0.0, -15.0, -2.0)
-	var bits := PlayerNode.replay_bits(w)
+	var bits := ReplayBits.of(w)
 	for i in 2:
 		r.capture(w, bits)
 	assert_eq(bits.size(), w.athletes.size())
@@ -106,23 +217,23 @@ func test_capture_records_block_catch_and_fair_catch_bits() -> void:
 	assert_eq(_flags(r, ol) & Replay.F_CATCH, 0, "a lineman never reaches")
 	w.athletes[wr].engaged_with = w.athletes[ol].id
 	w.athletes[wr].velocity = Vector2(0.0, 9.0)   # too fast to push, so only the engaged gate stops the reach
-	assert_eq(PlayerNode.replay_bits(w)[wr], 0, "an engaged receiver doesn't reach")
+	assert_eq(ReplayBits.of(w)[wr], 0, "an engaged receiver doesn't reach")
 	w.athletes[wr].engaged_with = -1
 	# As live (#360): a diver reaches, a diver on a kick doesn't, an athlete on the turf doesn't.
 	w.athletes[wr].dive_t = 0.2
-	assert_true(PlayerNode.replay_bits(w)[wr] & Replay.F_CATCH != 0, "a diving receiver reaches")
+	assert_true(ReplayBits.of(w)[wr] & Replay.F_CATCH != 0, "a diving receiver reaches")
 	w.kicked = true
-	assert_eq(PlayerNode.replay_bits(w)[wr], 0, "diving at a kick: no reach")
+	assert_eq(ReplayBits.of(w)[wr], 0, "diving at a kick: no reach")
 	w.kicked = false
 	w.athletes[wr].dive_t = 0.0
 	w.athletes[wr].recover_t = 0.5
-	assert_eq(PlayerNode.replay_bits(w)[wr], 0, "lying on the turf: no reach")
+	assert_eq(ReplayBits.of(w)[wr], 0, "lying on the turf: no reach")
 	w.athletes[wr].recover_t = 0.0
 	w.ball.state = Ball.State.HELD
-	assert_eq(Array(PlayerNode.replay_bits(w)).count(Replay.F_CATCH), 0, "nothing in the air: no catch bits")
+	assert_eq(Array(ReplayBits.of(w)).count(Replay.F_CATCH), 0, "nothing in the air: no catch bits")
 	for a in w.athletes:
 		a.engaged_with = -1
-	assert_eq(PlayerNode.replay_bits(w).size(), 0, "nobody pushing or reaching: no allocation")
+	assert_eq(ReplayBits.of(w).size(), 0, "nobody pushing or reaching: no allocation")
 	w.phase = World.Phase.DEAD
 	for i in 2:
 		r.capture(w)
@@ -199,6 +310,47 @@ func test_v4_file_loads_without_a_ball_holder() -> void:
 	assert_true(r.load_file(path))
 	assert_eq([r.ball_state()["state"], r.ball_state()["holder_id"], r.ball_state()["two_hand"]], [-1, -1, false])
 	assert_eq(r.sample()["phase"], World.Phase.DEAD)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+func test_kickoff_tee_round_trips_and_follows_the_replay() -> void:
+	var s := _rec()
+	var w: World = s[0]
+	var r: Replay = s[2]
+	w.setup_kickoff(20.0)
+	var spot := w.kicker().position
+	for i in 2: r.capture(w)
+	assert_true(w.snap(), "the kickoff launches")
+	for i in 2: r.capture(w)
+	w.setup_formation(40.0)
+	for i in 2: r.capture(w)
+
+	var path := "user://test_replay_tee.replay"
+	assert_true(r.save(path), "save the kickoff before, during, and after the kick")
+	var replay := Replay.new()
+	assert_true(replay.load_file(path), "load the saved kickoff")
+	assert_true(replay.clip_play(0), "open the kickoff as an instant clip")
+	var flight := replay.ball_state()
+	assert_eq(flight["state"], Ball.State.IN_FLIGHT, "the instant clip starts during flight")
+	assert_eq(flight.get("kickoff_spot", Vector2.INF), spot, "the empty tee stays at the kick's origin")
+	assert_true(not flight.get("on_tee", false), "the ball has left the tee")
+	replay.time = 2.0
+	assert_eq(replay.ball_state().get("kickoff_spot", Vector2.INF), Vector2.INF, "scrimmage has no tee")
+	replay.time = 0.0
+	assert_true(replay.ball_state().get("on_tee", false), "seeking back returns the ball to the tee")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+func test_older_replay_kickoff_has_no_tee_metadata() -> void:
+	var path := "user://test_replay_v7_tee.replay"
+	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	var bits := (Ball.State.HELD + 1) << Replay.BALL_STATE_SHIFT | 1 << Replay.HOLDER_SHIFT
+	f.store_var({"version": 7, "plays": [{"start": 1, "kick": "kickoff"}],
+		"frames": [PackedFloat32Array([bits, 1, 2, 3, 5, 6, 0])]})
+	f.close()
+	var r := Replay.new()
+	assert_true(r.load_file(path), "v7 still loads")
+	assert_eq(r.ball_state()["holder_id"], 0, "the old hold still plays back")
+	assert_true(not r.ball_state().get("on_tee", false), "an old recording has no tee bit")
+	assert_eq(r.ball_state().get("kickoff_spot", Vector2.INF), Vector2.INF, "and no recorded tee spot")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 ## #558: a throw is recorded with its thrower and direction, on the first frame without the ball

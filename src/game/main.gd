@@ -5,6 +5,7 @@ extends Node3D
 const World := preload("res://src/sim/world.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const PlayerNode := preload("res://src/game/player.gd")
+const ReplayBits := preload("res://src/game/replay_bits.gd")
 const Passing := preload("res://src/sim/passing.gd")
 const AI := preload("res://src/sim/ai.gd")
 const Match := preload("res://src/sim/match.gd")
@@ -30,7 +31,6 @@ const Ranked := preload("res://src/sim/ranked.gd")
 const Cosmetics := preload("res://src/sim/cosmetics.gd")
 const Replay := preload("res://src/sim/replay.gd")
 const ReplayOverlay := preload("res://src/game/replay_overlay.gd")
-const Achievements := preload("res://src/sim/achievements.gd")
 const MMServer := preload("res://src/net/mm_server.gd")
 const MMClient := preload("res://src/net/mm_client.gd")
 const Matchmaker := preload("res://src/net/matchmaker.gd")
@@ -103,7 +103,7 @@ var banner_t := 0.0
 var series: Match
 var roster := Roster.new()
 var match_size := 7
-var match_mode := "classic"     # classic | chaosball
+var match_mode := "classic"     # classic | chaosball | duel (1v1 Catching online, #698)
 var lobby := Lobby.new()      # server: authoritative; client: mirror
 var debug_playclock := -1.0
 var drill: Drills = null        # offline practice drill (null = normal match)
@@ -121,14 +121,11 @@ var seat_token := ""            # our random per-queue id; the host seats us by 
 var peer_seats := {}            # host: peer id -> seat token the joiner sent
 var peer_installs := {}         # host: peer id -> install id the joiner sent; keys ranked records (#102), never broadcast
 var install_id_unsaved := false # minted this session, not yet written to the profile
-var ranked_line := ""
 var player_name := "You"
 var profile := Cosmetics.new()
 var profile_path := Cosmetics.DEFAULT_PATH
 var looks := {}            # athlete_id -> look (view-only)
 var peer_looks := {}       # server: peer_id -> sanitized look
-var xp_line := ""
-var achievement_line := ""
 var replay := Replay.new()
 var replay_active := false      # views show replay frames instead of the live sim
 var replay_viewer := false      # --replay=FILE standalone viewer
@@ -147,7 +144,6 @@ var replay_overlay: CanvasLayer
 var _replay_cam_cut := true     # next replay camera frame cuts instead of easing
 var _was_replaying := false
 var whistle_t := 0.0            # seconds since the ball went dead (offline auto replay)
-var my_ranks := ""
 var potg: Array = []            # players of the game (server picks; clients receive)
 var team_totals: Array = []     # per-team box score for the lobby's game overview
 var postgame_t := -1.0          # >= 0: counting down to the players-of-the-game presentation
@@ -173,6 +169,7 @@ const ReplayMotion := preload("res://src/game/components/replay_motion.gd")
 const StickAim := preload("res://src/game/components/stick_aim.gd")
 const DuelResult := preload("res://src/game/components/duel_result.gd")
 const Rematch := preload("res://src/game/components/rematch.gd")
+const MatchAwards := preload("res://src/game/components/match_awards.gd")
 var ctx = GameContext.new(self)
 var components: Array = []
 var route_art: RouteArt
@@ -182,6 +179,7 @@ var playbooks: PlaybookCaller   # your custom playbooks in this match (the play-
 var sfx: Sfx   # in-match sound cues (#543)
 var play_practice: PlayPractice   # playbook practice (#544): yard line, reps, in-place editor
 var rematch: Rematch   # #26: the vote at the final whistle of an online match
+var awards: MatchAwards   # leaderboard, ranked and XP at the final whistle
 var route_mesh: ImmediateMesh:   # tests read the route art's mesh
 	get: return route_art.mesh
 var input_override = null   # tests/bots: Vector2 replaces keyboard movement
@@ -263,6 +261,7 @@ func _ready() -> void:
 		var why := open_replay(str(args["replay"]))
 		if why != "": _launch_failed.call_deferred(why)   # #501: not a live match instead
 	route_art = add_component(RouteArt.new())
+	add_component(preload("res://src/game/components/field_markers.gd").new())
 	line_hud = add_component(LineHud.new())
 	hot_route = add_component(HotRoute.new())
 	playbooks = add_component(PlaybookCaller.new())
@@ -272,6 +271,7 @@ func _ready() -> void:
 	add_component(StickAim.new())
 	add_component(DuelResult.new())   # 1v1 Catching's result screen (#23)
 	rematch = add_component(Rematch.new())
+	awards = add_component(MatchAwards.new())
 	add_component(preload("res://src/game/components/body_spacing.gd").new())   # drawn bodies a body apart (#458)
 	for v in views:
 		v.sync()
@@ -311,7 +311,8 @@ func configure(size: int, practice: String = "", mode: String = "classic") -> vo
 	play_picker_open = true
 	scoreboard_held = false
 	camera_orbit = 0.0
-	match_mode = "chaosball" if mode == "chaosball" else "classic"
+	match_mode = mode if mode in ["chaosball", "duel"] else "classic"
+	practice = "duel" if match_mode == "duel" else practice   # #698: the duel drill on the host and every client
 	match_size = 3 if match_mode == "chaosball" else MatchConfig.normalize(size)
 	drill = null
 	if practice != "":
@@ -622,20 +623,6 @@ func _print_leaderboards(pos: String) -> void:
 	for p in ([pos] if pos != "" else lb.positions()):
 		print(lb.table_text(p, Leaderboard.MAX_ROWS))
 
-## Host/offline: fold this match into the persistent leaderboard; return your ranks.
-func _record_leaderboard() -> String:
-	var lb := Leaderboard.new()
-	lb.load_file(leaderboard_path)
-	lb.record_match(stats.to_dict())
-	lb.save(leaderboard_path)
-	var me := owner_name(my_id)
-	var ranks := []
-	for k in stats.lines:
-		if k.get_slice("|", 0) == me:
-			var pos: String = k.get_slice("|", 1)
-			ranks.append("%s #%d" % [pos, lb.rank_of(me, pos)])
-	return ", ".join(ranks)
-
 ## This install's stable id (#102): minted once, saved with the profile when a ranked result lands.
 func install_id() -> String:
 	if profile.install_id == "":
@@ -648,90 +635,6 @@ func _persist_install_id() -> void:
 		install_id_unsaved = false
 		profile.save(profile_path)
 
-## Ranked record key for player `owner` (seated on athlete `aid`): their install id, or, for a peer that
-## never sent one (older build), their display name as before #102.
-func ranked_key(owner: int, aid: int) -> String:
-	if owner == LOCAL_PLAYER:
-		return Ranked.id_key(install_id())
-	if peer_installs.has(owner):
-		return Ranked.id_key(peer_installs[owner])
-	return owner_name(aid)
-
-## Host: Elo update for every human by final team. Returns {"deltas", "labels", "ratings"}, each keyed by
-## athlete id: every machine finds its own line by my_id, and nobody's install id leaves the host.
-func _record_ranked() -> Dictionary:
-	var rk := Ranked.new()
-	rk.load_file(ranked_path)
-	rk.ensure_season(Ranked.season_id(Time.get_unix_time_from_system()))
-	var teams := [[], []]
-	var names := {}
-	var key_of := {}   # athlete id -> record key
-	for s in roster.slots:
-		if s["owner"] >= 0:
-			var key := ranked_key(s["owner"], s["athlete_id"])
-			var nm := owner_name(s["athlete_id"])
-			rk.claim(key, nm)
-			key_of[s["athlete_id"]] = key
-			names[key] = nm
-			if not teams[s["team"]].has(key):
-				teams[s["team"]].append(key)
-	var w := series.winner()
-	var deltas := rk.record_match(teams[0], teams[1], 0.5 if w < 0 else (1.0 if w == 0 else 0.0), names)
-	rk.save(ranked_path)
-	_persist_install_id()
-	var out := {"deltas": {}, "labels": {}, "ratings": {}}
-	for aid in key_of:
-		if deltas.has(key_of[aid]):
-			out["deltas"][aid] = deltas[key_of[aid]]
-			out["labels"][aid] = rk.label(key_of[aid])
-			out["ratings"][aid] = rk.rating(key_of[aid])
-	return out
-
-func _ranked_text(r: Dictionary) -> String:
-	var deltas = r.get("deltas", {})
-	var labels = r.get("labels", {})
-	if not (deltas is Dictionary and labels is Dictionary and deltas.has(my_id) and labels.has(my_id)):
-		return ""
-	return "RATING %s (%+d)" % [str(labels[my_id]), int(round(float(deltas[my_id])))]
-
-## XP and achievement context per human, addressed to their athlete at final.
-func _match_awards(ratings: Dictionary) -> Dictionary:
-	var xp := {}
-	var ctx := {}
-	var recipients := roster.humans() if not roster.slots.is_empty() else [my_id]
-	var winner: int = series.winner()
-	for aid in recipients:
-		var team: int = world.get_athlete(aid).team
-		var line: Dictionary = stats.award_stats.get(_player_on_athlete(aid), {})
-		var won := winner == team
-		xp[aid] = Cosmetics.award_xp(line, won)
-		ctx[aid] = {"line": line, "won": won, "deficit": series.max_deficit[team],
-			"rating": ratings.get(aid, 0.0), "mode": match_mode}
-	return {"xp": xp, "ctx": ctx}
-
-## Every machine credits only its own player's local profile (XP + achievements), keyed by athlete id.
-func _apply_award(xp: Dictionary, ctx: Dictionary = {}) -> void:
-	var amount = xp.get(my_id)
-	if not (amount is int and amount >= 0 and amount <= Cosmetics.MAX_MATCH_XP):
-		return
-	var context = ctx.get(my_id)
-	if ctx.has(my_id) and not Achievements.valid_match_context(context):
-		return
-	var total: int = amount
-	profile.games += 1
-	var unlocked := []
-	if context is Dictionary:
-		var c: Dictionary = context.duplicate()
-		c["games"] = profile.games
-		for a in Achievements.evaluate(c, profile.achievements):
-			profile.achievements.append(a["id"])
-			unlocked.append(a["name"])
-			total += int(a["xp"])
-	var gained := profile.add_xp(total)
-	profile.save(profile_path)
-	xp_line = "XP +%d (Level %d%s)" % [total, profile.level(), " - LEVEL UP!" if gained > 0 else ""]
-	achievement_line = ("ACHIEVEMENTS: " + ", ".join(unlocked)) if not unlocked.is_empty() else ""
-
 func _on_match_event(n: String, data: Dictionary) -> void:
 	for c in components:
 		c.on_match_event(n, data)
@@ -742,24 +645,7 @@ func _on_match_event(n: String, data: Dictionary) -> void:
 	if n == "final" and drill == null:
 		saved_replay = _save_replay()
 		print("REPLAY saved: %s" % saved_replay)
-	if n == "final":
-		if not is_client() and drill == null:
-			my_ranks = _record_leaderboard()
-			var ratings := {}
-			if ranked_match:
-				var r := _record_ranked()
-				var rk := Ranked.new()
-				rk.load_file(ranked_path)
-				profile.season_rewards = rk.rewards.get(ranked_key(LOCAL_PLAYER, my_id), [])
-				ratings = r["ratings"]
-				ranked_line = _ranked_text(r)
-				print("RANKED: %s" % str(r))
-				if is_server():
-					net.broadcast_event("ranked", r)
-			var awards := _match_awards(ratings)
-			_apply_award(awards["xp"], awards["ctx"])
-			if is_server():
-				net.broadcast_event("awards", awards)
+	if n == "final":   # leaderboard, ranked and XP: components/match_awards.gd
 		summary_lines = stats.summary_lines()
 		print("MATCH SUMMARY:\n  " + "\n  ".join(summary_lines))
 		if replay_auto and not replay_viewer:   # the final whistle beats a highlight (V replays it in the reel)
@@ -827,7 +713,7 @@ func match_overview() -> Dictionary:
 		"team_names": pres.overlay.TEAM_NAMES.duplicate(), "team_ids": pres.overlay.team_ids.duplicate(), "mode": match_mode, "size": match_size, "ranked": ranked_match,
 		"online": net != null, "me": me, "potg": potg, "teams": team_totals,
 		"my_lines": mine,
-		"xp": xp_line, "achievements": achievement_line, "rating": ranked_line, "ranks": my_ranks,
+		"xp": awards.xp_line, "achievements": awards.achievement_line, "rating": awards.ranked_line, "ranks": awards.my_ranks,
 		"replay": saved_replay, "when": Time.get_datetime_string_from_system(false, true)}
 
 ## Presentation over: back to the lobby (menu launches) with the game overview.
@@ -847,14 +733,15 @@ func finish_postgame() -> void:
 	if launch and launch.from_menu:
 		launch.go_to_menu("", ov)
 
-## #26: the rematch vote passed (host) or the host said so (client): a new match in this session,
-## every human on the same athlete, so the same teams. Quarter length, names and looks carry over.
-## The client's input seq carries on too, so the host's acks stay valid without a new welcome.
-func start_rematch() -> void:
-	var seats := {LOCAL_PLAYER: my_id}
+## #26: the vote passed (host) or the host said so (client): a new match in this session, every human on
+## the same athlete unless a Shuffle `moves` them (#695: old -> new). Quarter length, names and looks carry
+## over; so does the client's input seq, so the host's acks stay valid without a new welcome.
+func start_rematch(moves: Dictionary = {}) -> void:
+	var seats := {LOCAL_PLAYER: moves.get(my_id, my_id)}
 	if is_server():
+		net.move_athletes(moves)
 		seats.merge(net.peer_athlete)
-		net.broadcast_event("rematch", {})   # first: configure() sends the new match's looks
+		net.broadcast_event("rematch", {"moves": moves})   # first: configure() sends the new match's looks
 	var quarter := series.clock.quarter_length
 	var seq := predictor.seq
 	configure(match_size, "", match_mode)
@@ -923,7 +810,7 @@ func _setup_net() -> void:
 func host_options(args: Dictionary) -> Dictionary:
 	return {"playclock": float(args.get("playclock", -1.0)), "no_lobby": args.has("no-lobby"),
 		"start_when_ready": args.has("start-when-ready"), "advertise": str(args.get("advertise", _local_ipv4())),
-		"game": "chaosball" if str(args.get("mode", "")) == "chaosball" else "classic"}
+		"game": str(args.get("mode", "")) if str(args.get("mode", "")) in ["chaosball", "duel"] else "classic"}
 
 func _ensure_net() -> void:
 	if net == null:
@@ -958,8 +845,8 @@ func _host_game(port: int, opts: Dictionary) -> String:
 	var quarter_minutes := series.clock.quarter_length / 60.0   # e.g. from --quarter-minutes
 	if Lobby.valid_quarter_minutes(quarter_minutes):
 		lobby.settings["quarter_minutes"] = quarter_minutes
-	if opts.get("game", "classic") == "chaosball":
-		lobby.settings["mode"] = "chaosball"
+	if opts.get("game", "classic") in ["chaosball", "duel"]:
+		lobby.settings["mode"] = opts["game"]
 		lobby.settings["size"] = 3
 	lobby.expected = int(opts.get("expected", 0))
 	lobby.code = InviteCode.encode(str(opts.get("advertise", _local_ipv4())), port)
@@ -1177,7 +1064,7 @@ func lobby_key(keycode: int) -> void:
 		KEY_5: changed = lobby.set_setting(LOCAL_PLAYER, "size", 5)
 		KEY_7: changed = lobby.set_setting(LOCAL_PLAYER, "size", 7)
 		KEY_M:
-			changed = lobby.set_setting(LOCAL_PLAYER, "mode", "chaosball" if lobby.settings.get("mode", "classic") == "classic" else "classic")
+			changed = lobby.set_setting(LOCAL_PLAYER, "mode", Lobby.MODES[(Lobby.MODES.find(lobby.settings["mode"]) + 1) % Lobby.MODES.size()])
 		KEY_I:
 			changed = lobby.set_setting(LOCAL_PLAYER, "pass_marker", not lobby.settings["pass_marker"])
 		KEY_O: changed = lobby.set_setting(LOCAL_PLAYER, "opponent_names", not lobby.settings["opponent_names"])   # #505
@@ -1222,7 +1109,7 @@ func _start_from_lobby() -> void:
 		if id == LOCAL_PLAYER:
 			continue
 		var t := Matchmaker.drafted_team(str(peer_seats.get(id, "")), lobby.players[id]["name"], pending_seats, pending_teams)
-		var aid := roster.auto_assign_team(id, t) if t >= 0 else roster.auto_assign(id)
+		var aid: int = drill.get("rival") if drill != null else (roster.auto_assign_team(id, t) if t >= 0 else roster.auto_assign(id))   # #698
 		if aid >= 0:
 			net.set_assignment(id, aid)
 	net.broadcast_lobby(lobby.to_dict())
@@ -1385,14 +1272,9 @@ func _on_world_event(n: String, d: Dictionary) -> void:
 	if n == "kick_blocked":
 		banner = "BLOCKED!"
 		banner_t = 2.0
-	if n == "ranked":
-		ranked_line = _ranked_text(d)
-		_persist_install_id()
 	if n == "looks" and d.get("looks") is Dictionary:
 		looks = d["looks"]
 		_apply_looks()
-	if n == "awards" and d.get("xp") is Dictionary:
-		_apply_award(d["xp"], d.get("ctx", {}) if d.get("ctx") is Dictionary else {})
 	if n == "emote":
 		var eid: int = d.get("by", -1)
 		if eid >= 0 and eid < views.size():
@@ -1411,6 +1293,8 @@ func _on_world_event(n: String, d: Dictionary) -> void:
 			_queue_postgame()
 	if n == "snap":
 		last_whistle = ""
+		if not is_client():
+			replay.context = "%s, %s" % [series.clock.label(), series.downs.label()]
 	if n in ["interception", "fumble", "recovery"]:
 		banner = {"interception": "INTERCEPTION!", "fumble": "FUMBLE!", "recovery": "RECOVERED!"}[n]
 		banner_t = 2.0
@@ -1707,7 +1591,7 @@ func _physics_process(delta: float) -> void:
 func _record_replay() -> void:
 	if replay_active:
 		replay.end_tail()   # falls aren't drawn under a replay, so there's none to show (#561)
-	replay.capture(world, PlayerNode.replay_bits(world) if replay.frame_due() else PackedInt32Array())
+	replay.capture(world, ReplayBits.of(world) if replay.frame_due() else PackedInt32Array(), series if drill == null else null)
 
 func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 	whistle_t = whistle_t + delta if world.phase == World.Phase.DEAD else 0.0
@@ -1735,11 +1619,9 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 				peer_looks[pa[0]] = Cosmetics.sanitize_look(act.get("look", {}))
 				_sync_looks()
 			elif act.get("a", "") == "rematch":
-				rematch.vote_from(pa[0])
+				rematch.vote_from(pa[0], act.get("s") is bool and act["s"])
 			else:
 				Protocol.apply_action(series, pa[1], act)
-	if world.phase == World.Phase.PRESNAP:
-		replay.context = "%s, %s" % [series.clock.label(), series.downs.label()]
 	var snap_delay := T.AI_SNAP_DELAY
 	if drill == null and not world.is_chaos() and not humans.is_empty():
 		snap_delay = T.HUDDLE_SECONDS
@@ -1927,6 +1809,8 @@ func _render_replay() -> void:
 	var smp := replay.sample()
 	if smp.is_empty():
 		return
+	pres.replay_sides.update(replay)
+	smp["offense"] = pres.replay_sides.offense
 	var pos: Array = smp["pos"]
 	var flags: Array = smp["flags"]
 	for i in mini(pos.size(), views.size()):
@@ -1941,9 +1825,6 @@ func _render() -> void:
 		v.sync()
 	var b = world.ball.position
 	_place_ball(Vector3(b.x, b.z, -b.y))
-	los_marker.position = Vector3(field.width / 2.0, 0.03, -series.downs.los)
-	fd_marker.position = Vector3(field.width / 2.0, 0.03, -series.downs.first_down_y)
-	fd_marker.visible = not series.downs.is_goal_to_go()
 	for c in components:
 		c.on_render()
 
@@ -2061,15 +1942,7 @@ func _process(delta: float) -> void:
 	if series.is_final():
 		var w := series.winner()
 		phase_name = "FINAL: HOME %d - AWAY %d  %s\n%s" % [series.score[0], series.score[1], "TIE" if w < 0 else ("HOME WINS" if w == 0 else "AWAY WINS"),
-			"\n".join(summary_lines) if not summary_lines.is_empty() else "(no stats)"]
-		if my_ranks != "":
-			phase_name += "\nYOUR RANKS: " + my_ranks
-		if ranked_line != "":
-			phase_name += "\n" + ranked_line
-		if xp_line != "":
-			phase_name += "\n" + xp_line
-		if achievement_line != "":
-			phase_name += "\n" + achievement_line
+			"\n".join(summary_lines) if not summary_lines.is_empty() else "(no stats)"] + awards.final_text()
 	else:
 		phase_name = "HOME %d - AWAY %d | %s | %s | %s | %s" % [series.score[0], series.score[1], clock_txt, situation, side, phase_name]
 	hud.text = "%s   Yard: %.1f  Speed: %.1f yd/s  Stamina: %d%%%s" % [

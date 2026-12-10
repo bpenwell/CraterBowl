@@ -108,6 +108,11 @@ Bypass with `git commit --no-verify` and say why in the commit message. To turn 
 your change**, and stage only your own paths (`AGENTS.md` "Shipping").
 
 **Writing tests that catch real bugs:**
+- Step scripted simulations with `Tick.DT`. Unit cases inherit `Tick` from `tests/test_case.gd`.
+  A SceneTree fixture can preload `src/sim/tick.gd`. The unit guard scans merged fixtures for literal tick rates.
+  When an arithmetic literal represents a physical quantity, prefer a named value such as the field length
+  in `MatchConfig`. A fixture that needs the literal can add `# tick-rate: non-time <unit or reason>` on that
+  line (#764). The guard still checks literal `--fixed-fps` values on every line.
 - Test through the real entry point the player uses (`_key()` / `--press`), not internals.
 - Assert the property, not the implementation. Example: "views show replay frames" asserts the view's
   *target* equals the replay sample exactly, plus that the drawn position is within one interpolation step.
@@ -163,6 +168,13 @@ your change**, and stage only your own paths (`AGENTS.md` "Shipping").
    GPU (OpenGL 3) in a window parked at `-20000,-20000`, so nothing shows except a brief taskbar button.
    Set `GODOT` to the Windows `*_console.exe` so stdout reaches the log. Display scaling enlarges
    PNGs (1280x720 comes out about 2558x1438 at 200%).
+
+   Use **100% display scaling** for manual native-Windows runs of visual cases that send mouse
+   clicks through `Viewport.push_input()` (#591). At higher scaling, the UI can render correctly
+   while a click lands away from its target. In `play_call_menu_test.gd`, this can show up as a
+   click on the RUN tab leaving the play list unfiltered. To keep your desktop scale, run the
+   case with `./scripts/visual_test.sh play_call_menu` under WSL or use the CI capture and log
+   in the `visual-test-evidence` artifact.
 
 ## Automated screenshots for pull requests
 

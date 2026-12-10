@@ -14,24 +14,30 @@ const Field := preload("res://src/sim/field.gd")
 const Motion := preload("res://src/sim/motion.gd")
 
 var mesh := ImmediateMesh.new()   # main.route_mesh forwards here (tests read it)
+var _lines: MeshInstance3D
 var _route_key := 0               # last drawn route-art state; rebuild only when it changes
 
 func _ready() -> void:
-	var lines := MeshInstance3D.new()
-	lines.name = "RouteLines"
-	lines.mesh = mesh
+	_lines = MeshInstance3D.new()
+	_lines.name = "RouteLines"
+	_lines.mesh = mesh
 	var rlm := StandardMaterial3D.new()
 	rlm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	rlm.vertex_color_use_as_albedo = true
 	rlm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	rlm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	rlm.no_depth_test = false
-	lines.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	lines.material_override = rlm
-	add_child(lines)
+	_lines.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_lines.material_override = rlm
+	add_child(_lines)
 
 func on_render() -> void:
 	_draw_routes()
+
+func on_frame(_delta: float) -> void:
+	if not ctx.replay_active and not _lines.visible:
+		_draw_routes()
+	_lines.visible = not ctx.replay_active
 
 const ROUTE_COLORS := [Color(1.0, 0.82, 0.25), Color(1.0, 0.45, 0.75), Color(0.55, 0.6, 1.0), Color(1.0, 0.55, 0.2), Color(0.75, 0.5, 1.0)]
 const MY_ROUTE_COLOR := Color(0.35, 1.0, 0.55)

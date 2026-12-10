@@ -4,10 +4,18 @@ extends "res://tests/visual/harness.gd"
 ## the bot rival (opponent's uniform), the scorebug's race line, the coaching card.
 ## `catch-duel-result`: the result card (src/game/components/duel_result.gd) over the field,
 ## YOU WIN, the final score and race time, REMATCH focused.
+## `catch-duel-online-result` (#698): the same card on a private-lobby joiner, who has the rival:
+## built through main's real client path (welcome -> _on_assigned) and fed the host's `duel`
+## events; YOU WIN from the rival's side, no buttons (the host calls the rematch).
 ## Reproducible: the sim runs at the fixed 60 Hz until the ball drops below DROP_Z (a sim
 ## condition), then the main scene stops processing and the camera is placed by hand.
 
 const DROP_Z := 4.0
+
+## A client NetSession with no host: sends go nowhere (main's client path sends a look and inputs).
+class OfflineClient extends "res://src/net/net_session.gd":
+	func _send(_target: int, _msg: Dictionary, _reliable: bool) -> void:
+		pass
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -53,6 +61,27 @@ func _run() -> void:
 	var rect: Rect2 = r.panel.get_global_rect()
 	check(root.get_visible_rect().encloses(rect) and absf(rect.get_center().x - 640.0) < 2.0, "the card is centered on screen (%s)" % rect)
 	await capture("catch-duel-result")
+
+	var net := OfflineClient.new()
+	net.name = "Net"
+	game.add_child(net)
+	net.set_process(false)   # no host here: keep the silence watchdog out of it
+	net.mode = net.Mode.CLIENT
+	net.host_size = 3
+	net.host_mode = "duel"
+	net.my_athlete = 2
+	game.net = net
+	game._on_assigned(2)   # the welcome for a 1v1 Catching lobby: rebuilds as the duel, on the rival
+	d = game.drill
+	check(d != null and d.kind == "duel" and game.my_id == d.rival and d.you == 1, "the joiner has the rival")
+	game._on_world_event("duel", {"s": [12, 14], "w": -1, "o": false, "th": true, "t": 97.2})
+	game._on_world_event("duel", {"s": [12, 15], "w": 1, "o": true, "th": true, "t": 98.7})
+	await _settle(game)
+	check(o.down_l.text == "YOU 15 – 12 RIVAL  FIRST TO 15  1:38.7", "joiner's scorebug (%s)" % o.down_l.text)
+	check(r.panel.visible and r.headline.text == "YOU WIN" and r.line.text == "15 – 12  ·  1:38.7\nTHE HOST CAN CALL A REMATCH",
+		"joiner's result card (%s / %s)" % [r.headline.text, r.line.text])
+	check(not r.rematch.visible and not r.training.visible, "no buttons on the joiner's card")
+	await capture("catch-duel-online-result")
 	finish()
 
 ## Place the camera behind the QB, sync the views and HUD once, freeze idle animations.

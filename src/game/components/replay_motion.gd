@@ -4,7 +4,7 @@ extends "res://src/game/component.gd"
 ## falls. (The replayed views read celebrations from Replay.sample() themselves.)
 
 const ReplayFall := preload("res://src/game/art/replay_fall.gd")
-const Celebration := preload("res://src/game/celebration.gd")
+const CelebrationPose := preload("res://src/game/art/celebration_pose.gd")
 const Tick := preload("res://src/sim/tick.gd")
 const SEEK := 3.0   # frames in one tick: more than this is a seek, so don't draw what's in between
 
@@ -43,7 +43,7 @@ func on_render() -> void:
 			_rising[i] = true
 		else:
 			_rising.erase(i)
-		if v.is_celebrating() and is_equal_approx(v.celebrate_t, Celebration.TIME - Tick.DT):
+		if v.is_celebrating() and is_equal_approx(v.celebrate_t, CelebrationPose.DURATION - Tick.DT):
 			ctx.replay.record_celebration(i, v.celebrate_kind, Tick.DT)
 
 func _physics_process(_delta: float) -> void:

@@ -2,6 +2,8 @@ extends SceneTree
 ## Host the normal net smoke scenario, then give the joiner's team one possession
 ## so the client can exercise a handoff as the quarterback.
 
+const Ranked := preload("res://src/sim/ranked.gd")
+
 var main
 var saw_live := false
 var threw_opening_pass := false
@@ -12,10 +14,10 @@ var reported_ids := false
 var replay_start_tick := -1
 var replay_start_frame := 0
 var replay_start_position := Vector2.ZERO
-var voted_rematch := false   # #26: the host votes Rematch at the final whistle
+var voted_rematch := false   # #26/#695: the host votes Shuffle at the final whistle
 var checked_rematch := false
-var host_aid := -1
-var host_seats := {}
+var host_team := -1
+var peer_teams := {}   # peer -> team before the rematch
 
 func _initialize() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
@@ -244,23 +246,33 @@ func _record_fumbled_keeper() -> void:
 	defender.position.x = -0.5
 	world.step({}, 1.0 / world.Tick.HZ)
 
-## #26: vote Rematch once the whistle opens the vote (the client's vote passes it), then print
-## whether the new match kept every human's seat; net_test.sh asserts the line.
+## #695: once the whistle opens the vote, rate the joiner 1500 in this host's ranked records (we
+## have none: Ranked.START) and vote Shuffle with F (the client's Shuffle passes it). Then print
+## both humans' teams before and after: the draft puts the higher rating on team 0, so the two
+## swap sides. net_test.sh asserts the line; the seats must agree across roster, net and main.
 func _rematch_step() -> void:
 	if not voted_rematch and main.rematch.tally != null:
 		voted_rematch = true
-		host_aid = main.my_id
-		host_seats = main.net.peer_athlete.duplicate()
+		host_team = main.world.get_athlete(main.my_id).team
+		var rk := Ranked.new()
+		rk.load_file(main.ranked_path)
+		for peer in main.net.peer_athlete:
+			peer_teams[peer] = main.world.get_athlete(main.net.peer_athlete[peer]).team
+			rk.get_player(Ranked.id_key(main.peer_installs[peer]))["rating"] = 1500.0
+		rk.save(main.ranked_path)
 		var ev := InputEventKey.new()
-		ev.keycode = KEY_R
+		ev.keycode = KEY_F
 		ev.pressed = true
 		main.rematch._unhandled_key_input(ev)
 	if voted_rematch and not checked_rematch and main.series.score == [0, 0]:
 		checked_rematch = true
-		var same: bool = main.my_id == host_aid and main.net.peer_athlete == host_seats and not host_seats.is_empty()
-		for peer in host_seats:
-			same = same and main.roster.athlete_of(peer) == host_seats[peer]
-		print("NET host rematch seats %s" % ("kept %s" % str(host_seats) if same else "CHANGED %s -> %s" % [host_seats, main.net.peer_athlete]))
+		var teams := []
+		var synced: bool = main.roster.athlete_of(main.LOCAL_PLAYER) == main.my_id and main.controlled_id == main.my_id
+		for peer in peer_teams:
+			synced = synced and main.roster.athlete_of(peer) == main.net.peer_athlete[peer]
+			teams.append("peer team %d -> %d" % [peer_teams[peer], main.world.get_athlete(main.net.peer_athlete[peer]).team])
+		print("NET host rematch shuffled by rating: host team %d -> %d, %s%s" % [host_team, main.world.get_athlete(main.my_id).team,
+			", ".join(teams), "" if synced else " (SEATS OUT OF SYNC: roster vs net %s)" % main.net.peer_athlete])
 
 func _key(code: int) -> void:
 	var event := InputEventKey.new()

@@ -11,7 +11,7 @@ const TackleFall := preload("res://src/game/art/tackle_fall.gd")
 const Main := preload("res://src/game/main.gd")
 const PlayerNode := preload("res://src/game/player.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
-const Celebration := preload("res://src/game/celebration.gd")
+const CelebrationPose := preload("res://src/game/art/celebration_pose.gd")
 const ReplayMotion := preload("res://src/game/components/replay_motion.gd")
 const ReplayFall := preload("res://src/game/art/replay_fall.gd")
 const DT := Tick.DT
@@ -65,7 +65,7 @@ func test_tail_length() -> void:
 		assert_eq([p["whistle"], p["end"]], [10, 10 + case[1]], "%s: the whole tail, and no more" % case[0])
 	var up := _up_at()
 	assert_true(float(Replay.TAIL) / Replay.FPS >= up, "he is up (%.3f s)" % up)
-	assert_true(float(Replay.TD_TAIL) / Replay.FPS >= up + Celebration.TIME, "and has celebrated")
+	assert_true(float(Replay.TD_TAIL) / Replay.FPS >= up + CelebrationPose.DURATION, "and has celebrated")
 
 ## When a tackled carrier is back on his feet (s after the whistle).
 func _up_at() -> float:
@@ -97,7 +97,7 @@ func test_slow_motion_covers_the_contact() -> void:
 	for i in 300:
 		r.frames.append(PackedFloat32Array([1, 0, 0, 0]))
 	r.plays = [{"start": 0, "whistle": 100, "end": 154, "label": "a", "highlight": true},
-		{"start": 200, "end": 290, "label": "before v8", "highlight": true}]
+		{"start": 200, "end": 290, "label": "before v10", "highlight": true}]
 	for case in [[0, 100], [1, 290]]:   # an older play ended at the whistle
 		var whistle: int = case[1]
 		assert_true(r.clip_play(case[0], 1.0, true))
@@ -236,7 +236,7 @@ func test_zero_hip_scale_still_draws() -> void:
 		assert_true(hips.determinant() > 0.0, "hips at scale %s are drawn" % scale)
 	assert_eq(ReplayFall.hips(Quaternion.IDENTITY, Vector3.ONE), Basis.IDENTITY, "a real scale is kept")
 
-## Files from before v8 have no falls, celebrations or tail.
+## Files from before v10 have no falls, celebrations or tail.
 func test_v7_file_has_no_falls_or_tail() -> void:
 	var s := _rec()
 	_frames(s[0], s[1], 12)
@@ -290,7 +290,7 @@ func test_celebration_is_recorded_and_follows_the_replay_clock() -> void:
 
 class StubView:
 	var celebrate_kind := "flip"
-	var celebrate_t := Celebration.TIME - DT   # the first tick that runs its clock
+	var celebrate_t := CelebrationPose.DURATION - DT   # the first tick that runs its clock
 	func is_celebrating() -> bool:
 		return celebrate_t > 0.0
 	func rising() -> bool:

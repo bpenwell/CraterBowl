@@ -55,6 +55,8 @@ var _bodies := []              # the simulator's PhysicalBone3Ds (speed caps)
 
 func _init(v) -> void:
 	view = v
+	# The SceneTree can tick between detaching the athlete and freeing its ragdoll.
+	view.tree_exiting.connect(stop)
 
 ## Once per frame, after stumble_pose.follow (player.gd _process).
 func update(delta: float) -> void:

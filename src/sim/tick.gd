@@ -1,6 +1,6 @@
 extends RefCounted
 ## The fixed simulation tick rate: the one source for it (#61). Pure, Node-free.
-## project.godot sets `physics/common/physics_ticks_per_second` to RATE explicitly, and everything
+## project.godot sets the physics rate to RATE for editor and template builds. Everything
 ## that converts ticks to seconds (interpolator, replay, snapshots, world) derives from here.
 ## tests/test_tick.gd fails if project.godot, the engine or a derived site disagrees.
 

@@ -53,9 +53,22 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 ### Offense
 - **QB (pass):** drifts away from the nearest rusher inside 4 yd, never past the line. Throws after a read time of
   about 1.6–2.6 s (`AI_QB_THROW_TIME` with per-play variation), or earlier when a defender is within `AI_QB_PRESSURE` (3 yd).
+  On 3v3 Mesh and Slants against built-in Cover 2, Normal and Hard bots start reading 1.15 s earlier
+  so the receiver can get the ball before the crossing window closes (#614).
   Picks the receiver past the line with the best separation + depth (`AI_QB_DEPTH_WEIGHT`), waits for
   `AI_QB_MIN_SEPARATION` (1.5 yd) unless pressured or past `AI_QB_MAX_HOLD` (3.2 s), and leads him along his route
-  at `AI_QB_PASS_POWER` (0.65), never toward the sideline.
+  at `AI_QB_PASS_POWER` (0.65), never toward the sideline. In 3v3 Classic, the QB reads the early throwing lane
+  as well as the receiver's separation (#615).
+  In 7v7 Classic against built-in Cover 1, the Normal QB starts his Deep Shot read 0.75 s earlier
+  and uses the usual receiver ranking and throw power (#756).
+  On 5v5 and 7v7 Classic Deep Shot against a built-in zone, he starts looking 0.2 s earlier and ranks
+  receivers with a clear early lane first (#613). The read projects the led pass and the defenders' current velocity.
+  In 5v5 Classic, Normal and Hard QBs start their Slants read 0.75 s sooner against the built-in
+  Cover 2. The earlier throw reaches the crossing route before the underneath zone closes.
+  In 7v7 Classic against built-in Cover 3, Normal and Hard QBs use that lane read on Slants, start it
+  0.75 s earlier and throw at 0.95 power (#755).
+  Against built-in Cover 1 in 3v3 Classic, Normal QBs throw Mesh at 0.95 power. On Slants they wait up
+  to one more second to start the read, with the existing early release under pressure (#761).
 - **QB (run call):** hands off to the RB within `AI_HANDOFF_WINDOW` (1.5 s); linemen block toward the called lane.
 - **Receivers:** run their route paths, steer around a defender in the lane, settle at the end of comeback routes.
 - **Linemen:** pass-protect against the nearest free rusher within `PROTECTION_RANGE` (8 yd).
@@ -122,13 +135,52 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   has less than `AI_PASS_CLOCK_MARGIN` (1.2 s) left. See [chaosball.md](chaosball.md).
 
 ## Design decisions
+- **7v7 Slants against Cover 3 (#755).** A timing-only advance cut picks but still missed most crossing
+  receivers. A faster throw reaches the other side of the wide formation sooner. At the same 0.75 s
+  advance and 0.95 power, ranking clear lanes raised Normal completions from 8 to 11 and cut picks
+  from 3 to 0. The original 20-spot sample had zero Normal completions and 16 picks. Hard went from
+  0 completions and 8 picks to 9 completions and 1 pick. Cover 2 and Easy keep their existing read.
+- **Deep Shot timing and underneath coverage (#613).** Receiver separation by itself misses defenders
+  in the lane. The first two thirds of the predicted flight can rule out a covered target while
+  preserving the ordinary depth and separation ranking among clear targets. Extending the read to
+  every defender's full sprint reach turned every sampled Deep Shot into a checkdown. The lane check
+  alone left the interception counts unchanged. A slightly earlier read gives the QB a chance to
+  throw before the coverage settles. The lane ranking stays limited to built-in zones. Advancing
+  the read against Cover 1 cost completions in 5v5. In a headless Normal-bot Classic sample
+  (Godot 4.3 on Linux, 2026-12-05), 20 Cover 2 third downs per size yielded 4 to 0 interceptions in
+  5v5 and 5 to 2 in 7v7. The bots still attempted all 20 passes in each size, with
+  17 and 4 targets at least 10 yd past the line, respectively.
+- **5v5 Slants timing (#754).** Start the existing read earlier against Cover 2, keeping the
+  separation threshold, pressure response, and max hold. Across 20 distinct spots, Normal
+  completions rose from 0 to 12 and Hard completions from 5 to 20. Interceptions fell from 12
+  and 4 to zero. Advancing by a full second helped Normal but sent Hard's faster ball into
+  coverage on six throws. Easy keeps its previous release window and accuracy.
+- **7v7 Deep Shot against Cover 1 (#756).** Starting the Normal QB's read 0.75 s earlier raised
+  catches at least 10 yd downfield from 1 to 10 in the 20-spot sample. All 20 targets were at least
+  10 yd past the line, and there were zero interceptions in either sample. More velocity at the
+  old release time found at most one catch. Advancing 0.85 s took three of the 20 throws underneath.
+- **3v3 crossings against Cover 1 (#761).** Mesh needs a faster pass while the shallow receiver
+  has room. Higher power raised Normal Mesh from 0 to 9 completions and cut picks from 20 to 0.
+  Slants needs longer to clear the man defender. The later read raised Normal Slants from 0 to 11
+  completions, with picks down from 14 to 0. Each sample used 20 distinct starting spots. Advancing
+  Slants by 0.35 s instead made all 20 throws interceptions.
 - Bots obey the same skill rules as humans (no-sprint ball security), so they model good habits.
-- The QB leads receivers along their route; a linear lead threw curls and outs to empty grass.
+- The QB leads receivers along their route. A linear lead threw curls and outs to empty grass.
+- **The 3v3 QB reads underneath coverage (#615).** `ai_passing.gd` predicts the closest point to
+  each defender over the first two-thirds of the pass. A ball within jumping reach and intercept
+  distance marks the lane as covered. The QB ranks open lanes first, then separation and depth.
+  Extending the check across the whole arc treated the downfield defender and the underneath
+  linebacker as equivalent reads. The early window lets the outside receiver contest the catch.
+- **3v3 crossing timing (#614).** An early-flight lane check left Mesh and Slants outcomes unchanged.
+  A quicker look against Cover 2 lets the pass reach the receiver before the underneath traffic.
+  In a 2026-12-05 headless Normal-bot Classic sample on Linux, Mesh went from 0 completions and
+  14 interceptions to 20 completions and zero interceptions. Slants went from 4 completions and
+  16 interceptions to 11 completions and zero interceptions. Both kept 20 attempts. The same
+  timing change hurt Cover 1 and Easy Slants, so the quicker read applies to Normal and Hard against Cover 2.
 - Bot simulations found rule bugs: rushers batted every throw at release (fixed with `MIN_PASS_TRAVEL`), interceptions
   were too easy (now `INT_RADIUS` at closest approach), and man defenders walked through unreleased receivers.
 - Play choice is deterministic (rotating `variant`), so bot games are reproducible.
-- Difficulty (#264) changes how bots read and react, never their speed or the rules, and Normal stays exactly the old bots,
-  so balance and every existing bot test are untouched. Per-team profiles (not one global setting) let a test play Hard v Easy.
+- Difficulty (#264) changes how bots read and react, never their speed or the rules, and Normal uses the original difficulty values. Per-team profiles (not one global setting) let a test play Hard v Easy.
 - Difficulty: what didn't work. A faster QB read alone barely helped the offense and −0.4 s hurt it in the
   per-snap probe: it throws before routes open, so Hard pairs a modest −0.3 s with more pass velocity. The man-coverage knobs do
   nothing against bot offenses on their own, because `DefensivePlaybook.suggest` only calls zones (they still matter on
@@ -166,4 +218,6 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   timeout), `tests/visual/bot_moves_test.gd` (`bot-carrier-spin`, `bot-late-timeout`).
 
 ## Open issues
+- #767 5v5 Slants against Cover 3
+- #772 Hard Deep Shot against 7v7 Cover 1
 - #14 C32 Co-op vs bots playlist + bot difficulty

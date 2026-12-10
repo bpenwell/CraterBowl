@@ -11,6 +11,7 @@ const DT := Tick.DT
 const R := Athlete.Role
 const LinePlay := preload("res://src/sim/line_play.gd")
 const BlockingCoach := preload("res://src/sim/blocking_coach.gd")
+const BlockingDriver := preload("res://tests/flow/blocking_station_driver.gd")
 
 func _drill(kind: String) -> Array:
 	var w := World.new()
@@ -113,6 +114,33 @@ func test_blocking_level_lines_up_more() -> void:
 				block += 1
 	assert_eq(rush, 3, "level 3: three rushers")
 	assert_eq(block, 2, "level 3: two bot linemates")
+
+func test_blocking_station_rewards_mirroring_at_every_level() -> void:
+	var mirror := func(world, drill): return BlockingDriver.grab(world, drill, true)
+	var square := func(world, drill): return BlockingDriver.grab(world, drill, false)
+	var idle := func(_world, _drill): return {"dir": Vector2.ZERO, World.HUMAN: true}
+	for level in [1, 2, 3]:
+		var clean := _clean_pockets(level, mirror)
+		var square_clean := _clean_pockets(level, square)
+		var idle_clean := _clean_pockets(level, idle)
+		assert_true(clean > 6, "level %d: mirroring kept %d/12 pockets clean" % [level, clean])
+		assert_true(square_clean < 6, "level %d: square kept %d/12 pockets clean" % [level, square_clean])
+		assert_true(idle_clean <= 6, "level %d: idle kept %d/12 pockets clean" % [level, idle_clean])
+
+func _clean_pockets(level: int, policy: Callable) -> int:
+	var w := World.new()
+	MatchConfig.apply_field(w.field, 7)
+	var d := Drills.new()
+	d.build(w, "blocking")
+	w.event.connect(d.on_event)
+	var ai := AI.new()
+	var clean := 0
+	for rep in 12:
+		d.level = level
+		d.start_rep(w)
+		assert_true(_run(w, d, ai, policy), "level %d rep %d ends" % [level, rep + 1])
+		clean += int(d.last_result == "CLEAN POCKET")
+	return clean
 
 func test_catching_routes_and_cushion() -> void:
 	var r := _drill("catching")

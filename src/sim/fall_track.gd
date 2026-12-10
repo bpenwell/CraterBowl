@@ -68,6 +68,14 @@ static func is_valid(t) -> bool:
 				return false
 	return true
 
+## athlete id -> his track among `tracks` showing at frame `t` (fractional).
+static func showing(tracks: Array, t: float) -> Dictionary:
+	var out := {}
+	for f in tracks:
+		if weight(f, t) > 0.0:
+			out[f["id"]] = f
+	return out
+
 ## How much of the fall shows at frame `t` (fractional): 1 from the first sample to the last. It
 ## blends in before the first. It blends out after the last only if he's up by then. A fall cut
 ## short while he's down (the next play, a replay) cuts, as live.

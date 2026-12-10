@@ -10,6 +10,8 @@ extends SceneTree
 ## --host-loss --in-lobby (#175): the same, but armed after sitting unready in a quiet private
 ## lobby for QUIET_LOBBY (longer than DROP_AFTER: the host's heartbeat must keep it up).
 
+const ScoreColumn := preload("res://src/sim/replay_scoreboard.gd").Column
+
 var main
 var f := 0
 var ok := true
@@ -23,6 +25,7 @@ var replay_start_frame := -1
 var replay_frame_count := 0
 var replay_input_seq := 0
 var got_snap_event := false
+var saw_snap_hike := false
 var got_opening_tip := false
 var opening_dead_snapshots := 0
 var got_opening_interception := false
@@ -93,6 +96,7 @@ var shared_td_line := false   # the host Ann's touchdown sits in the name-keyed 
 var rematch_voted_at := -1  # #26: frame we voted Rematch (the host votes at the final whistle)
 var rematch_vote_us := -1
 var rematch_frame := -1      # frame the host's `rematch` event arrived
+var aid_before_rematch := -1
 var rematch_after := -1.0    # s from our vote to the host's go
 var team_before := -1
 var seq_at_rematch := 0
@@ -199,6 +203,8 @@ func _on_event(n: String, _d: Dictionary) -> void:
 		check(line.get("car", 0.0) == 1.0 and line.get("rush_yds", 0.0) == 7.0,
 			"QB's network award includes the fumbled keeper and excludes the previous player's run")
 	if n == "rematch":
+		aid_before_rematch = aid
+		aid = main.my_id   # #695: a Shuffle moves us without a welcome; our acks follow the new athlete
 		rematch_frame = f
 		rematch_after = (Time.get_ticks_usec() - rematch_vote_us) / 1e6
 		seq_at_rematch = echoed_input_seq
@@ -254,6 +260,12 @@ func _physics_process(_dt: float) -> bool:
 	if aid >= 0 and main.input_override == Vector2(1, 0) and last_server_x != INF and main.world.phase == 0:
 		if main.world.get_athlete(aid).position.x - last_server_x > 0.02:
 			lead_samples += 1
+	if got_snap_event and not saw_snap_hike and main.world.phase == main.World.Phase.LIVE:
+		var center = main.world.find_role(main.world.offense_team, main.Athlete.Role.C)
+		if center != null:
+			var pose = main.views[center.id].pose
+			saw_snap_hike = pose != null and pose.hike_weight > 0.4 \
+				and main.ball_view.global_position.y < main.T.BALL_CARRY_HEIGHT - 0.08
 	if got_opening_tip and replay_start_frame < 0 and main.world.phase == main.World.Phase.DEAD:
 		_key(KEY_V)
 		check(main.replay_active and not main.replay.last_play().is_empty(), "V opens the host's first finished down")
@@ -267,6 +279,10 @@ func _physics_process(_dt: float) -> bool:
 			"joiner paused the clip and stopped sending movement")
 		check(main.replay.frames.size() == replay_frame_count + 12 / main.Replay.FRAME_EVERY,
 			"joiner continued recording during twelve ticks of replay")
+		var recorded: PackedFloat64Array = main.replay.scoreboard.at(main.replay.frames.size() - 1)
+		check(not recorded.is_empty() and recorded[ScoreColumn.HOME] == main.series.score[0]
+			and recorded[ScoreColumn.AWAY] == main.series.score[1] and recorded[ScoreColumn.POSSESSION] == main.world.possession_team(),
+			"joiner records the current host score and possession while its clip is paused")
 		if main.replay_active:
 			_key(KEY_V)
 	# After the first play ends and the next presnap begins, try an illegal defense snap.
@@ -319,6 +335,7 @@ func _physics_process(_dt: float) -> bool:
 		check(lead_samples > 10, "own athlete predicted ahead of server state (%d frames)" % lead_samples)
 		check(replay_start_frame >= 0 and f > replay_start_frame + 12, "instant replay exercised on the connected joiner")
 		check(saw_live and got_snap_event, "host auto-snap reached client (snapshot LIVE + reliable event)")
+		check(saw_snap_hike, "the joiner draws the snap below carry height while the center follows through")
 		check(got_opening_tip and not got_opening_interception, "host's opening short pass reaches the client as a breakup")
 		check(opening_dead_snapshots >= 4, "snapshots continue through the host's instant replay (%d)" % opening_dead_snapshots)
 		check(opening_play_clock > 0.0 and opening_play_clock <= 4.0,
@@ -365,7 +382,7 @@ func _physics_process(_dt: float) -> bool:
 		_quit_quietly(0 if ok else 1)
 	return false
 
-## #26: at FINAL the vote is open to both humans; our R makes it 2 of 2 with the host's.
+## #26: at FINAL the vote is open to both humans; our F (#695: Shuffle) makes it 2 of 2 with the host's.
 func _vote_rematch() -> void:
 	check(main.rematch.shown.get("of") == 2 and main.rematch.layer.visible,
 		"the host's rematch vote reached the client at FINAL (%s)" % str(main.rematch.shown))
@@ -373,19 +390,21 @@ func _vote_rematch() -> void:
 	rematch_voted_at = f
 	rematch_vote_us = Time.get_ticks_usec()
 	var ev := InputEventKey.new()
-	ev.keycode = KEY_R   # the vote key: dash's (does nothing after the whistle)
+	ev.keycode = KEY_F   # the Shuffle key: dive's (does nothing after the whistle)
 	ev.pressed = true
 	main.rematch._unhandled_key_input(ev)
-	check(main.rematch.voted and main.rematch.holds(), "R votes Rematch, and the post-game holds for the vote")
+	check(main.rematch.voted and main.rematch.shuffle and main.rematch.holds(), "F votes Shuffle, and the post-game holds for the vote")
 
-## #26: the vote passed and the host started a new match on this session: same athlete and
-## team, a fresh 0-0 match, our #88 look kept, and the host still taking our inputs.
+## #26/#695: the Shuffle passed and the host started a new match on this session: the host rated
+## us 1500 (itself unrated), so the draft moved us from team 1 to team 0 on a new athlete with no
+## new welcome; a fresh 0-0 match, our #88 look kept, and the host still taking our inputs.
 func _check_rematch() -> void:
 	check(rematch_frame >= 0 and rematch_after >= 0.0 and rematch_after < 10.0,
 		"2 of 2 voted: the host started the rematch %.2f s after our vote" % rematch_after)
+	var old_aid := aid_before_rematch
 	var me = main.world.get_athlete(aid)
-	check(main.my_id == aid and main.controlled_id == aid and main.net.my_athlete == aid and me != null and me.team == team_before,
-		"the rematch keeps us on athlete %d, team %d (my_id %d)" % [aid, team_before, main.my_id])
+	check(aid == main.my_id and aid != old_aid and main.controlled_id == aid and main.net.my_athlete == aid and me != null and me.team == 0 and team_before == 1,
+		"the Shuffle re-drafted us by rating: athlete %d team %d -> athlete %d team %d" % [old_aid, team_before, aid, me.team if me else -1])
 	check(main.series.score == [0, 0] and not main.series.is_final() and main.postgame == null and not main.rematch.layer.visible,
 		"the rematch is a fresh match: 0-0, not final, post-game and vote closed")
 	check(main.views[aid].number_text == "88", "our #88 look carried into the rematch (%s)" % main.views[aid].number_text)

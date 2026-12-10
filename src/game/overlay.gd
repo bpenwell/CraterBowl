@@ -46,6 +46,8 @@ var team_tab: Array = []     # ColorRect per team
 var poss: Array = []         # possession pip per team
 var timeout_meters: Array[Control] = []   # #133: drawn available/used bars, one per timeout
 var clock_l: Label
+var clock_start_div: ColorRect
+var clock_end_div: ColorRect
 var down_l: Label
 var play_clock_l: Label
 var play_clock_div: ColorRect
@@ -82,8 +84,7 @@ var _prev := {}
 const TEXT_HZ := 20.0
 var _text_t := 0.0
 var _was_pre_game := true
-## Dead-ball summary (#116): what the last play did, from the world events.
-var _play := {}
+var _summary := preload("res://src/game/play_summary.gd").new()   # dead-ball line (#116)
 
 func _ready() -> void:
 	layer = 5
@@ -178,12 +179,14 @@ func _build_scorebug() -> void:
 		row.add_child(cell)
 		if t == 0:
 			row.add_child(_divider())
-	row.add_child(_divider())
+	clock_start_div = _divider()
+	row.add_child(clock_start_div)
 	clock_l = _label(22, Color.WHITE, 700)
 	clock_l.custom_minimum_size.x = Mats.ui_font(700).get_string_size("Q4 0:00", 0, -1, 22).x   # widest live clock (quarters <= 3:00): counting doesn't move the row (#600)
 	clock_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	row.add_child(clock_l)
-	row.add_child(_divider())
+	clock_end_div = _divider()
+	row.add_child(clock_end_div)
 	# Down & distance takes the slack, so the bug keeps one width whether or not the play
 	# clock is up; the clock cell and its divider hide together (no empty cell, no stray rule).
 	down_l = _label(22, Color(1.0, 0.86, 0.35), 700)
@@ -386,10 +389,10 @@ func on_event(n: String, d: Dictionary) -> void:
 			var credit := float(d.get("progress", 0.0))
 			if credit >= T.FORWARD_PROGRESS_BANNER:
 				show_banner("FORWARD PROGRESS", "+%d YD" % maxi(1, roundi(credit)), ACCENT, 1.6)
-		"kick_blocked": show_banner(_blocked_kick(), "", ALERT)
+		"kick_blocked": show_banner(_summary.blocked_kick(), "", ALERT)
 		"recovery":   # the first pickup of a blocked kick is a return or the kicker's ball, not a TURNOVER (#607)
 			var blk: bool = d.get("blocked_kick", false)
-			show_banner(_blocked_kick() if blk else "RECOVERED", "RECOVERED" if blk else ("TURNOVER" if d.get("turnover", false) else ""), ACCENT)
+			show_banner(_summary.blocked_kick() if blk else "RECOVERED", "RECOVERED" if blk else ("TURNOVER" if d.get("turnover", false) else ""), ACCENT)
 		"explode": show_banner("BALL EXPLODED", "", ALERT, 1.6)
 		"clock_warning": show_banner("ONE-MINUTE WARNING", "", ACCENT)
 		"timeout":
@@ -404,43 +407,16 @@ func on_event(n: String, d: Dictionary) -> void:
 			_show_flag(Penalties.ruling(d))
 		"penalty":
 			_show_flag(str(d.get("ruling", "")))
-	_track_play(n, d)
+	_summary.track(n, d, _last_world)
 
 func _show_flag(text: String) -> void:
 	flag_l.text = text
 	flag_pill.visible = text != ""
 
-## The replay's words for a block (#578): BLOCKED PUNT, or BLOCKED KICK for a field goal or PAT.
-func _blocked_kick() -> String:
-	return "BLOCKED PUNT" if _play.get("kick", "") == "punt" else "BLOCKED KICK"
-
-## Remember what the current play did, for the dead-ball summary.
-func _track_play(n: String, d: Dictionary) -> void:
-	var w = _last_world
-	match n:
-		"snap":
-			_play = {"los": w.los_y if w else 0.0, "off": w.offense_team if w else 0,
-				"qb": int(d.get("qb", -1)), "kick": w.kick_play if w else "", "pass": false, "tags": []}
-		"throw":
-			_play["pass"] = true
-		"interception":
-			_play["tags"] = ["INTERCEPTION"]
-		"kick_blocked":
-			_play["tags"] = [_blocked_kick()]
-		"recovery":
-			if d.get("turnover", false) and not d.get("blocked_kick", false):
-				_play["tags"] = ["FUMBLE LOST"]
-		"tackle", "out_of_bounds":
-			_play["end"] = n
-			_play["carrier"] = int(d.get("carrier", -1))
-			_play["team"] = int(d.get("team", -1))
-			_play["spot"] = d.get("spot", null)
-	if d.has("clock_play"):   # #91: the dead-ball line says SPIKE / KNEEL, not INCOMPLETE / SACK
-		_play["tags"] = [str(d["clock_play"]).to_upper()]
-
 # --- per frame --------------------------------------------------------------
 
 var _last_world
+var _replay_scorebug := preload("res://src/game/replay_scorebug.gd").new()
 
 func refresh(main, delta: float) -> void:
 	var s = main.series
@@ -464,9 +440,17 @@ func refresh(main, delta: float) -> void:
 	if pre_game or s == null:
 		_was_pre_game = true
 		return
+	if main.replay_active:
+		banner_t = 0.0   # #567: the online match can keep running under the replay
+		_animate_banner(delta)
+		_replay_scorebug.refresh(self, main.replay.scoreboard.at(main.replay.time), main.TEAM_COLORS)
+		return
+	if _replay_scorebug.active:
+		_replay_scorebug.restore(self)
+		_text_t = 0.0
+		_prev.clear()
 	_refresh_picker(main, final)
 	scoreboard.visible = main.scoreboard_held
-	if main.replay_active: banner_t = 0.0   # #567: no live banner over a replay (online the match runs on under it)
 	_animate_banner(delta)
 	_text_t -= delta
 	if _text_t > 0.0 and not _was_pre_game:
@@ -554,12 +538,15 @@ func _refresh_field_position(main, final: bool) -> void:
 	field_strip.visible = show_spot and s.state == main.Match.State.SCRIMMAGE and not main.world.is_chaos()
 	if not show_spot:
 		return
-	var yard := roundi(d.los)
-	var length := roundi(d.goal)
-	var territory: int = d.offense_team if yard * 2 < length else 1 - d.offense_team
+	set_field_position(d.los, d.goal, d.offense_team, d.first_down_y)
+
+func set_field_position(los: float, goal: float, offense: int, first_down: float) -> void:
+	var yard := roundi(los)
+	var length := roundi(goal)
+	var territory := offense if yard * 2 < length else 1 - offense
 	spot_l.text = "MIDFIELD" if yard * 2 == length else "%s %d" % [TEAM_ABBR[territory], mini(yard, length - yard)]
 	if field_strip.visible:
-		var marks := Vector2(d.los, d.first_down_y) / float(d.goal)
+		var marks := Vector2(los, first_down) / goal
 		if marks != field_marks:
 			field_marks = marks
 			field_strip.queue_redraw()
@@ -667,39 +654,9 @@ func _refresh_me(main) -> void:
 		for circle in move_circles:
 			circle.queue_redraw()
 
-## Short player-facing dead-ball line ("TACKLED · +3", "SACK · -5", "INCOMPLETE") instead
-## of the raw whistle code (#116). Offense attacks +y, so yards = spot - line of scrimmage.
+## Short player-facing dead-ball line ("TACKLED · +3", "SACK · -5") for whistle `code` (#116).
 func whistle_summary(code: String, w) -> String:
-	if code == "":
-		return ""
-	var tags: Array = _play.get("tags", [])
-	if not tags.is_empty():
-		return str(tags[0])
-	match code:
-		"INCOMPLETE", "BREAKUP":
-			return "INCOMPLETE" if code == "INCOMPLETE" else "PASS BROKEN UP"
-		"EXPLODE":
-			return "BALL EXPLODED"
-		"TOUCHBACK":
-			return "TOUCHBACK"
-		"DOWNED":
-			return "KICK DOWNED"
-		"FIELD GOAL GOOD":
-			return "FIELD GOAL IS GOOD"
-		"FIELD GOAL NO GOOD":
-			return "FIELD GOAL MISSED"
-	var label: String = {"TACKLE": "TACKLED", "OUT OF BOUNDS": "OUT OF BOUNDS"}.get(code, code)
-	var spot = _play.get("spot", null)
-	var scrimmage: bool = str(_play.get("kick", "")) == "" and _play.has("los")
-	if code not in ["TACKLE", "OUT OF BOUNDS"] or not scrimmage or not spot is Vector2 or int(_play.get("team", -1)) != int(_play.get("off", -2)):
-		return label
-	var y: float = spot.y
-	if w != null:
-		y = clampf(y, w.field.goal_line_a(), w.field.goal_line_b())
-	var yd := roundi(y - float(_play["los"]))
-	if code == "TACKLE" and yd < 0 and not _play.get("pass", false) and int(_play.get("carrier", -1)) == int(_play.get("qb", -2)):
-		label = "SACK"
-	return "%s  ·  %s" % [label, "NO GAIN" if yd == 0 else ("%+d" % yd)]
+	return _summary.line(code, w)
 
 ## Bottom stack: scorebug centered on the bottom edge, movement meters to its left with
 ## their bottoms lined up, status pill on its top-left corner.

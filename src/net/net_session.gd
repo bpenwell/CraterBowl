@@ -33,6 +33,7 @@ const HELLO_TIMEOUT := 5.0      # s: server refuses a peer that never says hello
 # #55: `act` + `lact` a peer may queue per second. A real client sends one per non-echo key press or
 # menu click, plus 4 `lact` in one frame on joining; why 30: docs/design/netcode.md "Rate limits".
 const ACTION_RATE_MAX := 30
+const DUEL_ATHLETES := 3       # a 1v1 Catching world (#698): the QB, the host's catcher, the rival
 
 enum Mode { OFFLINE, SERVER, CLIENT }
 
@@ -50,6 +51,7 @@ var match_size := 7            # server: sent in welcome
 var match_mode := "classic"    # server: sent in welcome
 var host_size := 7             # client: host's match size from welcome
 var host_mode := "classic"     # client: host's ruleset from welcome
+var host_athletes := 14        # client: athletes in the host's world (snapshot size)
 var lobby_mode := false        # server: joiners wait in the lobby (no athlete) until start
 var lobby                      # server: Lobby (set by main)
 var lobby_actions: Array = []  # server: [[peer_id, action], ...]
@@ -240,6 +242,21 @@ func set_assignment(id: int, aid: int) -> void:
 	peer_athlete[id] = aid
 	_send(id, {"k": "welcome", "aid": aid, "size": match_size, "mode": match_mode, "v": protocol_version}, true)
 
+## Server (#695 Shuffle rematch): move peers onto new athletes (`moves`: old athlete -> new) without
+## a `welcome`; the `rematch` event tells each client, and its input seq carries on, so its ack moves
+## with it. Every athlete involved drops its queue first, so nobody inherits another peer's seq.
+func move_athletes(moves: Dictionary) -> void:
+	var acks := {}   # new athlete -> its mover's last consumed seq
+	for id in peer_athlete:
+		var aid: int = peer_athlete[id]
+		if moves.has(aid):
+			if _input_acks.has(aid):
+				acks[moves[aid]] = _input_acks[aid]
+			peer_athlete[id] = moves[aid]
+	for aid in moves.keys() + moves.values():
+		_clear_inputs(aid)
+	_input_acks.merge(acks, true)
+
 ## Server: one reliable event for one peer (#513: catching up a peer seated mid-match).
 func send_event(id: int, n: String, d: Dictionary) -> void:
 	if mode == Mode.SERVER:
@@ -401,20 +418,23 @@ func _on_packet(from: int, bytes: PackedByteArray) -> void:
 				var aid = msg.get("aid")
 				if not (size is int and size in [3, 5, 7]):
 					return
-				if not (rules is String and rules in ["classic", "chaosball"]):
+				if not (rules is String and rules in ["classic", "chaosball", "duel"]):
 					return
 				# Chaosball always creates a 3v3 world, independently of the supplied size.
 				var team_size: int = 3 if rules == "chaosball" else size
-				if not (aid is int and aid >= 0 and aid < team_size * 2):
+				# 1v1 Catching (#698, src/sim/catch_duel.gd): the QB and the two catchers.
+				var athletes: int = DUEL_ATHLETES if rules == "duel" else team_size * 2
+				if not (aid is int and aid >= 0 and aid < athletes):
 					return
 				host_size = team_size
+				host_athletes = athletes
 				host_mode = rules
 				my_athlete = aid
 				welcomed.emit(my_athlete)
 		"snap":
 			var tick = msg.get("t")
 			if (mode == Mode.CLIENT and from == 1 and tick is int and tick > last_snapshot_tick
-					and P.valid_snapshot(msg, host_size * 2)):
+					and P.valid_snapshot(msg, host_athletes)):
 				last_snapshot_tick = tick
 				snapshot_received.emit(msg)
 		"ev":

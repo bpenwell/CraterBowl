@@ -36,6 +36,7 @@ const MAX_CUES := 6
 const NEUTRAL := Color(0.92, 0.94, 1.0)
 
 var cues := LineCues.new()
+var _cue_layout := preload("res://src/game/contact_cue_layout.gd").new()
 var bars: Array = []          # MeshInstance3D pool
 var labels: Array = []        # Label3D pool
 var shown_pairs: Array = []   # [[blocker, defender]] per visible bar, in pool order (tests)
@@ -108,6 +109,9 @@ func on_frame(delta: float) -> void:
 			continue
 		s["t"] += delta
 		_place_cue(i, views)
+	var viewport := get_viewport()
+	if viewport != null:
+		_cue_layout.arrange(labels, viewport.get_camera_3d())
 
 func _place_bars(views: Array) -> void:
 	for i in shown_pairs.size():

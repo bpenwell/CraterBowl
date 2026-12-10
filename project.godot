@@ -1,7 +1,15 @@
 ; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
 config_version=5
 
 [application]
+
 config/name="Crater Bowl"
 config/description="Arcade online football on the Moon."
 config/version="0.1.0"
@@ -9,17 +17,18 @@ run/main_scene="res://scenes/menu.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="crater-bowl"
 config/features=PackedStringArray("4.3")
+run/flush_stdout_on_print=true
 boot_splash/bg_color=Color(0.027, 0.031, 0.059, 1)
 boot_splash/image="res://assets/brand/logo_stacked.png"
 boot_splash/fullsize=false
-boot_splash/use_filter=true
 config/icon="res://assets/brand/icon_256.png"
-run/flush_stdout_on_print=true
 
 [autoload]
+
 Launch="*res://src/ui/launch.gd"
 
 [display]
+
 window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
@@ -27,7 +36,8 @@ window/stretch/aspect="expand"
 
 [physics]
 
-common/physics_ticks_per_second=60
+common/physics_ticks_per_second.editor=60
+common/physics_ticks_per_second.template=60
 
 [rendering]
 

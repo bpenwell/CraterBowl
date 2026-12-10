@@ -151,6 +151,26 @@ func test_host_bounds_each_input_queue_and_clears_it_with_assignment() -> void:
 	assert_eq(host.take_input(4).get("seq"), 1, "the new assignment starts a new sequence")
 	host.free()
 
+## #695: a Shuffle rematch swaps two peers' athletes with no `welcome`, so each client's seq carries
+## on: its ack moves with it, nobody inherits the other's (higher) seq, and stale backlogs drop.
+func test_move_athletes_carries_each_peer_own_ack() -> void:
+	var host := _input_host()   # peer 2 on athlete 0
+	host.set_assignment(3, 5)
+	_receive_input(host, 40, Vector2.UP)
+	_receive_input(host, 7, Vector2.UP, 3)
+	host.take_input(0)
+	host.take_input(5)
+	_receive_input(host, 41, Vector2.LEFT)   # still queued for athlete 0 at the move
+	host.move_athletes({0: 5, 5: 0, 9: 1})   # the host's own athlete 9 moves too: no peer on it
+	assert_eq(host.peer_athlete, {2: 5, 3: 0}, "the two peers swap athletes")
+	assert_eq(host.acks(), {5: 40, 0: 7}, "each ack follows its peer")
+	assert_eq(host.take_input(5), {}, "the old athlete's backlog doesn't follow")
+	_receive_input(host, 8, Vector2.DOWN, 3)
+	assert_eq(host.take_input(0).get("seq"), 8, "peer 3's next input counts on athlete 0, though peer 2 had acked 40 there")
+	_receive_input(host, 40, Vector2.DOWN)
+	assert_eq(host.take_input(5), {}, "peer 2's stale input stays stale on its new athlete")
+	host.free()
+
 ## #645: each seated peer gets its own input ack and nobody else's, so a snapshot doesn't grow
 ## 16 bytes per client (13 clients pushed a 7v7 snapshot past ENet's MTU).
 func test_each_peer_snapshot_carries_only_its_own_ack() -> void:

@@ -1054,11 +1054,11 @@ func _check_same_name_awards() -> void:
 	check(main.world.phase == main.World.Phase.LIVE, "same-name awards fixture snaps through Space")
 	main.world.event.emit("touchdown", {"carrier": main.my_id, "spot": Vector2(26, 100), "team": 0, "points": 6})
 	main.series.score = [7, 0]
-	var awards: Dictionary = main._match_awards({main.my_id: 1024.0, rival: 976.0})
+	var awards: Dictionary = main.awards._match_awards({main.my_id: 1024.0, rival: 976.0})
 	check(awards["xp"] == {main.my_id: 175, rival: 100}, "each same-named player gets their own XP")
 	var ctx: Dictionary = awards["ctx"]
 	check(ctx[main.my_id]["won"] and not ctx[rival]["won"], "only the winner gets the win bonus")
-	check(main.Achievements.earned("first_td", ctx[main.my_id]) and not main.Achievements.earned("first_td", ctx[rival]),
+	check(main.awards.Achievements.earned("first_td", ctx[main.my_id]) and not main.awards.Achievements.earned("first_td", ctx[rival]),
 		"only the scorer meets First Touchdown")
 	check(ctx[main.my_id]["rating"] == 1024.0 and ctx[rival]["rating"] == 976.0,
 		"ranked achievement context follows the player's own rating")

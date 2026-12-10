@@ -71,9 +71,9 @@ static func ball_on_tee(w) -> bool:
 
 ## Called by presentation._process (after main has placed the views and camera), before
 ## the ball's own update: main has drawn the ball at its sim (interpolated) position.
-func update(main, w) -> void:
+func update(main, w, rec: Dictionary) -> void:
 	_update_meter(main)
-	_update_tee(main, w)
+	_update_tee(main, w, rec)
 	_update_launch(main, w)
 
 ## The kick event (presentation.on_event): swing the kicker's leg (#424) and start the
@@ -132,18 +132,29 @@ func set_steps(n: int) -> void:
 	pushes += 1
 	_meter_mat.set_shader_parameter("lit", n)
 
-func _update_tee(main, w) -> void:
-	var show: bool = w.kick_play == "kickoff" and not main.replay_active
-	tee.visible = show
-	if not show:
+func _update_tee(main, w, rec: Dictionary) -> void:
+	if not rec.is_empty():
+		var holder: int = rec.holder_id
+		var spot = rec.kickoff_spot
+		if rec.on_tee and holder >= 0 and holder < main.views.size():
+			_place_tee(main.views[holder].global_position)
+		elif spot is Vector2 and spot.is_finite():
+			_place_tee(Vector3(spot.x, 0, -spot.y))
+		else:
+			tee.hide()
+		return
+	if w.kick_play != "kickoff":
+		tee.hide()
 		return
 	if ball_on_tee(w):
-		# Follow the kicker's drawn (interpolated) feet until he kicks.
-		var kv: Node3D = main.views[w.ball.holder_id]
-		tee.global_position = Vector3(kv.global_position.x - TEE_SIDE, TEE_HEIGHT * 0.5, kv.global_position.z - TEE_AHEAD)
+		_place_tee(main.views[w.ball.holder_id].global_position)
 	else:
 		# Kicked: the tee stays where the ball left it for the rest of the play.
-		tee.global_position = Vector3(w.kick_spot.x - TEE_SIDE, TEE_HEIGHT * 0.5, -(w.kick_spot.y + TEE_AHEAD))
+		_place_tee(Vector3(w.kick_spot.x, 0, -w.kick_spot.y))
+
+func _place_tee(origin: Vector3) -> void:
+	tee.global_position = Vector3(origin.x - TEE_SIDE, TEE_HEIGHT * 0.5, origin.z - TEE_AHEAD)
+	tee.show()
 
 ## The ball's transform standing on the tee: long axis up, tipped back toward the kicker.
 func ball_transform() -> Transform3D:
