@@ -3,9 +3,16 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 GODOT="${GODOT:-godot}"
-"$GODOT" --headless --path . --import >/dev/null 2>&1 || true
-"$GODOT" --headless --path . -s res://tests/run_tests.gd 2>&1 | tee .test-output.log
+# Hang guards (#780): measured 141 s for the suite, so the caps are generous. Override with UNIT_TIMEOUT (seconds).
+UNIT_TIMEOUT="${UNIT_TIMEOUT:-900}"
+timeout "$UNIT_TIMEOUT" "$GODOT" --headless --path . --import >/dev/null 2>&1
+[ $? -eq 124 ] && { echo "UNIT FAIL: import timed out after ${UNIT_TIMEOUT}s (godot --import hung)"; exit 1; }
+timeout "$UNIT_TIMEOUT" "$GODOT" --headless --path . -s res://tests/run_tests.gd 2>&1 | tee .test-output.log
 status=${PIPESTATUS[0]}
+if [ "$status" -eq 124 ]; then
+  tail -20 .test-output.log
+  echo "UNIT FAIL: tests/run_tests.gd timed out after ${UNIT_TIMEOUT}s, a test is hung (log: .test-output.log)"; exit 1
+fi
 if grep -qE "SCRIPT ERROR|Parse Error|still in use at exit" .test-output.log; then echo "Script errors or leaks detected"; exit 1; fi
 # Engine errors (e.g. the dummy renderer's `Parameter "m" is null`, #179) don't fail a test
 # by themselves, so fail the run here. Each one prints before the PASS/FAIL line of its test.
