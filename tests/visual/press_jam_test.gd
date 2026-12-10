@@ -33,6 +33,7 @@ func _run() -> void:
 	game.configure(7)
 	game.pov_enabled = false
 	game.ai.offense_enabled = false
+	game.ai.defense_enabled = false   # nobody rushes the QB: the play stays live for the later scenarios
 	game.series.huddles = false
 	game.series.start(1, 40.0)   # the bots have the ball: you defend
 	world = game.world
@@ -66,6 +67,7 @@ func _run() -> void:
 	# RELEASE: let the stumble and its immunity pass, re-arm, then dash through the windup.
 	await _ticks(45)
 	cb.jam_used = false
+	check(Press.open(world), "the play is still open for a second jam (phase %d)" % world.phase)
 	cb.position = wr.position + Vector2(0.0, 1.0)
 	cb.velocity = Vector2.ZERO
 	wr.velocity = Vector2.ZERO
