@@ -5,6 +5,8 @@ extends "res://tests/visual/harness.gd"
 ## --fixed-fps 60), from a fixed camera beside the pair:
 ## - press-jam-windup: 0.1 s into the windup, your hands up (the `blocking` pose the WR reads).
 ## - press-jam: 0.25 s after the hit, the WR stumbling and the JAM cue (your team's colour) settled.
+## - press-release: the WR dashes through a fresh windup; the CB stumbles under the RELEASE cue.
+## - press-whiff: a fresh press at a WR 3 yd away; the CB bobbles under the WHIFF cue.
 const Tick := preload("res://src/sim/tick.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const Controls := preload("res://src/ui/controls.gd")
@@ -61,6 +63,37 @@ func _run() -> void:
 	check(wr.is_stumbling() and wr.stumble_tier == Athlete.Stumble.STUMBLE, "the WR stumbles")
 	check(game.line_hud.cue_log == ["JAM"], "one cue: JAM (%s)" % str(game.line_hud.cue_log))
 	await capture("press-jam")
+	# RELEASE: let the stumble and its immunity pass, re-arm, then dash through the windup.
+	await _ticks(45)
+	cb.jam_used = false
+	cb.position = wr.position + Vector2(0.0, 1.0)
+	cb.velocity = Vector2.ZERO
+	wr.velocity = Vector2.ZERO
+	_aim(cb, wr)
+	_grab(true)
+	await _ticks(WINDUP_SHOT)
+	check(world.evade(wr.id, false, Vector2(0, 1)), "the WR dashes at the windup")
+	await _ticks(Press.windup_ticks() - WINDUP_SHOT + 1)
+	_grab(false)
+	await _ticks(AFTER_HIT - 1)
+	check(jams.size() == 2 and jams[1]["outcome"] == "release", "the dash beats the jam: %s" % str(jams))
+	check(cb.is_stumbling(), "the CB stumbles")
+	check(game.line_hud.cue_log == ["JAM", "RELEASE"], "cue: RELEASE (%s)" % str(game.line_hud.cue_log))
+	await capture("press-release")
+	# WHIFF: the WR is out of reach.
+	await _ticks(45)
+	wr.velocity = Vector2.ZERO
+	cb.jam_used = false
+	cb.velocity = Vector2.ZERO
+	cb.position = wr.position + Vector2(0.0, 3.0)
+	_aim(cb, wr)
+	_grab(true)
+	await _ticks(Press.windup_ticks() + 1)
+	_grab(false)
+	await _ticks(AFTER_HIT - 1)
+	check(jams.size() == 3 and jams[2]["outcome"] == "whiff", "nobody in reach: %s" % str(jams))
+	check(game.line_hud.cue_log == ["JAM", "RELEASE", "WHIFF"], "cue: WHIFF (%s)" % str(game.line_hud.cue_log))
+	await capture("press-whiff")
 	finish()
 
 func _grab(down: bool) -> void:

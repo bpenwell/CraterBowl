@@ -112,8 +112,8 @@ time against it. Rules in `src/sim/press.gd`, numbers in `tuning.gd` (`JAM_*`).
 |---|---|---|---|---|---|---|
 | Normal (no bot jams: same as before) | 409 | 70.6 | 42 | 11.03 | 491 | 0 / 0 / 0 |
 | Hard, before (`--jam=0`) | 375 | 83.7 | 15 | 11.28 | 686 | 0 / 0 / 0 |
-| Hard, after | 425 | 76.3 | 42 | 11.05 | 559 | 103 / 211 / 17 |
-| Worst case: every CB jams every snap, Normal | 461 | 65.4 | 84 | 10.16 | 402 | 503 / 408 / 57 |
+| Hard, after | 417 | 77.5 | 34 | 10.58 | 576 | 111 / 205 / 15 |
+| Worst case: every CB jams every snap, Normal | 440 | 59.1 | 93 | 10.63 | 422 | 477 / 424 / 61 |
 | Every CB jams, receivers never release | 400 | 69.4 | 62 | 10.98 | 556 | 830 / 0 / 42 |
 
   What moves is interceptions: a jammed receiver is behind the bot QB's timing (and a pressing CB sits in his hip

@@ -27,7 +27,7 @@ static func open(w) -> bool:
 
 static func can_jam(w, a) -> bool:
 	return a.team != w.offense_team and a.role in JAMMERS and not a.jam_used and a.can_act() \
-		and a.move_t <= 0.0 and not a.is_jumping()
+		and a.engaged_with < 0 and a.move_t <= 0.0 and not a.is_jumping()
 
 ## The receiver `a`'s jam would hit now: the nearest one in reach and in the zone, else null.
 ## One in a dash or spin counts out to twice the reach: his release took him past the hands.
@@ -36,7 +36,7 @@ static func target(w, a):
 	var bd := INF
 	for r in w.athletes:
 		if r.team != w.offense_team or r.role == Athlete.Role.QB or not w.is_eligible_receiver(r) \
-				or w.ball.is_held_by(r.id) or not r.can_act() or r.is_jumping() or r.position.y > w.los_y + T.JAM_DEPTH:
+				or w.ball.is_held_by(r.id) or not r.can_act() or r.is_jumping() or r.trip_immune_t > 0.0 or r.position.y > w.los_y + T.JAM_DEPTH:
 			continue
 		var d: float = r.position.distance_to(a.position)
 		if d <= T.JAM_REACH * (2.0 if r.move_t > 0.0 else 1.0) and d < bd:
@@ -75,7 +75,7 @@ static func _land(w, a) -> void:
 		r.velocity *= T.JAM_KNOCK
 		w.event.emit("jam", {"by": a.id, "id": r.id, "outcome": "jam"})
 
-## Bot defender `a` in coverage: on `chance` of plays (hashed: same play, same answer) he takes
+## Bot defender `a` in coverage: on `chance` of plays (hashed with the play serial: same play, same answer; a repeat from the same spot rolls again) he takes
 ## the nearest receiver within JAM_ENGAGE at the line, steps to where the receiver is going and
 ## presses Grab once he is within JAM_REACH + JAM_BOT_LEAD, chasing that spot through the windup.
 ## Only for JAM_BOT_WINDOW after the snap; then (or with no try left, the zone closed, nobody
@@ -90,7 +90,7 @@ static func bot_input(w, a, chance: float) -> Dictionary:
 				and o.position.y <= w.los_y + T.JAM_DEPTH and o.position.distance_to(a.position) < rd:
 			rd = o.position.distance_to(a.position)
 			r = o
-	if r == null or posmod(hash([a.id, r.id, roundi(w.los_y * 10.0)]), 100) >= chance * 100.0:
+	if r == null or posmod(hash([a.id, r.id, roundi(w.los_y * 10.0), a.jam_serial]), 100) >= chance * 100.0:
 		return {}
 	var t: float = a.jam_ticks / Tick.HZ if a.jam_ticks > 0 else T.JAM_WINDUP
 	var to: Vector2 = r.position + r.velocity * t - a.position
@@ -107,6 +107,6 @@ static func release(w, r, chance: float, dir: Vector2) -> bool:
 		if d.jam_ticks <= 0 or d.jam_ticks > react or d.team == r.team \
 				or d.position.distance_to(r.position) > T.JAM_REACH + 1.0:
 			continue
-		if posmod(hash([r.id, d.id, roundi(w.los_y * 10.0)]), 100) < chance * 100.0:
+		if posmod(hash([r.id, d.id, roundi(w.los_y * 10.0), r.jam_serial]), 100) < chance * 100.0:
 			return w.evade(r.id, false, dir)
 	return false

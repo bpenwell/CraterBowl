@@ -177,3 +177,30 @@ func test_all_bot_drive_jams_only_on_hard() -> void:
 			assert_eq(total, 0, "Normal bots: no jams (%s)" % str(jams))
 		else:
 			assert_true(jams.get("jam", 0) > 0 and jams.get("release", 0) > 0, "Hard bots jam and release (%s)" % str(jams))
+
+## Trip immunity (#389) holds for jams too: two defenders on one receiver, only one hit lands.
+func test_second_jam_on_the_same_receiver_is_immune() -> void:
+	var w := _world()
+	w.add_athlete(1, R.CB, Vector2(CX - 9.0, LOS - 0.3))   # id 4: a second press on the WR
+	_step(w, {CB: {"block": true}, 4: {"block": true}}, Press.windup_ticks() + 1)
+	var jams := events.filter(func(e): return e["outcome"] == "jam")
+	assert_eq(jams.size(), 1, "only one jam lands (%s)" % str(events))
+	assert_true(Press.target(w, w.get_athlete(4)) == null, "a receiver in his stumble's immunity is not a target")
+
+## An engaged defender (locked with a blocker) can't start a jam.
+func test_engaged_defender_cannot_jam() -> void:
+	var w := _world()
+	var cb := w.get_athlete(CB)
+	assert_true(Press.can_jam(w, cb), "free: can jam")
+	cb.engaged_with = DL
+	assert_true(not Press.can_jam(w, cb), "engaged: cannot")
+
+## The bot's roll mixes in the play serial: the same spot on later plays doesn't repeat itself.
+func test_bot_jam_roll_varies_across_plays() -> void:
+	var w := _world()
+	var cb := w.get_athlete(CB)
+	var seen := {}
+	for i in 40:
+		seen[Press.bot_input(w, cb, 0.5).is_empty()] = true
+		cb.jam_serial += 1
+	assert_eq(seen.size(), 2, "over 40 plays from one spot a 50% jam both fires and doesn't")
