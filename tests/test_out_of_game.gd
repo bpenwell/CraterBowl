@@ -116,6 +116,35 @@ func test_settings_roundtrip_and_validation() -> void:
 	assert_eq(Settings.split_address("mm.x.net:25000", 1), ["mm.x.net", 25000], "host:port")
 	assert_eq(Settings.split_address("10.0.0.2", 24600), ["10.0.0.2", 24600], "default port")
 
+## #25: camera FOV, mouse sensitivity and POV passer aiming. Defaults are today's behavior, the
+## values survive a save/load (clamped when corrupt) and apply_camera() puts them in the match scene.
+func test_camera_settings_roundtrip_defaults_and_apply() -> void:
+	var m = load("res://scenes/main.tscn").instantiate()
+	var d := Settings.new()
+	assert_eq([d.camera_fov, d.mouse_sensitivity, d.pov_aim], [m.CAMERA_FOV, 1.0, true], "defaults = the built-in camera")
+	assert_eq([m.camera_fov, m.mouse_sens, m.pov_enabled], [m.CAMERA_FOV, 1.0, true], "the scene's own defaults match")
+	var path := TMP + "_camera.cfg"
+	d.camera_fov = 80.0
+	d.mouse_sensitivity = 1.75
+	d.pov_aim = false
+	assert_true(d.save(path), "saved")
+	var t := Settings.new()
+	t.load_file(path)
+	assert_eq([t.camera_fov, t.mouse_sensitivity, t.pov_aim], [80.0, 1.75, false], "roundtrip")
+	var cf := ConfigFile.new()
+	cf.set_value("camera", "fov", 500.0)
+	cf.set_value("camera", "mouse_sensitivity", -2.0)
+	cf.save(path)
+	var u := Settings.new()
+	u.load_file(path)
+	assert_eq([u.camera_fov, u.mouse_sensitivity, u.pov_aim], [Settings.FOV_MAX, Settings.SENS_MIN, true], "clamped; missing pov_aim = on")
+	DirAccess.remove_absolute(path)
+	t.apply_camera(m)
+	assert_eq([m.camera_fov, m.mouse_sens, m.pov_enabled], [80.0, 1.75, false], "apply_camera reaches the match scene")
+	assert_true(not m.pov_active(), "POV aiming off: the passer keeps the follow camera")
+	assert_eq(m.aim_zoom_fov(), 80.0, "the resting FOV is the setting")
+	m.free()
+
 func test_controls_rebind_moves_and_swaps() -> void:
 	var b := Controls.rebind({}, "snap", KEY_Y)
 	assert_eq(b, {"snap": KEY_Y}, "rebind to free key")

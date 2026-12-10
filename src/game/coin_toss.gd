@@ -258,7 +258,7 @@ func _restore() -> void:
 	if main.pres:
 		main.pres.overlay.visible = true
 	if main.camera:
-		main.camera.fov = main.CAMERA_FOV
+		main.camera.fov = main.camera_fov
 	if stage:
 		stage.visible = false
 

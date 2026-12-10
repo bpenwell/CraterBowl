@@ -83,7 +83,7 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
   `THROW_CHARGE_TIME` (0.9 s). Release throws. Keys and numbers: [CONTROLS.md "QB POV aiming"](../CONTROLS.md#qb-pov-aiming).
 - **Aim-zoom (#109):** while you hold the throw the camera FOV narrows with the charge, from 65° to 45° at full power,
   so the longest throws zoom in furthest. It eases (`1 - exp(-8·dt)`) and returns to 65° on release
-  (`main.gd aim_zoom_fov`, `AIM_ZOOM_FOV`).
+  (`main.gd aim_zoom_fov`, `AIM_ZOOM_FOV`). A Settings FOV (#25) scales both ends by the same ratio.
 - A ground reticle and a 24-dot arc preview show where the ball will come down while you can throw.
 - Once a pass is in flight, eligible receivers and defenders see a ground marker at the predicted landing point
   (#108). The thrower sees the pre-throw preview. A private-lobby host can toggle the in-flight pass marker.
