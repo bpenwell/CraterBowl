@@ -169,14 +169,14 @@ func _build_top_bar() -> void:
 	avatar.name = "Avatar"
 	avatar.custom_minimum_size = Vector2(46, 46)
 	avatar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	avatar.tooltip_text = "Locker room"
+	avatar.tooltip_text = "Profile"
 	avatar.add_theme_font_size_override("font_size", 20)
 	for st in ["normal", "hover", "pressed", "focus"]:
 		var ring := UITheme.box(Color(UITheme.NAVY, 0.9) if st == "normal" else Color(UITheme.CYAN, 0.25), UITheme.CYAN, 2, 23)
 		ring.content_margin_left = 0
 		ring.content_margin_right = 0
 		avatar.add_theme_stylebox_override(st, ring)
-	avatar.pressed.connect(func(): show_screen("locker"))
+	avatar.pressed.connect(func(): show_screen("profile"))
 	h.add_child(avatar)
 	var who := VBoxContainer.new()
 	who.add_theme_constant_override("separation", -4)
@@ -502,8 +502,7 @@ func show_screen(id: String) -> void:
 	if not home:
 		content.add_theme_constant_override("separation", 8 if id == "online" else 12)
 		call("_screen_" + id)
-		content_scroll.scroll_vertical = 0
-		content_scroll.scroll_horizontal = 0
+		content_scroll.scroll_vertical = 0; content_scroll.scroll_horizontal = 0
 
 ## Last match: result, players of the game, team stats, your line (src/ui/game_overview.gd).
 func _screen_overview() -> void:
@@ -674,12 +673,12 @@ func _screen_locker() -> void:
 	sb.value_changed.connect(func(v): _equip("number", int(v)))
 	h2.add_child(sb)
 
+func _screen_profile() -> void: load("res://src/ui/profile_page.gd").build(self)
+
 func _screen_leaders() -> void:
 	content.add_child(UITheme.heading("Leaderboards"))
 	var lb := Leaderboard.new()
 	lb.load_file(leaderboard_path)
-	var rk := Ranked.new()
-	rk.load_file(ranked_path)
 	_text("Ranked: %s" % _rating_line())
 	var pos: Array = lb.positions()
 	if pos.is_empty():
