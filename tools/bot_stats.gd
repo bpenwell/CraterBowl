@@ -1,6 +1,7 @@
 extends SceneTree
 ## Dev tool: simulate an all-bot game and print outcome stats.
-## godot --headless --path . -s res://tools/bot_stats.gd [-- --minutes=4]
+## godot --headless --path . -s res://tools/bot_stats.gd [-- --minutes=4 --size=7 --level=hard --jam=0.7 --release=0.75]
+## --jam / --release override both teams' press knobs (#35, src/sim/press.gd) after --level.
 const Tick := preload("res://src/sim/tick.gd")
 const World := preload("res://src/sim/world.gd")
 const Match := preload("res://src/sim/match.gd")
@@ -8,16 +9,25 @@ const Roster := preload("res://src/sim/roster.gd")
 const AI := preload("res://src/sim/ai.gd")
 func _initialize() -> void:
 	var minutes := 4.0
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--minutes="): minutes = float(a.split("=")[1])
-	var w := World.new(); Roster.new().build(w)
-	var m := Match.new(w); m.start(1 if OS.get_cmdline_user_args().has("--flip") else 0, 25.0)
+	var size := 7
 	var ai := AI.new()
+	var knobs := {}
+	for a in OS.get_cmdline_user_args():
+		var v: String = a.split("=")[-1]
+		if a.begins_with("--minutes="): minutes = float(v)
+		if a.begins_with("--size="): size = int(v)
+		if a.begins_with("--level="): ai.set_difficulty(v)
+		if a.begins_with("--jam=") or a.begins_with("--release="): knobs[a.trim_prefix("--").split("=")[0]] = float(v)
+	for t in 2:
+		ai.profiles[t] = ai.profiles[t].merged(knobs, true)
+	var w := World.new(); Roster.new().build(w, size)
+	var m := Match.new(w); m.start(1 if OS.get_cmdline_user_args().has("--flip") else 0, 25.0)
 	var ev := {}
 	var gains := []
 	var los0 := [25.0]
 	w.event.connect(func(n, d):
 		ev[n] = ev.get(n, 0) + 1
+		if n == "jam": ev["jam_" + d["outcome"]] = ev.get("jam_" + d["outcome"], 0) + 1
 		if n == "tackle" or n == "out_of_bounds": gains.append(snappedf(d["spot"].y - los0[0], 0.1)))
 	var dead_t := 0.0
 	for i in int(minutes * 60 * Tick.RATE):
@@ -30,5 +40,8 @@ func _initialize() -> void:
 	print("events: ", ev)
 	print("completion %%: %.0f" % (100.0 * ev.get("catch", 0) / maxf(1, throws)))
 	print("gains: ", gains)
+	print("yards/play: %.2f over %d plays" % [gains.reduce(func(a, g): return a + g, 0.0) / maxf(1, gains.size()), gains.size()])
 	print("score: ", m.score)
+	print("RAW throws=%d catch=%d int=%d plays=%d yards=%.1f points=%d jam=%d release=%d whiff=%d" % [throws, ev.get("catch", 0), ev.get("interception", 0), gains.size(),
+		gains.reduce(func(a, g): return a + g, 0.0), m.score[0] + m.score[1], ev.get("jam_jam", 0), ev.get("jam_release", 0), ev.get("jam_whiff", 0)])
 	quit()

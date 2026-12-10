@@ -95,6 +95,12 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   at `AI_SPY_BLITZ_TIME` (3.5 s) or when the QB crosses the line; others sit deep (`AI_DEEP_ZONE` 14 yd).
 - **Ball in the air:** the 2 nearest players per side break to the predicted landing point; man defenders play the receiver's hands, not the ball.
 - **Tackling:** pursuers lead the carrier and dive within `AI_DIVE_RANGE` (2 yd). Everyone chases a loose ball.
+- **Press / jam (#35, `src/sim/press.gd`):** on Hard (`jam` knob), on 35 % of plays (hashed from the CB, his receiver
+  and the LOS) a CB takes the nearest receiver within `JAM_ENGAGE` (4 yd) at the line for the first `JAM_BOT_WINDOW`
+  (1 s): he steps to where the receiver is going and presses Grab within `JAM_REACH + JAM_BOT_LEAD` (2 yd), then plays
+  his assignment. Only CBs: LB and S jams pulled them out of their zones for little gain. A bot receiver answers a
+  windup on him `JAM_BOT_REACT` (0.1 s) in with a dash along his route, on the `release` share of windups. Rules and
+  numbers: [defense](defense.md#press-and-jam-35).
 - **Jumping a high pass (#435):** a bot defender jumps when a forward pass, `JUMP_TIME / 2` (0.3 s) from now, will be
   above a standing catch (`CATCH_MAX_HEIGHT` 2.6 yd) but under his jump's reach (+`JUMP_HEIGHT` 0.9 yd) and within
   `CATCH_RADIUS + CONTEST_MARGIN` of where his current velocity carries him, so he tops out as the ball arrives: a DL
@@ -109,7 +115,8 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   `--difficulty=easy|normal|hard`. `main.configure` hands it to `AI.set_difficulty`. Queue (matchmade) matches stay Normal.
 - **Host-side only.** Bots run on the host, so clients never see the level and the wire is unchanged (no `Protocol.VERSION` bump).
   Every bot in the match plays at the level, teammates of humans included.
-- **Normal is the pre-#264 bots, bit for bit** (every knob reads the old constant). `AI.profiles` holds one profile per team,
+- **Normal is the pre-#264 bots, bit for bit** (every knob reads the old constant; Normal never jams, #35, and its
+  `release` only answers a human's jam). `AI.profiles` holds one profile per team,
   so tests can put two levels on the field. Profiles live in `src/sim/bot_difficulty.gd`:
 
 | Knob | Easy | Normal | Hard | What it changes |
@@ -121,6 +128,8 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 | `zone_squeeze` (coverage) | 0 | 0 | 0.2 | zone landmark shaded 20 % toward the nearest receiver within 8 yd |
 | `chasers` (coverage) | 1 | 2 | 2 | defenders per side who break on a thrown ball |
 | `moves` (carrier, #208) | 0.5 | 1 | 1.5 | scales how often a bot carrier spins or dashes away from a dive |
+| `jam` (press, #35) | 0 | 0 | 0.35 | share of plays a bot CB jams a receiver at the line |
+| `release` (press, #35) | 0 | 0.5 | 0.75 | share of jam windups a bot receiver dashes through |
 
 - **Measured** (`tests/test_bot_difficulty.gd`, 7v7 drive shootouts from 8 spots between midfield and the opponent 22,
   each side driving once per spot; 2026-11-29): Hard v Easy 6-1 (+18 pts), Hard v Normal 3-0 (+9), Normal v Easy 3-0 (+9).
@@ -207,7 +216,8 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 - `src/sim/world.gd` — `man_assignments`, `defense_assignment`, `protection_target`, `run_block_assignments`.
 - `src/sim/roster.gd` — slot ownership; `src/game/main.gd` — `_step_authoritative` (snap delay, AI tick).
 - `src/sim/bot_difficulty.gd` — difficulty profiles; `src/ui/difficulty_picker.gd` — the menu's Bot level row.
-- `tools/bot_stats.gd`, `tools/play_stats.gd` — all-bot outcome stats.
+- `tools/bot_stats.gd`, `tools/play_stats.gd` — all-bot outcome stats. `bot_stats.gd -- --minutes=12 --size=5 --level=hard
+  --jam=1 --release=0` sets the field, the level and the press knobs (#35) and prints a `RAW` line of counts to sum across runs.
 - Tests: `tests/test_bot_difficulty.gd` (profiles, Normal bit-identical, win-rate ordering),
   `tests/flow/segments/bot_difficulty.gd` (menu pick → launch → Hard bots in a real match), `tests/visual/bot_difficulty_test.gd`
   (`bots-difficulty-hard`, `host-difficulty-hard`), `tests/test_bots.gd` (incl. a full all-bot game; `test_bot_jumps_to_contest_a_high_pass`,

@@ -38,6 +38,11 @@ var burst_t := 0.0         # s left of the SHED_BURST speed after beating a bloc
 var juke_side := -1        # #519, on the defender, host-only: his stick side last tick (-1 = not read yet)
 var mirror_t := 0.0        # s left of the open mirror window (0 = none)
 var mirror_side := 0       # LinePlay.Side the open window wants the blocker on
+# Press / jam (#35, src/sim/press.gd), host-only
+var jam_ticks := 0         # ticks left of a jam windup (0 = none)
+var jam_used := false      # one jam try a play
+var jam_serial := 0        # plays so far (reset_state bumps it): mixes into the bots' hashed jam/release rolls
+var jam_held := false      # Grab held last tick: a jam starts on the press, not the hold
 
 func _init(p_id: int = 0, p_team: int = 0, p_role: Role = Role.WR, start: Vector2 = Vector2.ZERO, f = null) -> void:
 	super(start, f)
@@ -162,6 +167,9 @@ func reset_state() -> void:
 	burst_t = 0.0
 	juke_side = -1
 	mirror_t = 0.0
+	jam_ticks = 0
+	jam_used = false
+	jam_serial += 1
 	velocity = Vector2.ZERO
 
 ## A dive and the time down after it run out without moving him (the dead ball's holder,
