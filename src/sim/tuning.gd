@@ -107,6 +107,15 @@ const STUMBLE_FLOOR := 0.45
 const STUMBLE_TIME := 0.6         # no sprint for the whole stumble
 const STUMBLE_LOCK := 0.2         # s after a STUMBLE starts with no spin/dash/dive/jump
 const TRIP_IMMUNE := 0.5          # s after a trip with no new one: one pile, one stumble
+# Press / jam (#35, src/sim/press.gd; docs/features/defense.md "Press and jam"). A landed jam is a STUMBLE.
+const JAM_WINDUP := 0.25          # s from the Grab press to the hit; the receiver's dash or spin in this beats it
+const JAM_REACH := 1.4            # yd: the nearest receiver this close when the windup ends takes the jam
+const JAM_DEPTH := 5.0            # yd past the LOS: deeper receivers can't be jammed (the 5-yard contact zone)
+const JAM_KNOCK := 0.4            # a jammed receiver's velocity is cut to this fraction on the hit
+const JAM_BOT_REACT := 0.1        # s into a windup before a bot receiver can answer it
+const JAM_ENGAGE := 4.0           # yd: a bot defender takes on a receiver this close to jam him...
+const JAM_BOT_WINDOW := 1.0       # ...in this many s after the snap (bots wait for the snap's catch), then plays his assignment
+const JAM_BOT_LEAD := 0.6         # yd past JAM_REACH at which a bot defender presses: the windup closes it
 
 # Q / E spin: the evade spin (SPIN_TIME/SPIN_SPEED above) angled this far off facing
 const SPIN_ANGLE := 35.0        # degrees

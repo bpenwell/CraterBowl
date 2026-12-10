@@ -80,6 +80,45 @@ can't move at all before the snap. Tackling is in
 - A translucent hex barrier (`BARRIER_HEIGHT` 2.4 m) stands at the LOS. It brightens near athletes within
   `BARRIER_REVEAL_DIST` (3 yd), ripples where someone is stopped, and dissolves over `BARRIER_DROP_TIME` (0.3 s) at the snap.
 
+### Press and jam (#35)
+The DB's skill game at the line (pillar 2): a timed jam that costs a receiver a step, and a release the receiver can
+time against it. Rules in `src/sim/press.gd`, numbers in `tuning.gd` (`JAM_*`).
+- **Press Grab** (right mouse / LT; it did nothing on defense before) as an LB, CB or S in live play, before a forward
+  pass and before the ball is run past the LOS (no kicks, no Chaosball). It starts on the press, not the hold: Grab
+  held through the snap does nothing. **One try a play.** DL and the offense can't jam.
+- **Windup:** for `JAM_WINDUP` (0.25 s) the defender shows his hands (the Grab pose; it rides the snapshot's existing
+  `blocking` flag, so the receiver sees it coming online too). He keeps his normal speed.
+- **The hit** lands as the windup ends on the nearest eligible receiver (not the QB or the carrier, not in the air)
+  within `JAM_REACH` (1.4 yd) and no deeper than `JAM_DEPTH` (5 yd) past the LOS:
+
+| Outcome | When | Effect |
+|---|---|---|
+| **JAM** | a receiver in reach, not in a move | he takes a STUMBLE ([movement](movement.md#stumbles-389): 0.45x speed easing back over 0.6 s, no sprint, no move for 0.2 s) and his velocity drops to `JAM_KNOCK` (40 %) |
+| **RELEASE** | the receiver is dashing (R) or spinning (Q / E) at the hit; reach doubles for him, since his move carried him past the hands | the defender STUMBLEs instead |
+| **WHIFF** | nobody in reach (or only receivers past 5 yd) | the defender BOBBLEs (0.75x, 0.25 s) |
+
+- **Timing is the skill.** A sprinting receiver covers about 2.4 yd during the windup, so the defender presses as the
+  receiver is still that far off. The receiver reads the hands and releases through them; a dash that ends before the
+  hit (`DASH_TIME` 0.22 s is shorter than the windup) only burns a charge. A landed jam costs a straight release about
+  1 to 2 yd (`test_cost_is_bounded`): the route still runs.
+- **Feedback:** the line HUD pops **JAM** (the defender's colour), **RELEASE** (the receiver's) or **WHIFF** over the
+  pair, from the world's `jam` event (`{by, id, outcome}`), which the host broadcasts to every client.
+- **Bots** ([bots](bots.md#defense)): Hard CBs jam on 35 % of plays; Normal and Easy never jam, so an all-Normal bot game
+  is unchanged. Bot receivers dash through a windup on them 0.1 s in: Normal 50 %, Hard 75 %, Easy never.
+- **All-bot check** (`tools/bot_stats.gd`, 3v3 + 5v5 + 7v7, both kickoffs, 12 min each = 6 games per row; Windows
+  desktop, headless; 2026-12-10). No stalemate: yards/play holds within 8 % even with every CB jamming every snap.
+
+| Run | Plays | Comp % | INT | Yd/play | Points | Jam / release / whiff |
+|---|---|---|---|---|---|---|
+| Normal (no bot jams: same as before) | 409 | 70.6 | 42 | 11.03 | 491 | 0 / 0 / 0 |
+| Hard, before (`--jam=0`) | 375 | 83.7 | 15 | 11.28 | 686 | 0 / 0 / 0 |
+| Hard, after | 425 | 76.3 | 42 | 11.05 | 559 | 103 / 211 / 17 |
+| Worst case: every CB jams every snap, Normal | 461 | 65.4 | 84 | 10.16 | 402 | 503 / 408 / 57 |
+| Every CB jams, receivers never release | 400 | 69.4 | 62 | 10.98 | 556 | 830 / 0 / 42 |
+
+  What moves is interceptions: a jammed receiver is behind the bot QB's timing (and a pressing CB sits in his hip
+  pocket), so forced throws get picked (#803). Yards per play barely move.
+
 ### Assignment art (pre-snap, your team only)
 - Gold tether = man matchup; teal disc = underneath zone; blue disc = deep zone; red line = rush. Your own is thicker.
 
@@ -115,17 +154,32 @@ can't move at all before the snap. Tackling is in
   be a hidden rule bots could not read either. The look lives in `World._align_defense`, not `alignment()`, so play
   diagrams keep drawing every built-in call from the same base spots.
 
+- Press / jam (#35) is a **windup** jam on the existing Grab: an instant jam on the press left the receiver nothing to
+  read (his counter would be a blind guess), and a hold-to-press aura that slows anyone near had no timing and piles
+  up into a stalemate. The windup's tell is the `blocking` flag the snapshot already carries, and the jam is the #389
+  stumble, so the feature adds no snapshot bytes; `Protocol.VERSION` still moved (37) because the sim rules did.
+- A countered or whiffed jam costs the defender (stumble / bobble): pressing is a risk, not a free roll.
+- Bot jams are Hard-only and CB-only. LB and S bots that jammed left their zones: Hard all-bot interceptions went
+  from 15 to 83 at 70 % CB/LB/S jams with sprinting presses; at 35 %, CBs only and no sprint, 42.
+- What didn't work: a bot press that waited for the receiver to come to it (`JAM_REACH * 0.8` ahead of the windup)
+  never pressed, because bot defenders get no input until the QB has the snap (about 0.4 s) and receivers release on
+  an angle. The bot now steps to the receiver's spot and presses inside `JAM_REACH + JAM_BOT_LEAD`.
+
 ## Code and tests
+- `src/sim/press.gd` — press / jam rules and the bot jam / release (#35); `World.step` calls `Press.step`.
 - `src/sim/defensive_playbook.gd` — call catalog and `suggest()`.
 - `src/sim/world.gd` — `call_defense`, `defense_assignment`, `man_assignments`, `can_break_stance`, `break_stance`,
   `enforce_neutral_zone`. `src/sim/double_tap.gd` — Space double-tap window.
 - `src/sim/ai.gd` — coverage, spy, zone drops, breaking on the ball, pursuit.
 - `src/game/main.gd` — `_draw_defense_routes`, pre-snap prompt, Space double-tap. `src/game/overlay.gd` — picker, stance pill.
+  `src/game/components/line_hud.gd` — the JAM / RELEASE / WHIFF cue.
 - `src/game/art/los_barrier.gd` + `los_barrier.gdshader` — barrier view. `src/net/protocol.gd` — `defense`, `recall_call`, `snap` routing.
-- Tests: `tests/test_defensive_playbook.gd` (incl. the blitz look), `tests/visual/blitz_look_test.gd` (`blitz-look-edge`),
+- Tests: `tests/test_press.gd` (windup, jam, release, whiff, one try, who and when, bounded cost, bots),
+  `tests/flow/segments/press_jam.gd` (Grab jams, R releases, through the real input),
+  `tests/visual/press_jam_test.gd` (`press-jam-windup`, `press-jam`), `tests/test_defensive_playbook.gd` (incl. the blitz look), `tests/visual/blitz_look_test.gd` (`blitz-look-edge`),
   `tests/test_presnap_roam.gd` (offense lock, double-tap),
   `tests/visual/presnap_locks_test.gd`, `tests/visual/presnap_roam_hint_test.gd` (roam hint, stance pill), `tests/test_bots.gd` (man coverage, break on
   ball, press), `tests/test_turnovers.gd`, `tests/game_flow.gd` (Space on defense), `tests/net_client.gd`.
 
 ## Open issues
-- #35 B02 DB press / jam mechanic
+- #803 Bot QB throws into press coverage (interceptions under jams)

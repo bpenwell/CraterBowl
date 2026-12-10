@@ -1114,6 +1114,7 @@ func step(inputs: Dictionary, dt: float) -> void:
 		Tackling.check_tackles(self)
 	if phase == Phase.LIVE:
 		Tackling.check_trips(self)
+	preload("res://src/sim/press.gd").step(self, inputs, dt)   # DB press / jam (#35)
 	if phase == Phase.LIVE and is_chaos():
 		BallFlight.step_pass_clock(self, dt)
 	if phase == Phase.LIVE:
@@ -1266,9 +1267,6 @@ func attack_sign(team: int) -> float:
 ## Tackles, strips, stumbles: tackling.gd. Snaps, passes, catches, loose balls: ball_flight.gd.
 static func fumble_risk(impact: float, stamina: float, facing_dot: float = -1.0, sprinting: bool = false) -> float:
 	return Tackling.fumble_risk(impact, stamina, facing_dot, sprinting)
-
-static func trip_tier(severity: float) -> int:
-	return Tackling.trip_tier(severity)
 
 func _fumble(c: Athlete, by: Athlete) -> void:
 	Tackling.fumble(self, c, by)

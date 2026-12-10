@@ -5,7 +5,7 @@
 # come from. Put new behavior in a new file and wire it in, don't grow these.
 # When a refactor shrinks a file, lower its budget here (or drop the line once it's under 500).
 src/game/main.gd 1964
-src/sim/world.gd 1355
+src/sim/world.gd 1353
 src/ui/main_menu.gd 1050
 src/game/overlay.gd 661
 src/game/coin_toss.gd 707

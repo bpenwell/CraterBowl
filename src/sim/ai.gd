@@ -14,6 +14,7 @@ const RunAI := preload("res://src/sim/ai_run.gd")
 const Kick := preload("res://src/sim/ai_kick.gd")
 const HotRoute := preload("res://src/sim/ai_hot_route.gd")
 const Moves := preload("res://src/sim/ai_moves.gd")
+const Press := preload("res://src/sim/press.gd")
 
 ## Test switches, on in every real game. Off, that side's bots get no input for their off-ball
 ## jobs (routes, blocks, coverage, kick lanes, breaking on a pass in the air #353), so a fixture
@@ -207,6 +208,9 @@ func think(world, human_ids: Array) -> Dictionary:
 					"zone": out[a.id] = Steer.arrive(a, BotDifficulty.zone_spot(profiles[a.team], world, assignment.target))
 					"spy": out[a.id] = Steer.spy(world, a, c)
 					_: out[a.id] = _cover(world, a, c)
+				var press: Dictionary = Press.bot_input(world, a, profiles[a.team]["jam"]) if assignment.get("kind", "") in ["zone", "man", ""] else {}
+				if not press.is_empty():
+					out[a.id] = press   # #35: jam a receiver at the line first
 			else:
 				out[a.id] = Steer.pursue(world, a, c)
 			continue
@@ -238,7 +242,9 @@ func think(world, human_ids: Array) -> Dictionary:
 			if not offense_enabled:
 				continue
 			if a.role == Athlete.Role.WR or a.role == Athlete.Role.RB:
-				out[a.id] = {"dir": Steer.avoid(world, a, _route_dir(world, a)), "sprint": false}
+				var dir := Steer.avoid(world, a, _route_dir(world, a))
+				Press.release(world, a, profiles[a.team]["release"], dir)   # #35: dash through a jam
+				out[a.id] = {"dir": dir, "sprint": false}
 			elif (a.role == Athlete.Role.OL or a.role == Athlete.Role.C) and c != null:
 				out[a.id] = Steer.protect(world, a, c)
 		elif defense_enabled and in_air:
