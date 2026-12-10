@@ -29,7 +29,7 @@ var team_colors: Array:
 	get: return _main.TEAM_COLORS
 var replay_active: bool:
 	get: return _main.replay_active
-var replay:
+var replay:   # src/sim/replay.gd
 	get: return _main.replay
 var los_marker: MeshInstance3D:
 	get: return _main.los_marker

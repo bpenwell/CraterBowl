@@ -21,7 +21,9 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   ("BLOCKED PUNT: punt return for 8 yd", yards from where they picked it up), not a FUMBLE LOST or TURNOVER. The
   kicking team keeping it, or the ball rolling out of bounds, is "BLOCKED PUNT: punt for a loss of 12, out of
   bounds", not a run. A fumble after someone has picked the ball up is still FUMBLE LOST.
-- About 1 s after the whistle (`AUTO_REPLAY_DELAY`), a highlight replays once at 1×, and its last 2 s run at 0.35×.
+- 1.96 s after the whistle (`AUTO_REPLAY_DELAY`), a highlight replays once at 1×. By then a tackled carrier is back on his
+  feet, so his whole fall is in the clip (#561; it was 1 s). The next play starts at 2 s.
+  The clip runs at 0.35× from 1 s before the whistle to 0.5 s after it, which covers the contact.
   A touchdown celebration plays out first: the replay and the next play wait while any view still has one to play (`main.celebrating()`, #450). `tests/visual/td_celebration_test.gd` runs a TD in and checks no celebration frame is under the replay (capture `td-celebration-finishes`; on main the replay cut in at 61 of 89 frames).
   The match is paused while it shows. V or Enter skips it, and a skipped play never auto-replays again.
 - Not online (the match keeps running there), not in practice drills, and not after FINAL. The final whistle
@@ -47,6 +49,14 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 | [ / ] | halve / double speed (0.25× to 2×) |
 | C | camera: Broadcast → End zone → Sky → Player |
 
+- A clip runs on past the whistle to show the fall and get-up, or the touchdown celebration (#561): up to 2 s
+  (`Replay.TAIL`), or 3.5 s after a touchdown (`TD_TAIL`), where a scorer who is down gets up before he celebrates.
+  It stops sooner when:
+  - the next play lines up
+  - a replay opens, because that cuts the live fall short. V pressed while he is down shows the fall so far, and the
+    play's clip still ends there later (in the reel or the saved file).
+  There's no tail after a kick that nobody runs back (#565), or when the play ends while you're watching a replay
+  online, because nobody's fall is drawn then.
 - Held movement, sprint and block controls on the host apply again when the host closes the replay.
 - The recorded offense selects the two-way roster's offensive and defensive body builds (#625).
   The period in the recorded clock context also selects the team colors at each end. When either
@@ -94,10 +104,25 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   shows the ball on its tee before the kick. The empty tee stays where the ball left it, including
   in instant replays that start at the kick. Both states follow the playback position after a seek.
 - Moves that no frame shows are stored beside the frames as `moves` (#558): the frame each starts on, the event name,
-  the athlete and the direction. Only throws are recorded so far. `Replay.active_moves` gives the time since the move
+  the athlete and the direction. Throws and touchdown celebrations are recorded. `Replay.active_moves` gives the time since the move
   started, on the replay's clock. The passer plays the live release animation from that point and turns to face the
   throw. A pause holds the pose, slow motion slows it, and a seek shows the right part.
-- Flags (`Replay.F_*` bits) drive the replayed view's clips and poses (`player.gd` `_choose_replay_anim`), never the live sim:
+- A celebration (`celebrate`, with its kind as a fifth entry, #561) is recorded when it starts, not on the touchdown: a
+  scorer who is down gets up first. It starts on its exact tick, which can fall between two frames, and ends with its
+  dead ball. `src/game/art/celebration_pose.gd` has the clips and body motion that live and replayed views share; a
+  replayed view runs them on the replay's clock.
+- That get-up is a move too (`get_up`, #561), recorded on the tick his live view starts it (`player.rising()`, read by
+  `replay_motion.gd`). The replay plays `u2/LayToIdle` at `RISE_RATE` (1.6×) from it, ball in hand, until the
+  celebration takes over, instead of the prone push-up the dive flags alone would show. Like a celebration, it is
+  shown only while the ball is dead. Files without it show the old push-up.
+- Tackle and fumble falls are stored as they were drawn, as `falls` (#561, `src/sim/fall_track.gd`): one sample per frame
+  from contact until he is back on his spot. A sample has the pelvis in the world, the turn of each body bone (not the
+  fingers), where the ragdoll's joints sit, and how tightly he hugs the ball. It takes 270 bytes. A fall took
+  9 to 14 KB compressed (2026-11-30, Windows, `replay_fall_test.gd`). `src/game/art/replay_fall.gd` records it, then puts
+  it back as the last skeleton modifier, on the replay's clock. It blends in over the 3 frames before contact, and out
+  over the 3 frames after the fall if he is up. A play with no recorded fall looks as it did before v10. While it shows
+  one, the view's `replay_falling` is set, so `components/body_spacing.gd` leaves that body alone as it does a live fall.
+- Flags (`Replay.F_*` bits) drive the replayed view's clips and poses (`src/game/replay_anim.gd` `choose`, called by `player.gd` `_choose_replay_anim`), never the live sim:
   - 1 diving, 2 grounded: the dive and lying clips
   - 4 pushing in a block (engaged, below `PUSH_MAX_SPEED` in the sim): the upper-body push, and a backpedal when driven back (#374)
   - 8 reaching for a pass: the catch pose, hands to the replayed ball (#374)
@@ -135,23 +160,26 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - pass or run (a throw makes it a pass)
   - tags from interception, recovery-turnover, blocked-kick and sack events (the first pickup of a blocked
     kick isn't a recovery-turnover; the sim's loose-ball `recovery` event carries its spot, `at`)
+  - `whistle`, the frame it ended on. Since v10, `end` (where its clip stops) can be later (#561)
   - yards (end spot minus LOS, clamped to the goal lines; the offense always attacks +y)
   - a summary, a highlight flag, and the clock/down context
   Label: `Play 7 (Q2 1:12, 3rd & 4 at OWN 30): TOUCHDOWN: pass for 31 yd`.
-- File: zstd-compressed Godot `store_var` of `{version: Replay.VERSION (9), meta: {size, mode}, plays, moves, frames, evasions, scoreboard}`.
+- File: zstd-compressed Godot `store_var` of `{version: Replay.VERSION (10), meta: {size, mode}, plays, moves, falls, frames, evasions, scoreboard}`.
   Loading never decodes objects.
   Version 3 only adds flag bits 4, 8 and 16 in the same float, version 4 the stumble bits, version 5 the ball bits
   in the phase value, version 6 the Line Play clip bits, version 7 `moves` and the jump bits, and version 8 the
   kickoff flag, the play's kick spot and the evasion timers. Version 9 adds the optional `scoreboard` timeline. Each
   row records the first frame where the scorebug state changed, and playback uses the most recent row at or before
-  the current frame. The athlete and ball frame layout stays the same. Older files default missing flags and timers
-  to zero. Before v5 the ball is drawn at its recorded spot, before v7 throws and jumps have no pose, and before v8
-  kickoffs play without tee metadata and spin and dash poses are absent. Version-1 files still load. Their plays
-  have no tags, so they have no highlights.
+  the current frame. Version 10 adds `falls`, the `celebrate` and `get_up` moves, and a play's `whistle`: its `end`
+  can be past the whistle. `load_file` drops any fall it can't play (`FallTrack.is_valid`) and keeps the rest of the
+  file. The athlete and ball frame layout stays the same. Older files default missing flags and timers
+  to zero. Before v5 the ball is drawn at its recorded spot, before v7 throws and jumps have no pose, before v8
+  kickoffs play without tee metadata and spin and dash poses are absent, and before v10 nobody falls or celebrates
+  and clips end at the whistle. Version-1 files still load. Their plays have no tags, so they have no highlights.
   A file with no `version` key counts as version 1 and loads.
 - A file stamped above `Replay.VERSION` came from a newer build and is refused (#382): `load_file` returns false, keeps
-  what was loaded, and sets `load_error` ("This replay is from a newer version of Crater Bowl (replay v10, this build reads
-  up to v9). Update the game to watch it."). Picking one in **Main menu → Replays** keeps you on the menu with that reason
+  what was loaded, and sets `load_error` ("This replay is from a newer version of Crater Bowl (replay v11, this build reads
+  up to v10). Update the game to watch it."). Picking one in **Main menu → Replays** keeps you on the menu with that reason
   in the status tab.
 - The Replays list shows each file's version (`2026-11-29T14-02-11 · v7`), and greys a newer build's file and tags it
   `(newer version)` before you pick it (#502). `src/ui/replay_list.gd` `peek_version` reads the stamp from the file's
@@ -170,7 +198,13 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   Capturing on the authoritative tick keeps the saved match continuous as the host's view shows an earlier play.
 - The first replay sample releases any live tackle fall or get-up and snaps the athlete onto
   the recorded timeline, even on a short rewind. Live tackle and fumble events cannot start a
-  fall in a replayed view. Playback uses the recorded animation flags (#376).
+  fall in a replayed view (#376).
+- Replayed falls use the recorded poses and don't run the ragdoll again (#561). It's live physics, so it couldn't be
+  paused, slowed down or seeked, and it could land differently. Bone turns alone aren't enough: the ragdoll moves joints by a few
+  cm, which turned the head up to 5° off. With the joint positions stored, every bone is within 0.6° of live.
+  Network messages are unchanged: each player records the falls drawn on their own screen.
+- Why the automatic replay waits 1.96 s: opening a replay earlier cuts off the get-up (a 1.0 s wait on the turf, then
+  0.96 s to get up). Only offline play is affected, because automatic replays never run online.
 - Plays are classified by the recorder from sim events, so the sim needs no replay-specific code and saved files carry their highlights.
   Joining clients use the host's snap and ruling events to bracket their locally interpolated frames.
 - The push, catch and line-clip bits are view rules evaluated on the sim (`replay_bits.gd` `of`, with `player.gd` constants, `line_pose.gd` `kind_of`). Push: engaged and slower than
@@ -196,7 +230,7 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 - Newer replay files are refused, not loaded with a warning (#382). Every version so far shares one frame layout, but a
   newer one may not, and a misread layout plays garbage with nothing to say why. Refusing is the one behaviour that can't
   mislead. Bump `Replay.VERSION` whenever the file layout or a field's meaning changes; additive flag bits that older
-  builds can safely ignore (v3 to v8) still bumped it, which means an older build now refuses those files too.
+  builds can safely ignore (v3 to v10) still bumped it, which means an older build now refuses those files too.
 - Only highlights auto-replay. Replaying every play would train players to skip.
 - No director AI picking cuts per frame: it needs a lot of tuning and belongs with the free-cam theater (#36).
 - The replay overlay is its own CanvasLayer (`process_priority` 100, after the match overlay). It finds match-overlay
@@ -207,12 +241,13 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 ## Code and tests
 - `src/sim/replay.gd` contains:
   - the recorder and the play classifier (summaries, tags, highlights)
-  - playback: time, speed, seek, clips, slow-mo tail, reel, frame-step, progress, interpolation
+  - playback: time, speed, seek, clips, slow motion around the whistle, reel, frame-step, progress, interpolation
   - save/load entry points (the compressed container and version checks are in `src/sim/replay_file.gd`)
 - `src/game/main.gd` contains:
   - `toggle_replay`, `maybe_auto_replay`, `replay_key`, `stop_replay`
   - `replay_camera_pose` / `_replay_camera`, `replay_hud_text`
   - `open_replay`, `_save_replay`, `_render_replay`
+- `src/game/components/replay_motion.gd` records falls and celebrations, and shows the replayed falls.
 - `src/game/replay_overlay.gd` is the broadcast replay overlay. `src/game/replay_scorebug.gd` reads the frame
   samples from `src/sim/replay_scoreboard.gd` and updates the match scorebug.
   `replay_scorebug_test.gd` captures the recorded scorebug on each side of a possession change, the restored
@@ -260,6 +295,12 @@ post-game overview or the command line. Online skip votes, a free camera and cli
     rolled out of bounds), `tests/test_replay.gd` (a real fumble after the block) and
     `tests/visual/replay_blocked_punt_label_test.gd` (a blocked punt run back, replayed with V): capture
     `replay-blocked-punt-label`
+  - `tests/test_replay_fall.gd` (clip length, slow motion, fall data and bad files, v7 files, celebrations, joiners) and
+    `tests/visual/replay_fall_test.gd`: a tackle, a fumble and touchdowns by a runner and a diver, each measured live and
+    replayed (pause, seek, blends, exit). Captures `replay-fall`, `replay-get-up`, `replay-fumble-fall` and
+    `replay-celebration`, each with a `-live` one
+  - flow segments `replay_tail` (an automatic replay shows him fall and get up; V mid-fall ends the clip there) and
+    `replay_tail_host` (no tail for a play that ends while the host watches a replay)
   - `tests/visual/replay_arms_test.gd`: replayed views run, not the live sim's clips
   - `tests/visual/replay_handoff_test.gd` and the `replay_pose_handoff` flow segment: a prone diver and a live taunt
     across V open and close (no blend, prone again, bubble hidden then back, no jog on the spot): captures

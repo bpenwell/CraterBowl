@@ -133,7 +133,7 @@ var replay_dir := "user://replays"
 var saved_replay := ""
 ## B04 highlights: offline, big plays (TD, turnover, sack, 20+ yd) replay on their own
 ## shortly after the whistle. V/Enter skips. --auto-replay=0 turns it off.
-const AUTO_REPLAY_DELAY := 1.0
+const AUTO_REPLAY_DELAY := 1.96   # a tackled carrier is back on his feet (1.96 s, #561); before NEXT_PLAY_DELAY
 const REPLAY_CAMS := ["Broadcast", "End zone", "Sky", "Player"]
 var auto_replay := true
 var replay_auto := false        # the clip on screen is an automatic highlight
@@ -165,6 +165,7 @@ const HotRoute := preload("res://src/game/components/hot_route.gd")
 const PlaybookCaller := preload("res://src/game/components/playbook_caller.gd")
 const Sfx := preload("res://src/game/components/sfx.gd")
 const PlayPractice := preload("res://src/game/components/play_practice.gd")
+const ReplayMotion := preload("res://src/game/components/replay_motion.gd")
 const StickAim := preload("res://src/game/components/stick_aim.gd")
 const DuelResult := preload("res://src/game/components/duel_result.gd")
 const Rematch := preload("res://src/game/components/rematch.gd")
@@ -266,6 +267,7 @@ func _ready() -> void:
 	playbooks = add_component(PlaybookCaller.new())
 	sfx = add_component(Sfx.new())
 	play_practice = add_component(PlayPractice.new())
+	add_component(ReplayMotion.new())
 	add_component(StickAim.new())
 	add_component(DuelResult.new())   # 1v1 Catching's result screen (#23)
 	rematch = add_component(Rematch.new())
@@ -1587,6 +1589,8 @@ func _physics_process(delta: float) -> void:
 
 ## One replay tick, with the view's push / catch bits on frame ticks (#374).
 func _record_replay() -> void:
+	if replay_active:
+		replay.end_tail()   # falls aren't drawn under a replay, so there's none to show (#561)
 	replay.capture(world, ReplayBits.of(world) if replay.frame_due() else PackedInt32Array(), series if drill == null else null)
 
 func _step_authoritative(delta: float, my_input: Dictionary) -> void:

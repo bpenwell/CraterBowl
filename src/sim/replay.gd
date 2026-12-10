@@ -4,6 +4,8 @@ extends RefCounted
 const Tick := preload("res://src/sim/tick.gd")
 const Passing := preload("res://src/sim/passing.gd")
 const Ball := preload("res://src/sim/ball.gd")
+const FallTrack := preload("res://src/sim/fall_track.gd")
+const PlaySummary := preload("res://src/sim/play_summary.gd")
 const ReplayMoves := preload("res://src/sim/replay_moves.gd")
 const FRAME_EVERY := 2           # physics ticks per frame (60 Hz -> 30 Hz)
 const FPS := Tick.HZ / FRAME_EVERY
@@ -41,18 +43,18 @@ const F_JUMP_MAX := 63
 const DOWN_FRAMES := 3 * FPS      # how far back sample() looks for the start of a dive or a fall
 const LANDED_FRAMES := 6         # how far back sample() looks for a landing (0.2 s: longer than the landing pose)
 const END_EVENTS := ["tackle", "out_of_bounds", "touchdown", "incomplete", "explode"]
-## How a kick that nobody runs back ends its play (kicking.gd dead), and what the summary says (#565).
-const KICK_ENDS := {"field_goal": "", "touchback": "touchback", "kick_out_of_bounds": "out of bounds",
-	"kick_downed": "downed", "fair_catch": "fair catch"}
-const BIG_PLAY_YARDS := 20.0     # gains (or losses) this long are highlights
-const SLOWMO_TAIL := int(2.0 * FPS)  # frames (2 s) of slow motion at the end of a highlight clip
+const TAIL := int(2.0 * FPS)     # frames a clip runs on past the whistle: the fall and get-up (1.96 s, #561)...
+const TD_TAIL := int(3.5 * FPS)  # ...or after a touchdown: a scorer who is down gets up, then celebrates for 1.5 s
+const SLOWMO_BEFORE := FPS       # a highlight clip is in slow motion from 1 s before the whistle...
+const SLOWMO_AFTER := int(0.5 * FPS)   # ...to 0.5 s after it, so it covers the contact
 const SLOWMO_SPEED := 0.35
 const MAX_SPEED := 30.0           # yd/s: faster than this is a move to a new spot, not a run
-const MOVE_WINDOW := 1.0         # s of recorded time a move stays in sample(): longer than any the views play
+const MOVE_WINDOW := 1.5         # s of recorded time a move stays in sample(): a whole celebration, the longest one
 ## File format version save() stamps. Bump it when the file layout or a field's meaning changes:
 ## load_file refuses a file stamped higher, which a newer build wrote and this one may misread (#382).
-# v8: kickoff tee (#559), spin and dash poses (#566) and the replay fall (#561); v9: the scorebug timeline (#730).
-const VERSION := 9
+# v8: kickoff tee (#559), spin and dash poses (#566); v9: the scorebug timeline (#730);
+# v10: tackle falls, play tails and celebrations (#561).
+const VERSION := 10
 const Scoreboard := preload("res://src/sim/replay_scoreboard.gd")
 const ReplayFile := preload("res://src/sim/replay_file.gd")
 const ReplayTrail := preload("res://src/sim/replay_trail.gd")
@@ -60,17 +62,22 @@ const ReplayTrail := preload("res://src/sim/replay_trail.gd")
 var frames: Array = []           # Array[PackedFloat32Array]
 var evasions := {}               # frame -> athlete id -> recorded spin/dash timer (v8)
 var scoreboard := Scoreboard.new()
-## [{start, end, label, summary, highlight, yards, los, off, kind, tags, context}]. Files from
-## before B04 only have start/end/label, so readers use .get() with defaults.
+## [{start, end, whistle, label, summary, highlight, yards, los, off, kind, tags, context}]. `whistle`
+## is the frame it ended on. `end` (where its clips stop) is up to TD_TAIL later since v10 (#561).
+## Files from before B04 only have start/end/label, so readers use .get() with defaults.
 var plays: Array = []
 ## One-shot moves that no frame shows, since v7 (#558; older files: none), oldest first:
-## [frame it starts on, event name, athlete id, direction (Vector2, field; zero = none)].
+## [frame it starts on, event name, athlete id, direction (Vector2, field; zero = none)]. Since v10
+## also "celebrate" (#561), with its kind as a fifth entry. It can start between two frames.
 var moves: Array = []
+## Tackle falls as they were drawn, since v10 (#561; older files: none), oldest first: fall_track.gd.
+var falls: Array = []
 var meta := {}
 var load_error := ""             # why the last load_file failed, for the player ("" after a load)
 var context := ""                # prefix for the next play's label (e.g. "Q2 3rd & 4"); set by the game
 var _tick := 0
 var _open := -1                  # index into plays of the play in progress
+var _tail := -1                  # index of the play that just ended, while its tail is recording
 var _world = null
 
 # --- recording ---
@@ -117,9 +124,11 @@ func record_event(n: String, d: Dictionary) -> void:
 					_start_return(p, d, p["kind"])
 			elif d.get("turnover", false) and not tags.has("FUMBLE LOST"):
 				tags.append("FUMBLE LOST")
-	if END_EVENTS.has(n) or KICK_ENDS.has(n):
+	if END_EVENTS.has(n) or PlaySummary.KICK_ENDS.has(n):
 		p["end"] = frames.size()
-		_finish(_open, n, d)
+		p["whistle"] = frames.size()
+		PlaySummary.finish(plays[_open], _open, n, d, _world.field if _world else null)
+		_tail = -1 if PlaySummary.KICK_ENDS.has(n) else _open   # nobody is tackled or scores: no dead time (#565)
 		_open = -1
 
 ## The return team has the kick: its yards count from `d.at`, where they got it (at most the goal line).
@@ -136,50 +145,15 @@ func _record_move(n: String, d: Dictionary) -> void:
 		var target = d.get("target")
 		moves.append([frames.size(), n, id, target - a.position if target is Vector2 else Vector2.ZERO])
 
-## Fill summary/yards/highlight/label for play `i`, which just ended with event `n`.
-## Offense always attacks +y, so yards = end spot - line of scrimmage. A kick's returner runs
-## toward -y, so its yards = where he fielded it - end spot. They alone don't make a highlight.
-func _finish(i: int, n: String, d: Dictionary) -> void:
-	var p: Dictionary = plays[i]
-	var tags: Array = p["tags"]
-	var returned: bool = str(p["kind"]).ends_with(" return")
-	var turnover: bool = tags.has("INTERCEPTION") or tags.has("FUMBLE LOST") \
-		or (not returned and int(d.get("team", p["off"])) != int(p["off"]))
-	if turnover and not (tags.has("INTERCEPTION") or tags.has("FUMBLE LOST")):
-		tags.append("TURNOVER")
-	var spot = d.get("spot", d.get("at", null))
-	var yards := 0.0
-	if spot is Vector2 and n != "incomplete" and n != "explode" and not turnover and not KICK_ENDS.has(n):
-		var y: float = spot.y
-		if _world:
-			y = clampf(y, _world.field.goal_line_a(), _world.field.goal_line_b())
-		yards = float(p.get("return_from", y)) - y if returned else y - float(p["los"])
-	if n == "touchdown":
-		tags.append("TOUCHDOWN")
-	if n == "tackle" and p["kind"] == "run" and not p.has("kick") and int(d.get("carrier", -2)) == int(p["qb"]) and yards < 0.0 and not d.has("clock_play"):   # a kneel (#91) is no sack
-		tags.append("SACK")
-	var what: String
-	if n == "incomplete":
-		what = "pass incomplete"
-	elif n == "explode":
-		what = "ball exploded"
-	elif n == "field_goal":   # or an extra point: the event doesn't say which
-		what = "kick %s from %d yd" % ["good" if d.get("good", false) else "no good", int(round(float(d.get("distance", 0.0))))]
-	elif KICK_ENDS.has(n):
-		what = "%s, %s" % [p.get("kick", "kick"), KICK_ENDS[n]]
-	elif turnover:
-		what = "change of possession"
-	else:
-		var yd := int(round(yards))
-		what = "%s for %s" % [p["kind"], "no gain" if yd == 0 else ("%d yd" % yd if yd > 0 else "a loss of %d" % -yd)]
-		if n == "out_of_bounds":
-			what += ", out of bounds"
-	if tags.has("SACK"):
-		what = "loss of %d" % int(round(-yards))
-	p["yards"] = yards
-	p["summary"] = what if tags.is_empty() else ("%s: %s" % [" + ".join(tags), what])
-	p["highlight"] = not tags.is_empty() or (not returned and absf(yards) >= BIG_PLAY_YARDS)
-	p["label"] = "Play %d%s: %s" % [i + 1, (" (%s)" % p["context"]) if p["context"] != "" else "", p["summary"]]
+## Athlete `id` began a touchdown celebration `ago` s before the latest tick. It's view-only (a scorer
+## who is down gets up first), so the game reports it.
+func record_celebration(id: int, kind: String, ago: float) -> void:
+	moves.append([float(_tick) / FRAME_EVERY - 1.0 - ago * FPS, "celebrate", id, Vector2.ZERO, kind])
+
+## Athlete `id`, down at his touchdown, began getting up on the latest tick: the view plays it before
+## the celebration, so the game reports it too (#561).
+func record_get_up(id: int) -> void:
+	moves.append([float(_tick) / FRAME_EVERY - 1.0, "get_up", id, Vector2.ZERO])
 
 ## `view_bits[i]` holds athlete i's F_PUSH / F_CATCH / F_LINE bits. Push and catch windows are view
 ## logic (player.gd replay_bits), so the game passes them in; empty = none. frame_due() says
@@ -205,6 +179,16 @@ func capture(world, view_bits := PackedInt32Array(), match_game = null) -> void:
 	frames.append(f)
 	if _open >= 0:
 		plays[_open]["end"] = frames.size()
+	elif _tail >= 0:
+		var at := frames.size() - 1
+		if int(world.phase) == 0 or at > plays[_tail]["whistle"] + (TD_TAIL if plays[_tail]["tags"].has("TOUCHDOWN") else TAIL):
+			end_tail()   # the next play lines up, or that's all of it
+		else:
+			plays[_tail]["end"] = at   # this frame, not one past it: the next may be the next play's
+
+## Opening a replay cuts the live falls and celebrations short, so a clip can't run on past that (#561).
+func end_tail() -> void:
+	_tail = -1
 
 static func _header_bits(world) -> int:
 	var b = world.ball
@@ -265,24 +249,29 @@ var speed := 1.0
 var stop_at := -1.0              # clip end (frames) or -1 = end of match
 var clip_start := 0.0            # clip start (frames); only meaningful while stop_at >= 0
 var paused := false
-var slowmo_from := -1.0          # frames; >= 0 slows playback from here to the clip end
+var slowmo_from := -1.0          # frames; >= 0 slows playback from here to slowmo_to
+var slowmo_to := INF
 var reel: Array = []             # play indexes still to show after the current clip
 
 func play_range(start: int, end: int, spd: float = 1.0) -> void:
+	end_tail()
 	time = float(start)
 	clip_start = float(start)
 	stop_at = float(end)
 	speed = spd
 	paused = false
 	slowmo_from = -1.0
+	slowmo_to = INF
 
-## Clip of one play at `spd` (<= 0 keeps the current speed). `highlight` adds a slow-motion finish.
+## Clip of one play at `spd` (<= 0 keeps the current speed). `highlight` slows it around the whistle.
 func clip_play(i: int, spd: float = 1.0, highlight := false) -> bool:
 	if i < 0 or i >= plays.size() or plays[i]["end"] <= plays[i]["start"]:
 		return false
 	play_range(plays[i]["start"], plays[i]["end"], spd if spd > 0.0 else speed)
 	if highlight:
-		slowmo_from = maxf(float(plays[i]["start"]), float(plays[i]["end"]) - SLOWMO_TAIL)
+		var whistle: float = plays[i].get("whistle", plays[i]["end"])   # older files end at the whistle
+		slowmo_from = maxf(float(plays[i]["start"]), whistle - SLOWMO_BEFORE)
+		slowmo_to = whistle + SLOWMO_AFTER
 	return true
 
 ## Play several clips back to back (highlight reel). False if none are playable.
@@ -333,7 +322,7 @@ func progress() -> float:
 	return clampf((time - lo) / maxf(1.0, _limit() - lo), 0.0, 1.0)
 
 func effective_speed() -> float:
-	return speed * (SLOWMO_SPEED if slowmo_from >= 0.0 and time >= slowmo_from else 1.0)
+	return speed * (SLOWMO_SPEED if slowmo_from >= 0.0 and time >= slowmo_from and time < slowmo_to else 1.0)
 
 func advance(dt: float) -> void:
 	if paused or frames.is_empty():
@@ -413,8 +402,19 @@ func _landed(n: int, i: int) -> Vector2:
 				return Vector2((time - f) / FPS, moved.length() * FPS)
 	return Vector2(INF, 0.0)
 
+## Athlete `n`'s recorded spot on `frame` (the nearest recorded one).
+func spot(n: int, frame: int) -> Vector2:
+	var f: PackedFloat32Array = frames[clampi(frame, 0, frames.size() - 1)]
+	return Vector2(f[HEADER + n * PER_ATHLETE], f[HEADER + n * PER_ATHLETE + 1])
+
+## athlete id -> his fall (fall_track.gd) showing at frame `t` (fractional).
+func falls_at(t: float) -> Dictionary:
+	return FallTrack.showing(falls, t)
+
+## A celebration also ends with its dead ball, as live (#426): replay_moves.gd.
 func active_moves() -> Dictionary:
-	return ReplayMoves.active_moves(moves, time, FPS, MOVE_WINDOW)
+	var dead := not frames.is_empty() and int(frames[clampi(int(time), 0, frames.size() - 1)][0]) & PHASE_MASK == 2
+	return ReplayMoves.active_moves(moves, time, FPS, MOVE_WINDOW, dead)
 
 ## The recorded ball at the current time, in the terms presentation.gd draws the live one (#557).
 ## state: a Ball.State, or -1 when the file doesn't say (before v5; then nobody holds it).
@@ -462,10 +462,10 @@ func view_rate(delta: float) -> float:
 		return effective_speed()
 	return moved / delta if paused and delta > 0.0 and absf(moved) < 0.1 else 0.0
 
-# --- persistence ---
+# --- persistence (replay_file.gd) ---
 func save(path: String) -> bool:
 	return ReplayFile.write(path, {"version": VERSION, "meta": meta, "plays": plays, "moves": moves,
-		"frames": frames, "evasions": evasions, "scoreboard": scoreboard.samples})
+		"falls": falls, "frames": frames, "evasions": evasions, "scoreboard": scoreboard.samples})
 
 ## False (state untouched, load_error says why) for an unreadable file or one from a newer build.
 func load_file(path: String) -> bool:
@@ -479,12 +479,16 @@ func load_file(path: String) -> bool:
 	scoreboard.load_samples(d.get("scoreboard"), frames.size())
 	plays = d.get("plays", [])
 	moves = d.get("moves", [])
+	var tracks = d.get("falls")
+	falls = tracks.filter(func(f): return FallTrack.is_valid(f) and f["id"] >= 0 and f["id"] < athlete_count()) \
+		if tracks is Array else []
 	meta = d.get("meta", {})
 	time = 0.0
 	stop_at = -1.0
 	slowmo_from = -1.0
+	slowmo_to = INF
 	reel = []
 	return true
 
-static func version_problem(version: int) -> String:
+static func version_problem(version: int) -> String:   # see replay_file.gd
 	return ReplayFile.version_problem(version, VERSION)

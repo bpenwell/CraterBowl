@@ -19,13 +19,14 @@ static func sample_evasions(poses: Dictionary, elapsed: float) -> Dictionary:
 		out[id] = Vector2(signf(pose.x) * maxf(0.0, absf(pose.x) - elapsed), maxf(0.0, pose.y - elapsed))
 	return out
 
-## Athlete id -> {"name", "t": seconds since the move began, "dir"}.
-static func active_moves(moves: Array, time: float, fps: float, window: float) -> Dictionary:
+## Athlete id -> {"name", "t": seconds since the move began, "dir", "kind"}: each athlete's latest
+## move within `window`. A celebration or get-up only shows while the ball is `dead`, as live (#426, #561).
+static func active_moves(moves: Array, time: float, fps: float, window: float, dead := true) -> Dictionary:
 	var out := {}
 	for move in moves:
 		if move[0] > time:
 			break
 		var elapsed: float = (time - move[0]) / fps
-		if elapsed < window:
-			out[move[2]] = {"name": move[1], "t": elapsed, "dir": move[3]}
+		if elapsed < window and (dead or not move[1] in ["celebrate", "get_up"]):
+			out[move[2]] = {"name": move[1], "t": elapsed, "dir": move[3], "kind": str(move[4]) if move.size() > 4 else ""}
 	return out
