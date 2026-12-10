@@ -177,3 +177,21 @@ func test_all_bot_drive_jams_only_on_hard() -> void:
 			assert_eq(total, 0, "Normal bots: no jams (%s)" % str(jams))
 		else:
 			assert_true(jams.get("jam", 0) > 0 and jams.get("release", 0) > 0, "Hard bots jam and release (%s)" % str(jams))
+
+## #803: the bot QB doesn't throw to a receiver who is still stumbling from a jam; he waits for a
+## clean one (and throws to the first clean receiver the same tick).
+func test_bot_qb_skips_a_jammed_receiver() -> void:
+	var PassingAI := preload("res://src/sim/ai_passing.gd")
+	var w := _world()
+	var wr := w.get_athlete(WR)
+	wr.position = Vector2(CX - 10.0, LOS + 3.0)
+	w.get_athlete(CB).position = Vector2(CX - 10.0, LOS + 40.0)   # nobody near: the read would throw
+	w.play_time = T.AI_QB_MAX_HOLD + BotDifficulty.profile("hard")["read_delay"] - 0.1
+	var lead := func(_w, _from, r, _p): return r.position
+	var profile := BotDifficulty.profile("hard")
+	wr.trip(S.STUMBLE)
+	PassingAI.decide(w, w.get_athlete(QB), profile, lead)
+	assert_true(w.ball.holder_id == QB, "no throw to a stumbling receiver")
+	wr.stumble_t = 0.0
+	PassingAI.decide(w, w.get_athlete(QB), profile, lead)
+	assert_true(w.ball.holder_id != QB, "throws to him once he is back on his feet")
