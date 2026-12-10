@@ -82,6 +82,8 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   post-game overview, or `-- --replay=FILE`.
 - The viewer rebuilds the match size and mode from the file and plays the whole match from the start at 1×.
   It uses the same keys as above. Left/Right and H jump within the continuous recording, and V exits.
+- Files saved before the quarters change (#130) carry `H1`/`H2` clock text. `Replay.load_file` rewrites a leading
+  `H1 `/`H2 ` clock token to `1ST HALF `/`2ND HALF ` in each play's `context` and `label` (#192); new files are unchanged.
 
 ### What is recorded
 - 30 frames per second (`Replay.FRAME_EVERY` = every 2nd 60 Hz tick): phase, ball x/y/z, and each athlete's
