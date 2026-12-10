@@ -90,6 +90,8 @@ func _run() -> void:
 	cb.position = wr.position + Vector2(0.0, 3.0)
 	_aim(cb, wr)
 	check(Press.can_jam(world, cb) and Press.open(world), "a third press is possible (phase %d, used %s, stumbling %s, move_t %.2f, engaged %d)" % [world.phase, cb.jam_used, cb.is_stumbling(), cb.move_t, cb.engaged_with])
+	_grab(false)
+	await _ticks(3)   # a clean release first: the jam starts on the press edge
 	_grab(true)
 	await _ticks(3)
 	print("VISUAL DIAG key %s jam_ticks %d held %s phase %d" % [Input.is_key_pressed(Controls.PAD_ONLY_KEYS["grab"]), cb.jam_ticks, cb.jam_held, world.phase])
