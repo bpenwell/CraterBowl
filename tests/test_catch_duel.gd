@@ -161,3 +161,59 @@ func test_nearest_hands_take_contested_ball() -> void:
 			w.step({d.me: _idle(w, d), d.rival: {"dir": Vector2.ZERO, "sprint": false}}, DT)
 		assert_true(not events.has("breakup"), "no breakup between the catchers (%s)" % str(events))
 		assert_eq(d.score, [0, 1] if rival_nearer else [1, 0], "the nearer catcher took it (rival nearer: %s)" % rival_nearer)
+
+## #698 online: the host's race, seen by the client (who has the rival) through the `duel` event.
+func _online(side: int) -> Duel:
+	var d: Duel = _duel()[1]
+	d.you = side
+	d.rival_name = "RIVAL"
+	return d
+
+func _send(host: Duel, client: Duel) -> void:
+	client.apply_state(host.state().merged({"t": host.session_t}))
+
+func test_online_both_sides_see_the_same_race() -> void:
+	var host := _online(0)
+	var client := _online(1)
+	host.session_t = 4.5
+	_send(host, client)
+	assert_eq(client.label(), "YOU 0 – 0 RIVAL  FIRST TO 15  0:04.5", "client scorebug (%s)" % client.label())
+	host.on_event("interception", {"by": host.rival})   # the client's catcher catches it
+	_send(host, client)
+	assert_eq(host.score, [0, 1], "the client's catch scores for the rival on the host")
+	assert_eq(client.score, host.score, "the client holds the host's score")
+	assert_true(client.rep_over, "and the rep is over there too")
+	assert_true(host.label().begins_with("YOU 0 – 1 RIVAL"), "host: %s" % host.label())
+	assert_true(client.label().begins_with("YOU 1 – 0 RIVAL"), "client, from its side: %s" % client.label())
+	assert_eq(client.banners.back(), ["YOU CAUGHT IT", "1 – 0", "good"], "client's banner")
+	assert_eq(host.banners.back(), ["RIVAL CAUGHT IT", "0 – 1", "miss"], "host's banner")
+	host.score = [3, Duel.WIN - 1]
+	host.start_rep(_duel()[0])
+	_send(host, client)
+	assert_true(not client.rep_over, "the host's next rep reached the client")
+	host.on_event("interception", {"by": host.rival})
+	_send(host, client)
+	assert_eq([host.winner, client.winner], [1, 1], "first to 15 wins on both")
+	assert_eq(host.result()[0], "RIVAL WINS")
+	assert_eq(client.result()[0], "YOU WIN")
+	assert_true(client.result()[1].begins_with("15 – 3"), "client's score line, its own catches first: %s" % client.result()[1])
+	host.restart(_duel()[0])
+	_send(host, client)
+	assert_eq([client.score, client.winner], [[0, 0], -1], "the host's rematch clears the client's race")
+
+## Offline nothing changes: you are side 0 and the rival is the BOT.
+func test_offline_labels_unchanged() -> void:
+	var d: Duel = _duel()[1]
+	assert_eq([d.you, d.rival_name], [0, "BOT"])
+	d.on_event("interception", {"by": d.rival})
+	assert_eq(d.banners.back(), ["BOT CAUGHT IT", "0 – 1", "miss"])
+	assert_true(d.label().begins_with("YOU 0 – 1 BOT"), d.label())
+
+## Wire data: a malformed `duel` event changes nothing; out-of-range numbers are clamped.
+func test_client_state_is_checked() -> void:
+	var c := _online(1)
+	for bad in [{}, {"s": "1-0"}, {"s": [1]}, {"s": [1.0, 0]}, {"s": [1, "0"]}]:
+		c.apply_state(bad.merged({"w": 1}))
+		assert_eq([c.score, c.winner], [[0, 0], -1], "dropped: %s" % str(bad))
+	c.apply_state({"s": [99, -4], "w": 7, "t": INF, "o": "yes"})
+	assert_eq([c.score, c.winner, c.session_t, c.rep_over], [[Duel.WIN, 0], 1, 0.0, false], "clamped")

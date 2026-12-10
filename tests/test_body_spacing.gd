@@ -41,7 +41,7 @@ func test_scrum_spreads_a_body_apart() -> void:
 		for k in 8:
 			var a: Athlete = w.athletes[2 + k]
 			inputs[a.id] = {"dir": (spot - a.position).normalized(), "sprint": true}
-		w.step(inputs, 1.0 / 60.0)
+		w.step(inputs, Tick.DT)
 	var pts := PackedVector2Array()
 	for k in 8:
 		pts.append(w.athletes[2 + k].position)

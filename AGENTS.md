@@ -173,8 +173,9 @@ that kind of break shows up right away.
   Don't copy `coin_toss.gd`'s `setup(main)` back-reference.
 - **File-size ratchet** (`scripts/size_check.sh`, run by `lint.sh`). A new `src/**/*.gd` over
   500 lines fails lint. Files already over that limit have a budget in `scripts/size_budget.txt`,
-  and growing past it prints `SIZE WARN`. Treat the warning as a request to extract. When you
-  shrink a file, lower its budget in the same PR.
+  and a file past it prints `SIZE WARN`; growing a file that is already past its budget (compared
+  with the merge base of `origin/main`) fails lint (#704). Extract instead. When you shrink a file,
+  lower its budget in the same PR.
 - **Docs:** add your notes inside the section they belong to, not at the end of a shared list.
   Describe a test in the test file's own `##` header.
 

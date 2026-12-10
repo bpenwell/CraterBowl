@@ -4,7 +4,6 @@ extends Node3D
 ## touchdown fireworks, camera shake, crowd excitement, jumbotron, overlay.
 ## Runs as a child of main (after main's _process). Reads state; owns no rules.
 
-const RC := preload("res://src/game/render_cache.gd")
 const Mats := preload("res://src/game/art/materials.gd")
 const Stadium := preload("res://src/game/art/stadium.gd")
 const Football := preload("res://src/game/art/football.gd")
@@ -15,6 +14,7 @@ const ImpactDust := preload("res://src/game/art/impact_dust.gd")
 const KickArt := preload("res://src/game/kick_art.gd")
 const Passing := preload("res://src/sim/passing.gd")
 const BallExchange := preload("res://src/game/art/ball_exchange.gd")
+const Chains := preload("res://src/game/art/chains.gd")
 const TRAIL_LEN := 22
 
 var main: Node3D
@@ -27,11 +27,8 @@ var trail_mesh := ImmediateMesh.new()
 var trail: MeshInstance3D
 var trail_pts: Array = []
 var _replay_trail := false   # trail_pts came from a replay
-var chains: Node3D
+var chains: Chains   # sideline sticks, crew and down box
 var impact_dust: ImpactDust
-var down_box: Label3D
-var stick_a: Node3D
-var stick_b: Node3D
 var excite := 0.0
 var shake := 0.0
 var spin := 0.0
@@ -41,7 +38,9 @@ var _carrier = null   # view carrying the ball (player.gd), for the carry pose
 var barrier: LosBarrier
 var _pass_thrower := -1
 var exchange := BallExchange.new()   # #556: handoff / pitch on screen
+var snap_art := preload("res://src/game/art/snap_art.gd").new()
 var kick_art: KickArt    # #68: kick power meter + kickoff tee
+var replay_sides := preload("res://src/game/replay_sides.gd").new()
 var _ends_behind := 0    # #89: end painted behind the offense (FieldArt.orient_ends)
 var _period := 0         # #89: SWITCH ENDS banner on period change
 
@@ -77,7 +76,8 @@ func _ready() -> void:
 func rebuild(field_root: Node3D) -> void:
 	_pass_thrower = -1
 	stadium = Stadium.build(field_root, main.field, main.TEAM_COLORS)
-	chains = _build_chains(field_root)
+	chains = Chains.new()
+	field_root.add_child(chains)
 	if barrier and is_instance_valid(barrier):
 		barrier.queue_free()
 	barrier = LosBarrier.new()
@@ -107,94 +107,7 @@ static func make_ball() -> MeshInstance3D:
 	ball.material_override = Football.material()
 	return ball
 
-func _build_chains(root: Node3D) -> Node3D:
-	var n := Node3D.new()
-	n.name = "Chains"
-	root.add_child(n)
-	var orange := Mats.emissive(Color(1.0, 0.42, 0.08), 0.9)
-	var pole := Mats.cloth(Color(0.1, 0.1, 0.12))
-	stick_a = _stick(n, pole, orange)
-	_sign(stick_a, "LOS")
-	stick_b = _stick(n, pole, orange)
-	_sign(stick_b, "1ST")
-	var box := _stick(n, pole, orange)
-	box.name = "DownBox"
-	down_box = _sign(box, "")
-	return n
-
-func _sign(parent: Node3D, text: String) -> Label3D:
-	var sign := Label3D.new()
-	sign.text = text
-	sign.font = Mats.number_font()
-	sign.font_size = 72
-	sign.pixel_size = 0.004
-	sign.position = Vector3(-0.085, 2.55, 0)
-	sign.rotation.y = -PI / 2.0
-	sign.outline_size = 8
-	sign.modulate = Color(1.0, 0.96, 0.82)
-	parent.add_child(sign)
-	return sign
-
-func _stick(parent: Node3D, pole_mat: Material, top_mat: Material) -> Node3D:
-	var s := Node3D.new()
-	parent.add_child(s)
-	var p := MeshInstance3D.new()
-	var c := CylinderMesh.new()
-	c.top_radius = 0.05
-	c.bottom_radius = 0.05
-	c.height = 2.55
-	p.mesh = c
-	p.material_override = pole_mat
-	p.position.y = c.height * 0.5
-	s.add_child(p)
-	var t := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = Vector3(0.16, 0.44, 0.65)
-	t.mesh = b
-	t.material_override = top_mat
-	t.position.y = 2.55
-	s.add_child(t)
-	_crew_member(s)
-	return s
-
-func _crew_member(parent: Node3D) -> void:
-	var uniform := Mats.cloth(Color(0.98, 0.52, 0.08))
-	var trousers := Mats.cloth(Color(0.12, 0.15, 0.2))
-	var skin := Mats.cloth(Color(0.57, 0.34, 0.22))
-	var shoes := Mats.cloth(Color(0.06, 0.07, 0.09))
-	var reflective := Mats.cloth(Color(0.92, 0.95, 0.8))
-	var crew := Node3D.new()
-	crew.name = "ChainCrew"
-	crew.position.x = 0.5
-	parent.add_child(crew)
-	# Only the torso casts: 13 casters per crew member blew the shadow budget (each caster is
-	# redrawn per shadow split) and the limbs' shadows are invisible at the sideline.
-	_crew_part(crew, Vector3(0, 1.24, 0), Vector3(0.31, 0.53, 0.47), uniform).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	_crew_part(crew, Vector3(-0.005, 1.16, 0), Vector3(0.32, 0.055, 0.48), reflective)
-	_crew_part(crew, Vector3(0, 1.63, 0), Vector3(0.24, 0.28, 0.26), skin)
-	_crew_part(crew, Vector3(0, 1.78, 0), Vector3(0.27, 0.11, 0.29), shoes)
-	_crew_part(crew, Vector3(-0.12, 1.75, 0), Vector3(0.25, 0.04, 0.25), shoes)
-	for side in [-1, 1]:
-		_crew_part(crew, Vector3(0, 0.52, side * 0.12), Vector3(0.2, 0.94, 0.19), trousers)
-		_crew_part(crew, Vector3(-0.05, 0.08, side * 0.12), Vector3(0.32, 0.13, 0.2), shoes)
-		_crew_part(crew, Vector3(-0.05, 1.29, side * 0.27), Vector3(0.19, 0.25, 0.17), uniform)
-		var grip := _crew_part(crew, Vector3(-0.29, 1.28 + side * 0.11, side * 0.14),
-			Vector3(0.46, 0.115, 0.12), skin)
-		grip.rotation.z = -side * 0.35
-		grip.rotation.y = -side * 0.48
-
-func _crew_part(parent: Node3D, at: Vector3, dimensions: Vector3, material: Material) -> MeshInstance3D:
-	var part := MeshInstance3D.new()
-	part.mesh = RC.sphere(0.5, 1.0, 12, 6)   # shared (was one SphereMesh per part)
-	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	part.material_override = material
-	part.scale = dimensions
-	part.position = at
-	parent.add_child(part)
-	return part
-
 # --- events -----------------------------------------------------------------
-
 func on_event(n: String, d: Dictionary) -> void:
 	if not is_inside_tree():
 		return
@@ -226,7 +139,9 @@ func on_event(n: String, d: Dictionary) -> void:
 				_tackle_fall(c, int(d.get("by", -1)), true)   # stripped: down hard, then scrambles up
 		"catch":
 			excite = maxf(excite, 0.35)
-		"snap": _pass_thrower = -1
+		"snap":
+			_pass_thrower = -1
+			snap_art.start(main.world, main.views, int(d.get("qb", -1)), main.is_client())
 		"throw":
 			_pass_thrower = int(d.get("by", -1))
 			if _pass_thrower >= 0 and _pass_thrower < main.views.size():
@@ -236,6 +151,7 @@ func on_event(n: String, d: Dictionary) -> void:
 		"breakup":
 			impact_dust.spawn(_athlete_pos(int(d.get("by", -1))), 8, main.replay_active)
 		"handoff", "pitch":
+			snap_art.stop()
 			exchange.on_event(n, d, main.views)
 	overlay.on_event(n, d)
 
@@ -317,15 +233,13 @@ func _process(delta: float) -> void:
 		return
 	var w = main.world
 	impact_dust.follow_replay(main.replay_active)
-	kick_art.update(main, w)   # before the ball: a kickoff ball stands on the tee
-	if not main.replay_active:
-		_update_ball(delta, w)
-	else:
-		_update_ball(main.replay.play_delta(delta), w, main.replay.ball_state())
+	var rec: Dictionary = main.replay.ball_state() if main.replay_active else {}
+	kick_art.update(main, w, rec)   # before the ball: a kickoff ball stands on the tee
+	_update_ball(main.replay.play_delta(delta) if main.replay_active else delta, w, rec)
 	_update_rings(w)
 	_update_chains()
 	if barrier:
-		barrier.update(w, delta, main.my_id)
+		barrier.update(w, delta, main.my_id, main.replay_active)
 	excite = maxf(0.0, excite - delta * 0.18)
 	if stadium:
 		stadium.set_excitement(excite)
@@ -348,7 +262,7 @@ func _process(delta: float) -> void:
 ## #89: switch ends each period; the end zones re-orient whenever the offense or
 ## the period changes (change-driven, no per-frame shader pushes).
 func _update_ends(s, w) -> void:
-	var behind: int = s.defended_end(w.offense_team)
+	var behind: int = replay_sides.field_end if main.replay_active and replay_sides.field_end >= 0 else s.defended_end(w.offense_team)
 	if behind != _ends_behind:
 		_ends_behind = behind
 		FieldArt.orient_ends(main.field_root, behind, main.TEAM_COLORS)
@@ -381,14 +295,14 @@ func _update_ball(delta: float, w, rec := {}) -> void:
 		_set_carrier(null, false)
 		return
 	var b = w.ball if live else rec
-	var st := int(b.state)
+	var st := 1 if snap_art.update(delta, w, bv, main.replay_active) else int(b.state)
 	var unheld_dead_ball: bool = live and st == 3 and b.holder_id < 0
 	if live and not unheld_dead_ball:
 		_dead_ball_start_y = -1.0
 	var held_view = main.views[b.holder_id] if st in [0, 3] and b.holder_id >= 0 and b.holder_id < main.views.size() else null
 	if live and held_view != null and held_view.is_celebrating():
 		held_view = null
-	if live and held_view != null and KickArt.ball_on_tee(w):   # #68: on the tee, not in his hand
+	if held_view != null and (KickArt.ball_on_tee(w) if live else rec.on_tee):
 		held_view = null   # so the kicker's arm lets go of it below
 		bv.global_transform = kick_art.ball_transform()
 		spin = 0.0
@@ -486,13 +400,5 @@ func _update_rings(w) -> void:
 		carrier_glow.position = Vector3(hv.global_position.x, 0.03, hv.global_position.z)
 
 func _update_chains() -> void:
-	var s = main.series
-	if chains == null or s == null or not is_instance_valid(chains):
-		return
-	var x: float = main.field.width + 4.5
-	stick_a.position = Vector3(x, 0, -s.downs.los)
-	stick_b.position = Vector3(x, 0, -s.downs.first_down_y)
-	stick_b.visible = not s.downs.is_goal_to_go()
-	var box: Node3D = down_box.get_parent()
-	box.position = Vector3(x + 2.3, 0, -s.downs.los)
-	down_box.text = str(s.downs.down)
+	if chains != null and is_instance_valid(chains) and main.series != null:
+		chains.update(main.series, main.field.width, main.replay_active)

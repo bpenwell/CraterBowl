@@ -199,3 +199,27 @@ func test_shrinking_below_present_players_is_refused_with_notice() -> void:
 	l.remove(7)
 	assert_true(l.set_setting(1, "mode", "chaosball"), "6 players fit Chaosball")
 	assert_eq(l.settings["size"], 3)
+
+## #698: 1v1 Catching ("duel") seats two, says so, survives the trip to the client, and isn't
+## picked over three players.
+func test_duel_mode_seats_two() -> void:
+	var l := Lobby.new()
+	l.add(1, "Ann")
+	assert_true(l.set_setting(1, "mode", "duel"), "the host picks 1v1 Catching")
+	assert_eq(l.capacity(), 2)
+	assert_true(l.summary().begins_with("1v1 Catching") and l.summary().contains("1/2 players"), l.summary())
+	l.add(2, "Bo")
+	assert_true(l.is_full(), "you and your rival")
+	assert_eq(l.full_reason(), "Lobby full: 1v1 Catching seats 2 players")
+	var m := Lobby.new()
+	m.from_dict(l.to_dict())
+	assert_eq(m.settings["mode"], "duel", "the client reads the mode")
+	assert_true(l.set_setting(1, "mode", "classic"), "back to a match")
+	l.add(3, "Cy")
+	assert_true(not l.set_setting(1, "mode", "duel"), "three players don't fit a duel")
+	assert_eq(l.settings["mode"], "classic")
+	assert_true(l.notice.contains("1v1 Catching") and l.notice.contains("2 seats"), l.notice)
+	assert_eq(Lobby.MODES, ["classic", "chaosball", "duel"], "the host's [M] cycles these")
+	var odd := Lobby.new()
+	odd.from_dict({"settings": {"mode": 3}})
+	assert_eq(odd.settings["mode"], "classic", "a non-string mode off the wire reads as classic")

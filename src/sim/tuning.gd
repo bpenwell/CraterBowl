@@ -131,6 +131,7 @@ const ENGAGE_FOE_HEADING_DOT := 0.2
 const BLOCK_DRIVE := 0.7       # fraction of defender displacement taken from blocker
 const BLOCK_IMMUNITY := 0.75
 const BLOCKER_BEATEN := 1.5   # after a shed, the blocker cannot re-engage for this long
+const BLOCKING_POCKET_TIME := [3.0, 2.5, 2.5]   # clean-pocket seconds per training level (#534)
 # Line Play 2.0 contact read (#518, docs/design/line-play-v2.md): src/sim/line_play.gd
 const READ_SIDE_DEADZONE := 0.35   # move dir across the blocker->rusher axis below this reads MIDDLE
 const READ_WIN_LEVERAGE := 0.4     # a blocker who wins the read grabs with the leverage bar this far his way
@@ -162,7 +163,11 @@ const AI_BLOCK_ZONE_MARGIN := 1.0        # bot linemen stop this far inside the 
 
 # AI QB
 const AI_QB_THROW_TIME := 2.0
+const AI_QB_COVER_2_CROSSING_ADVANCE := 1.15   # 3v3 Mesh and Slants before the crossing window closes
+const AI_QB_SLANTS_COVER_2_ADVANCE := 0.75  # s: 5v5 quick game before the underneath zone closes
 const AI_QB_PASS_POWER := 0.65
+const AI_QB_MESH_COVER_1_POWER := 0.95   # 3v3 Normal: quick ball to a Mesh receiver before the man closes
+const AI_QB_SLANTS_COVER_1_DELAY := 1.0  # s: 3v3 Normal: let the slant clear man coverage if the pocket holds
 const AI_QB_DEPTH_WEIGHT := 0.2
 const AI_QB_PRESSURE := 3.0
 
@@ -193,6 +198,11 @@ const AI_SPY_DEPTH := 6.0
 const AI_DEEP_ZONE := 14.0
 const AI_PROTECT_BALL_RANGE := 4.0 # don't sprint with a defender this close
 const AI_SPY_BLITZ_TIME := 3.5     # QB still holding it: the spy attacks
+const AI_QB_DEEP_READ_ADVANCE := 0.2  # read larger Classic Deep Shot before coverage settles
+const AI_QB_DEEP_COVER_1_ADVANCE := 0.75  # s: 7v7 Normal reads before the man defender recovers
+const AI_QB_LANE_FRACTION := 0.67     # early flight, before the receiver contest
+const AI_QB_SLANTS_COVER_3_ADVANCE := 0.75  # s: release before the 7v7 underneath zones close
+const AI_QB_SLANTS_COVER_3_POWER := 0.95    # fast pass across the wider 7v7 field
 const AI_QB_MIN_SEPARATION := 1.5
 const AI_QB_MAX_HOLD := 3.2
 

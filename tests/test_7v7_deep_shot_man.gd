@@ -1,0 +1,48 @@
+extends "res://tests/test_case.gd"
+## #756: 7v7 Classic Deep Shot keeps its depth and completes passes against Cover 1.
+
+const AI := preload("res://src/sim/ai.gd")
+const Match := preload("res://src/sim/match.gd")
+const Roster := preload("res://src/sim/roster.gd")
+const World := preload("res://src/sim/world.gd")
+
+func test_cover_1_deep_shot_reaches_the_downfield_receiver() -> void:
+	var totals := _sample("cover_1", 3, "Deep Shot")
+	assert_eq(totals.throw, 20, "all twenty calls still attempt a pass")
+	assert_true(totals.deep_target >= 18, "the QB still takes downfield shots: %s" % totals)
+	assert_true(totals.deep_catch >= 8, "passes reach receivers at least ten yards downfield: %s" % totals)
+	assert_true(totals.interception <= 2, "the early read avoids turnovers: %s" % totals)
+	print("    7v7 Normal Deep Shot against Cover 1: %s" % totals)
+
+func test_cover_1_mesh_keeps_its_completions() -> void:
+	var totals := _sample("cover_1", 1, "Mesh")
+	assert_eq(totals.throw, 20)
+	assert_eq(totals.catch, 20)
+	assert_eq(totals.interception, 0)
+
+func _sample(coverage: String, down: int, play: String) -> Dictionary:
+	var totals := {"throw": 0, "catch": 0, "interception": 0, "deep_target": 0, "deep_catch": 0}
+	for i in range(down - 1, 60, 3):
+		var world := World.new()
+		Roster.new().build(world, 7)
+		var match_game := Match.new(world)
+		var spot := 12.0 + i * 36.0 / 59.0
+		match_game.start(0, spot)
+		match_game.downs.down = down
+		world.call_defense(coverage)
+		var ai := AI.new()
+		world.event.connect(func(kind, data):
+			if totals.has(kind):
+				totals[kind] += 1
+			if kind == "throw" and data.target.y >= spot + 10.0:
+				totals.deep_target += 1
+			if kind == "catch" and data.at.y >= spot + 10.0:
+				totals.deep_catch += 1)
+		for tick in Tick.HZ * 20:
+			ai.presnap_tick(world, [], Tick.DT, down, match_game.downs.distance())
+			world.step(ai.think(world, []), Tick.DT)
+			if world.phase == World.Phase.DEAD:
+				break
+		assert_eq(world.play_name, play, "the bot calls the sampled play at each spot")
+		assert_eq(world.phase, World.Phase.DEAD, "the sample ran to the whistle")
+	return totals

@@ -12,7 +12,7 @@ match starts, the screens show the score and the configured game clock.
 | Piece | What the player sees | Owner |
 |---|---|---|
 | Stadium | Bowl seating with an instanced crowd, LED ribbon boards, light towers, dome arches, jumbotrons, crater rim and regolith | `src/game/art/stadium.gd` |
-| Field | Turf, lines, end zones, line-of-scrimmage barrier (see `defense.md`), sideline chains | `src/game/art/field_art.gd`, `los_barrier.gd`, `presentation.gd` |
+| Field | Turf, lines, end zones, line-of-scrimmage barrier (see `defense.md`), sideline chains | `src/game/art/field_art.gd`, `los_barrier.gd`, `chains.gd`, `presentation.gd` |
 | Athletes | Quaternius rig. Your team wears the CC0 mannequin and helmet, and opponents wear a custom uniform. The open helmet hangs on the `Head` bone and wraps the skull down to its base in every clip, with the face in the opening. Jersey numbers are `Label3D` on chest and back. Cosmetics are view-only. | `src/game/player.gd`, `art/character_art.gd`, `art/football_uniforms.gd` |
 | Ball | Pointed leather football (0.44 x 0.26 m, about 1.6x real so it reads from the broadcast camera) with four panel seams, white laces and end stripes (#159). In flight its long axis follows the velocity and it spirals about that axis; loose it rolls on its side on the turf, and an unheld dead ball drops to the turf at the contact spot, where it lies pointing downfield (#341). Flight trail and a landing marker. A carrier holds it in a tucked right arm, high on the chest; a QB holding before the throw holds it centered in front of the chest, one hand on each side (#244). | `src/game/presentation.gd`, `src/game/art/football.gd`, `src/game/art/athlete_pose.gd` |
 | Tackles | A tackled or stripped carrier goes down as a ragdoll hugging the ball, reacting to where and how hard he was hit, then gets up where he fell (#362). See "Tackle fall and get-up" below. | `src/game/art/tackle_fall.gd`, `player.gd`, `presentation.gd` `_tackle_fall` |
@@ -60,7 +60,11 @@ player stands on stage while their stat card is up, and the hint is a backed pil
   the turf. Holding with `speed_scale` 0 also froze the cross-fade, so he stayed in the launch pose
   1.5 m up. The lift is on at once (easing it in left the hands under the turf) and, through the
   cross-fade from the launch (which pitches the arms down), rises further so the clip's lowest
-  hand or head stays `PRONE_TURF` 0.05 m up; it eases off for the get-up.
+  hand or head stays `PRONE_TURF` 0.05 m up. When the blended pose or get-up needs less clearance,
+  the body settles gradually (#587). The skeleton update checks clearance again against the final
+  pose so a hand moving down quickly clears the turf in the current frame. Live and replay use the
+  same lift, except that a paused or stepped replay frame takes its lift at once, so stepping back
+  restores the paused pose (#586).
 - **Get-up:** once he slides slower than `GETUP_MAX_SPEED` (2 yd/s), or with `GETUP_LATEST` 0.25 s left anyway, and no earlier than `GETUP_AT` 0.5 s of recovery left, `GETUP_CLIP` (`Crouch_Idle`), a push-up to
   hands and knees, then locomotion. Not `LayToIdle`: it starts face-up and flips a prone body.
 - A replay knows the dive and lying bits but no recovery timer, so it times the get-up from when
@@ -73,6 +77,7 @@ player stands on stage while their stat card is up, and the hint is a backed pil
   while prone, hands ahead of the head and not through the turf, and the chest never facing the sky
   (worst chest-front y 0.91 on the old slide chain, -0.22 now). Every grounded frame also keeps the hands and head out of the turf (-0.35 m mid cross-fade before the lift fix) and the push-up starts once he has nearly stopped (integration audit: it started at 6-7 m/s). `tests/game_flow.gd` frame
   12690 checks the launch clip on the carrier dive.
+  `tests/visual/dive_landing_test.gd` measures the landing frame by frame in live play and at 1× replay speed.
 - A carrier's own dive that ends the play goes down through the tackle fall (#362) from the launch
   pose, so he rises through `LayToIdle` like a forward-falling tackled carrier.
 
@@ -145,6 +150,9 @@ score line) (#235). The jumbotron is #135.
     (0.48 yd in a frame). It is now a weight that eases into the carry.
   - LayToIdle starts on his back. A prone body rolls over during the 0.3 s blend, which reads as
     pushing up.
+  - The football clears the turf during the tackle and rise (#611). Its lowest point depends on
+    the angle of the drawn mesh. If that point crosses the field, the hug socket and wrist
+    targets rise together by the required clearance after the torso is posed.
 - **No hands in the turf through the `LayToIdle` get-up (#457).** The clip alone plants each palm
   with the wrist bone about 0.03 m up, but what blends into it did not: the 0.15 s cross-fade from
   `Slide` (a knockdown that isn't a tackle, such as a Chaosball blow-up) swung a wrist 0.086 m under
@@ -154,8 +162,9 @@ score line) (#235). The jumbotron is #135.
   smallest scale) swings its whole arm up about the shoulder just far enough, so the elbow keeps
   its bend and the body and feet don't move. Rejected: lifting the whole body as the prone dive
   hold does (`_prone_lift`), which would float the feet and pelvis mid get-up; two-bone IK, more
-  than a few centimetres of correction needs; shorter blends, which only shrink the dip. Not
-  covered: the ragdoll's lying pose before the get-up (#487).
+  than a few centimetres of correction needs; shorter blends, which only shrink the dip. The same
+  modifier runs after the physical bones while the tackled carrier hugs the ball (#487). The
+  correction turns the shoulder, and the ball follows the chest socket.
 - **A thrower faces the throw (#467).** The `throw` event carries the target; while the release plays (`_release_t`) `sync()` aims the body at it, turning at `TURN_K_THROW` (45, about 0.07 s) instead of `TURN_K`, so a QB rolling out throws upfield instead of facing the way he ran (144° off before). The throw clip blends in over 0.1 s (0.05 s jumped the hands). `tests/visual/throw_facing_test.gd` (capture `throw-facing`).
 - **Bodies turn, they don't snap; a standing body holds still (#423, #422).** The sim turns an athlete at once. Each tick `place()` moves the drawn facing `1 - exp(-TURN_K * DT)` (`TURN_K` 16) of the way to the sim's, so a 180° cut turns over about 0.2 s (an all-AI match had about 450 single-frame turns over 34°, 150 over 90°). A teleport (new play, replay seek) still snaps. Standing, `sync()` keeps aiming at the last wanted facing (`_want_yaw`): it used to read back the drawn rotation, which `interpolate()` had itself blended from the two targets, so a stopped player flipped between two facings every frame for as long as he stood (0.64 rad per frame in `facing_test`). `_process`'s own velocity turn now runs only for replays (no recorded facing, #209) and the jog back after a fall, where `interpolate()` doesn't set the facing. Tests: `tests/test_render_perf.gd` (a stop mid-turn settles and finishes the turn; a reversal turns at most 45° per tick and faces the new way within 20 ticks; a teleport snaps), `tests/visual/facing_test.gd` (captures `facing-mid-turn`, `facing-standing`; red on the old code with 180° in one frame and 0.64 rad per frame standing).
 - **Presentation never owns rules.** Views mirror sim state and are interpolated per render frame, so the sim stays deterministic and testable headless.
@@ -201,6 +210,7 @@ score line) (#235). The jumbotron is #135.
     - At the trip, the chest takes a forward-down impulse of 3.2 forward and 1.6 down (mass x yd/s) per yd/s of run (at least 4 yd/s). So the chest carries on over the trip and the arms swing loose.
     - It's driven off the stumble layer's weight and clock, so live, online and replay take the same path.
     - Each athlete builds his simulator on his first stumble and keeps it: idle means `active` false, with no cost.
+    - The athlete view stops its simulator on `tree_exiting`. This disconnects the physics callback before it tries to read a detached skeleton during roster replacement, such as when opening a saved replay (#723).
     - At most two run at once on the field (`CAP`). Low and medium keep the procedural lean alone.
     - A teleport of more than 1 yd in a frame (a new spot, a replay seek), a tackle fall or the stumble's end stops it.
   - **Two Godot 4.3 facts shaped it.**
@@ -219,13 +229,14 @@ score line) (#235). The jumbotron is #135.
 ## Code and tests
 - `src/game/presentation.gd`: ball, markers, effects, crowd, jumbotron
 - `src/game/overlay.gd`: scorebug and HUD
+- `src/game/play_summary.gd`: the dead-ball line ("TACKLED · +3", "SACK · -5"), tracked from world events for the overlay
 - `src/game/player.gd`: athlete views
 - `src/game/art/athlete_pose.gd`: procedural pose over the clip (ball carry #244, head look #245, catch #246)
 - `src/game/line_pose.gd`: Line Play result clips: grab lean, chop, hurdle, flip, pancake, shed (#522; table in `line-play.md`, tests `tests/test_line_pose.gd`, `tests/visual/line_play_clips_test.gd`)
 - `src/game/art/stumble_pose.gd`: the stumble lean and catch-step after it (#389, #390; tests `tests/test_stumble_pose.gd`, `tests/visual/stumble_test.gd`)
 - `src/game/art/stumble_ragdoll.gd`: the loose upper body while stumbling, high quality (#390; `tests/visual/stumble_ragdoll_test.gd`: `stumble-ragdoll-peak`, `stumble-ragdoll-settled`)
 - `src/game/art/ragdoll_rig.gd`: physical bones and joints, shared by `tackle_fall.gd` and `stumble_ragdoll.gd`
-- `src/game/art/hand_floor.gd`: keeps the wrists out of the turf through the `LayToIdle` get-up (#457; `tests/visual/layto_idle_hands_test.gd` reads both wrists every get-up frame of a knockdown, a tackle and a fumble and wants them at least 0.02 m up; main had -0.086 m and -0.05 m. Captures `layto-idle-hands-knockdown`, `-dead`, `-fumble`)
+- `src/game/art/hand_floor.gd`: keeps the wrists out of the turf through the `LayToIdle` get-up (#457; `tests/visual/layto_idle_hands_test.gd` reads both wrists every get-up frame of a knockdown, a tackle and a fumble and wants them at least 0.02 m up; main had -0.086 m and -0.05 m. Captures `layto-idle-hands-knockdown`, `-dead`, `-fumble`). `tests/visual/tackle_hug_floor_test.gd` checks wrist clearance and the ball socket while the carrier is down (#487).
 - `src/game/art/football.gd`, `football.gdshader`: the football mesh and its seams, laces and stripes (#159)
 - `src/game/art/`: stadium, field, materials, shaders, quality presets
 - `src/game/render_cache.gd`: shared low-poly meshes and materials (lint forbids default-tessellation meshes)

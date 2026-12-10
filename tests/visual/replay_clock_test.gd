@@ -7,6 +7,7 @@ extends "res://tests/visual/harness.gd"
 const Tick := preload("res://src/sim/tick.gd")
 
 const PlayerNode := preload("res://src/game/player.gd")
+const ReplayBits := preload("res://src/game/replay_bits.gd")
 const T := preload("res://src/sim/tuning.gd")
 const SPEED := 9.5   # yd/s: a sprint (over 5 yd/s), but a jog if halved
 
@@ -44,7 +45,7 @@ func _record(ticks: int, step: Callable) -> int:
 	var start: int = r.frames.size()
 	for t in ticks:
 		step.call(t)
-		r.capture(world, PlayerNode.replay_bits(world) if r.frame_due() else PackedInt32Array())   # as main.gd
+		r.capture(world, ReplayBits.of(world) if r.frame_due() else PackedInt32Array())   # as main.gd
 	return start
 
 func _open(start: int) -> void:

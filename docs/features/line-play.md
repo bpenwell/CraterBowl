@@ -138,7 +138,10 @@ and the pair's movement; the numbers live in `LinePlay` (`hold`, `drive`, `bar_b
   (quantised) value or colours change.
 - **Contact cue**: a pop label over the pair (Teko, overshoot to 1.3x in 0.12 s, drifts up and fades over 0.9 s):
   `WIN`, `TIE`, `BEAT` (a slip), `CHOP`, `FLIP`, `HURDLE`, `PANCAKE`, `SHED`. It takes the winner's team colour
-  (TIE is white). A hold timeout and the dead-ball release show nothing; a spin or dash out of a block shows `SHED`.
+  (TIE is white). If two labels would overlap from the current camera, the following cue moves up
+  until both are readable (#620). `tests/visual/contact_cue_overlap_test.gd` captures a grab read
+  beside a pancake. A hold timeout and the dead-ball release show nothing; a spin or dash out of
+  a block shows `SHED`.
 - **Sound hook**: `main.line_hud.cue(text, at, mine, blocker_won)` fires once per cue. Nothing plays yet; audio
   (#22) binds it and picks a sting per text (`mine` lets it play your own block louder).
 - **Online**: both the bar and the cue are read from synced state, never the host's `read` / `pancake` events, so a

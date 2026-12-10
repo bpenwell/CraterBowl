@@ -17,13 +17,15 @@ func register(key, info: Dictionary, now: float, v: int = -1) -> bool:
 	if code.length() < 7 or code.length() > 32 or not [3, 5, 7].has(size):
 		return false
 	var mode := Wire.get_str(info, "mode", "classic")
+	var duel := mode == "duel"
+	var capacity := 2 if duel else size * 2
 	lobbies[key] = {
 		"code": code,
 		"name": Wire.get_str(info, "name", "Match").strip_edges().left(24),
 		"size": size,
-		"mode": mode if mode in ["classic", "chaosball"] else "classic",
-		"players": clampi(Wire.get_int(info, "players", 1), 0, 14),
-		"max": size * 2,
+		"mode": mode if mode in ["classic", "chaosball", "duel"] else "classic",
+		"players": clampi(Wire.get_int(info, "players", 1), 0, capacity if duel else 14),
+		"max": capacity,
 		"in_game": Wire.get_flag(info, "in_game"),
 		"v": v,
 		"seen": now,

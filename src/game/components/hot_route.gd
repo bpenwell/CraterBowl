@@ -17,6 +17,7 @@ var target_id := -1     # the QB's selected receiver, -1 = none
 var pill: PanelContainer
 var label: Label
 var _text := ""
+var _was_replaying := false
 
 func _ready() -> void:
 	var layer := CanvasLayer.new()
@@ -100,6 +101,12 @@ func pill_text() -> String:
 			return "QB HOT ROUTE: %s" % w.route_of[ctx.my_id]
 		return "QB HOT ROUTE: %s %s" % [slot_name(w.hot_route_id), w.route_of[w.hot_route_id]]
 	return ""
+
+func on_frame(_delta: float) -> void:
+	if _was_replaying == ctx.replay_active:
+		return
+	_was_replaying = ctx.replay_active
+	on_render()  # Offline replay pauses the normal live-world render hook.
 
 func on_render() -> void:
 	var t := pill_text()

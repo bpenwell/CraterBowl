@@ -162,6 +162,20 @@ func test_registry_lists_validates_expires() -> void:
 	r.remove(1)
 	assert_eq(r.listing(0.0).size(), 0, "removed")
 
+func test_registry_keeps_duel_mode_and_two_seats() -> void:
+	var r := Registry.new()
+	var advert := {"code": "AAAAA-BBBBB", "name": "Catch and run", "size": 3, "players": 1, "mode": "duel", "max": 6}
+	assert_true(r.register(1, advert, 0.0), "a duel lobby registers with three-slot match metadata")
+	var entry: Dictionary = r.listing(0.0).front()
+	assert_eq(entry["mode"], "duel")
+	assert_eq(entry["max"], 2, "capacity comes from the duel rules")
+	assert_eq(entry["players"], 1)
+	advert["players"] = 6
+	assert_true(r.register(1, advert, 1.0), "a refresh with an invalid count still lists")
+	entry = r.listing(1.0).front()
+	assert_eq(entry["max"], 2)
+	assert_eq(entry["players"], 2, "the duel count is bounded by its capacity")
+
 func test_public_ip_detection() -> void:
 	for ip in ["8.8.8.8", "73.12.1.200", "172.32.0.1"]:
 		assert_true(PortMapper.is_public_ipv4(ip), ip + " public")

@@ -70,8 +70,11 @@ func show_list(list: Array) -> void:
 		h.add_theme_constant_override("separation", 12)
 		var l := Label.new()
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		l.text = "%s   ·   %dv%d %s   ·   %d/%d%s" % [e.get("name", "Match"), e.get("size", 7), e.get("size", 7),
-			"CHAOSBALL" if e.get("mode") == "chaosball" else "CLASSIC", e.get("players", 0), e.get("max", 14),
+		var size := int(e.get("size", 7))
+		var mode = e.get("mode")
+		var rules := "CHAOSBALL" if mode == "chaosball" else "CLASSIC"
+		var matchup := "1V1 CATCHING" if mode == "duel" else "%dv%d %s" % [size, size, rules]
+		l.text = "%s   ·   %s   ·   %d/%d%s" % [e.get("name", "Match"), matchup, e.get("players", 0), e.get("max", 14),
 			"   ·   IN PROGRESS" if e.get("in_game", false) else ""]
 		h.add_child(l)
 		var b := Button.new()

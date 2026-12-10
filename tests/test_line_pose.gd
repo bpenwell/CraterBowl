@@ -8,6 +8,7 @@ const Athlete := preload("res://src/sim/athlete.gd")
 const LinePlay := preload("res://src/sim/line_play.gd")
 const LinePose := preload("res://src/game/line_pose.gd")
 const PlayerNode := preload("res://src/game/player.gd")
+const ReplayBits := preload("res://src/game/replay_bits.gd")
 const Replay := preload("res://src/sim/replay.gd")
 const P := preload("res://src/net/protocol.gd")
 const T := preload("res://src/sim/tuning.gd")
@@ -121,10 +122,10 @@ func test_replay_records_the_kind() -> void:
 	var all := _outcomes()
 	for name in all:
 		var w: World = all[name][0]
-		var bits := PlayerNode.replay_bits(w)
+		var bits := ReplayBits.of(w)
 		assert_eq([Replay.line_kind_of(bits[OL]), Replay.line_kind_of(bits[DL])], _kinds(w), "%s: replay bits carry the kind" % name)
 	var plain := _pair_world()
-	assert_eq(PlayerNode.replay_bits(plain).size(), 0, "nobody in a line clip: no allocation")
+	assert_eq(ReplayBits.of(plain).size(), 0, "nobody in a line clip: no allocation")
 	assert_true(K.size() - 1 <= Replay.F_LINE_MASK, "every kind fits the replay bits")
 	assert_eq(Replay.stumble_tier_of(K.BEATEN << Replay.F_LINE_SHIFT), 0, "line bits clear of the stumble bits")
 

@@ -30,3 +30,5 @@ __pycache__/
 .net-version.log
 .net-host4.log
 .net-lobbyloss.log
+.net-host5.log
+.net-duel.log
