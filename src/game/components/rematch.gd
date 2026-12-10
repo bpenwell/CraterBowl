@@ -83,8 +83,13 @@ func on_world_event(n: String, d: Dictionary) -> void:
 			ctx.start_rematch()   # now, not deferred: the host's next event (looks) is for the new match
 
 ## Host: a vote from `player` (HOST = this machine, else a seated peer's rematch action).
+## 1v1 Catching (#735) has no vote: the joiner's action restarts the race like the host's REMATCH
+## (components/duel_result.gd), only while the result is up, so a late repeat can't wipe a fresh race.
 func vote_from(player: int, for_shuffle := false) -> void:
-	if tally != null and tally.vote(player, for_shuffle):
+	if ctx.practice_kind() == "duel":
+		if ctx.drill.winner >= 0:
+			ctx.drill.restart(ctx.world)
+	elif tally != null and tally.vote(player, for_shuffle):
 		_publish()
 
 func _unhandled_key_input(e: InputEvent) -> void:
