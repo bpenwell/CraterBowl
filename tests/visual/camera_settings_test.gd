@@ -33,12 +33,20 @@ func _run() -> void:
 	await _frames(3)
 	var view: Rect2 = menu.content_scroll.get_global_rect()
 	check(view.encloses(fov.get_global_rect()) and view.encloses(pov.get_global_rect()), "the Camera rows are in the panel's view")
+	# #802: every slider shows its value, live
+	var fov_label: Label = fov.get_parent().get_node(SliderValue.NAME)
+	var sens_label: Label = sens.get_parent().get_node(SliderValue.NAME)
+	check(fov_label.text == "65°" and sens_label.text == "1.00x", "value readouts at the defaults: '%s', '%s'" % [fov_label.text, sens_label.text])
+	for row in menu.content.find_children("*", "HSlider", true, false):
+		check(row.get_parent().has_node(SliderValue.NAME), "slider row has a value readout")
 	await capture("settings-camera")
 
 	fov.value = 80.0   # what dragging the sliders does (value_changed -> save)
 	sens.value = 2.0
 	check(launch.settings.camera_fov == 80.0 and launch.settings.mouse_sensitivity == 2.0 and launch.settings.pov_aim,
 		"the rows saved FOV 80, sensitivity 2.0, POV on")
+	check(fov_label.text == "80°" and sens_label.text == "2.00x", "readouts follow the sliders: '%s', '%s'" % [fov_label.text, sens_label.text])
+	await capture("settings-camera-values")
 	menu.queue_free()
 	await _frames(2)
 
