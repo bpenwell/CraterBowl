@@ -4,19 +4,38 @@
 real window on the user's desktop, and several sessions doing it at once is disruptive. Use the tools
 below instead. Every check here runs offscreen and in parallel with other sessions.
 
-**The one command:** `./scripts/check.sh` (full, about 3–4 min) or `./scripts/check.sh --fast` (about 45 s).
+**The one command:** `./scripts/check.sh` (full, about 5–6 min) or `./scripts/check.sh --fast` (about 2–3 min).
 Run the full one before every commit that touches code. The pre-commit hook runs `--fast`.
+Measured numbers and when to call a run hung: "Gate runtimes" below. This is the one home for them.
 
 | What you want to know | Command | Time |
 |---|---|---|
-| Everything below in order, fail-fast | `./scripts/check.sh [--fast]` | 45s / 3–4 min |
-| Every script compiles + perf/purity lint rules | `./scripts/lint.sh` | ~5s |
-| Rules/sim logic is right | `./scripts/test.sh` | ~10s |
-| Nothing got slower (render budget + CPU medians) | `./scripts/perf.sh` | ~30s |
-| Scene boots clean + scripted play works | `./scripts/smoke.sh` (also runs net + mm) | ~2–3 min |
+| Everything below in order, fail-fast | `./scripts/check.sh [--fast]` | 2–3 min / 5–6 min |
+| Every script compiles + perf/purity lint rules | `./scripts/lint.sh` | ~15s |
+| Rules/sim logic is right | `./scripts/test.sh` | ~1.5 min |
+| Nothing got slower (render budget + CPU medians) | `./scripts/perf.sh` | ~15s |
+| Scene boots clean + scripted play works | `./scripts/smoke.sh` (also runs net + mm) | ~3.5–4 min |
 | Networked behavior | `./scripts/net_test.sh` (host + client flow, then host-loss phases that SIGKILL a host with the client in the match, #56, and in a quiet lobby, #175, then a client forced to `--protocol-version=0` that must be refused with the version reason, #165, then `tests/net_late_join.gd`: one process, a bare client joins after the host called a custom play and defense and must resolve both, #513), `./scripts/mm_test.sh`, `./scripts/mm_coop_test.sh` (co-op vs bots host + matched client, #263); lobby seat cap: `godot --headless --path . -s res://tests/net_capacity.gd` (one process, host + 8 joiners; run by smoke.sh) | ~15s each |
 | **What it looks like** (visuals, HUD, camera, art) | `./scripts/shot.sh ...` then view the PNGs | ~30s |
 | **What changed visually** (PR evidence) | `./scripts/before_after.sh ...` then `./scripts/pr_evidence.sh <PR#> <out>` | ~1–4 min |
+
+### Gate runtimes (#758)
+
+The Time column above and the numbers in `AGENTS.md` come from this table. The suite has grown (891
+unit tests passed in `test.sh` on 2026-12-06, 97 `tests/test_*.gd` files), so re-measure and update it when a run
+is clearly off, not on every PR. Wall clock; the stages are fail-fast, so a red stage hides the later ones.
+
+| Where / when | Full `check.sh` | lint / unit / perf / smoke | `--fast` |
+|---|---|---|---|
+| GitHub CI, `ubuntu-24.04`, `main` @ `0113b31`, 2026-12-06 | 371 s | 15 / 99 / 15 / 239 s | about 129 s |
+| GitHub CI, `ubuntu-24.04`, `main` @ `da59d38`, 2026-12-05 | 303 s | 11 / 73 / 11 / 204 s | about 95 s |
+| Windows 11, native Godot console exe, `main` @ `a1a3506`, 2026-12-06 (lint + unit 103 s with 1 known failure, #757; stages then run by hand) | about 450 s | about 103 (lint + unit) / 15 / 326 s | about 120 s |
+| Linux checkout on the owner's machine, 2026-12-05 (from #758, #752, #753) | 473–506 s | not split out | 187 s |
+
+CI numbers are the `==`/`ok` timestamps in the `Run full check` log of the `check` job
+(`gh run view <id> --log`). The owner's Linux runs were slower than CI, probably because several
+sessions share that machine. So **a full run under about 10 min and a fast run under about 4 min is
+normal. Well past that, look for a hang.** `tests/smoke_flow_timeout_test.sh` guards the hang case.
 
 **Windows checkouts and WSL.** `.gitattributes` pins LF for every text file (`* text=auto eol=lf`;
 images, audio, fonts and models are `binary`), so a checkout or worktree made on Windows with Git's

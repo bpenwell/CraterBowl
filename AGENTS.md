@@ -84,8 +84,8 @@ Full guide: `docs/TESTING.md`.
 
 | Command | What | Time |
 |---|---|---|
-| `./scripts/check.sh` | **the gate**: lint + unit + perf + smoke, fail-fast | 3–4 min |
-| `./scripts/check.sh --fast` | lint + unit + perf (the pre-commit hook) | about 45 s |
+| `./scripts/check.sh` | **the gate**: lint + unit + perf + smoke, fail-fast | about 5–6 min (`docs/TESTING.md` "Gate runtimes") |
+| `./scripts/check.sh --fast` | lint + unit + perf (the pre-commit hook) | about 2–3 min |
 | `./scripts/test.sh` | unit tests `tests/test_*.gd` (incl. determinism) | about 10 s |
 | `./scripts/smoke.sh` | headless boot + `game_flow.gd` + `menu_flow.gd` + net + matchmaking | 2–3 min |
 | `./scripts/shot.sh --frames=60,200 --snap=100` | real-renderer PNGs via Xvfb. **View them.** | about 30 s |

@@ -11,7 +11,7 @@ on:
 permissions:
   contents: read
 
-# The rendered suite (15-26 min on its own) and the full gate (~3.5 min) used to share one 30-minute
+# The rendered suite (15-26 min on its own) and the full gate (~5-6 min) used to share one 30-minute
 # job and got cancelled on slow runners (#430, #533). They now run side by side: the rendered suite
 # in two shards, the gate in its own job. `test` is still the one check that reports the result.
 jobs:
@@ -49,7 +49,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
+      # Full history: scripts/size_check.sh compares against `git merge-base origin/main HEAD` and
+      # silently drops to warn-only when origin/main is missing (a shallow checkout, #719).
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Require origin/main (size check base, #719)
+        run: git merge-base origin/main HEAD
       - name: Run CI setup regression tests
         run: bash tests/ci_setup_test.sh
       - name: Check PR evidence publishing (#256)
