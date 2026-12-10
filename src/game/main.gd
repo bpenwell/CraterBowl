@@ -89,7 +89,9 @@ const FOLLOW_CAM_OFFSET_BLOCKING := Vector3(0, 10, 13)   # blocking drill: both 
 const POV_CAM_OFFSET := Vector3(0.9, 2.8, 5.4)           # over the passer's right shoulder
 const FRAME_RING_R := 1.1      # PlayerRing outer edge (presentation.gd quad half-size)
 const FRAME_FEET_MAX := 0.8    # lowest screen row (fraction) for the ring; scorebug top ≈ 0.865
-var pov_enabled := true             # tests/bots that aim at a field point turn this off
+var pov_enabled := true             # Settings "POV passer aiming" (#25); tests/bots that aim at a field point turn it off
+var camera_fov := CAMERA_FOV        # Settings FOV (#25): the resting follow/POV FOV; aim-zoom narrows from it
+var mouse_sens := 1.0               # Settings mouse sensitivity (#25): scales mouse motion for look() and orbit_aim()
 var aim_yaw := 0.0                  # 0 = straight downfield (+y), + = right
 var aim_pitch := POV_PITCH_START
 var pov_w := 0.0                    # 0 follow cam .. 1 POV cam
@@ -275,12 +277,10 @@ func _ready() -> void:
 		v.sync()
 	camera = Camera3D.new()
 	camera.name = "FollowCamera"
-	camera.fov = CAMERA_FOV
 	add_child(camera)
 	var zl := get_node_or_null("/root/Launch")
-	if zl != null:
-		cam_zoom = CameraZoom.clamp_zoom(zl.settings.camera_zoom)
-		cam_zoom_shown = cam_zoom
+	if zl != null: zl.settings.apply_camera(self)   # saved zoom (#140), FOV, mouse sensitivity, POV aim (#25)
+	camera.fov = camera_fov
 	camera.make_current()
 	hud = Label.new()
 	hud.name = "HUD"
@@ -1171,12 +1171,12 @@ func _unhandled_input(e: InputEvent) -> void:
 			or (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT)):
 		return   # the mouse is picking a play (the menu got the click): no aim, camera turn or throw
 	if e is InputEventMouseMotion and pov_active() and mouse_captured():
-		look(e.relative)   # passer: mouse X = direction, mouse Y = loft
+		look(e.relative * mouse_sens)   # passer: mouse X = direction, mouse Y = loft
 	elif e is InputEventMouseMotion and (mouse_captured()
 			or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)):
 		if Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
 			_mid_drag += e.relative.length()
-		orbit_aim(e.relative)
+		orbit_aim(e.relative * mouse_sens)
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if pov_active():
 			_set_charging(e.pressed)   # hold = power (distance), release = throw
@@ -1423,7 +1423,7 @@ func _framed_look(cam_pos: Vector3, look: Vector3, feet: Vector3, fov_deg: float
 
 ## Target FOV for the follow/POV camera: narrows with the charge while the passer winds up.
 func aim_zoom_fov() -> float:
-	return lerpf(CAMERA_FOV, AIM_ZOOM_FOV, charge) if charging and pov_active() else CAMERA_FOV
+	return lerpf(camera_fov, AIM_ZOOM_FOV * camera_fov / CAMERA_FOV, charge) if charging and pov_active() else camera_fov
 
 func _update_fov(delta: float) -> void:
 	var k := 1.0 if _replay_cam_cut else 1.0 - exp(-AIM_ZOOM_RATE * delta)   # cut out of replays

@@ -730,30 +730,15 @@ func _screen_settings() -> void:
 	ne.text_submitted.connect(func(t): _set_name(t))
 	ne.focus_exited.connect(func(): _set_name(ne.text))
 	content.add_child(UITheme.heading("Video", 22, UITheme.CYAN))
-	var display_row := HBoxContainer.new()
-	content.add_child(display_row)
-	_text("Display mode", display_row).custom_minimum_size.x = 200
-	var mode := OptionButton.new()
-	mode.name = "DisplayMode"
 	var modes := Settings.DISPLAY_MODES.keys()
-	for id in modes:
-		mode.add_item(Settings.DISPLAY_MODES[id]["label"])
-	mode.select(modes.find(s.display_mode))
-	mode.item_selected.connect(func(i):
-		s.display_mode = modes[i]
-		launch.save_settings())
-	display_row.add_child(mode)
+	_option("Display mode", modes.map(func(id): return Settings.DISPLAY_MODES[id]["label"]), modes.find(s.display_mode), func(i): s.display_mode = modes[i]; launch.save_settings()).name = "DisplayMode"
 	_check("V-Sync", s.vsync, func(v): s.vsync = v; launch.save_settings())
 	_slider("3D resolution", s.render_scale, 0.5, 1.0, 0.05, func(v): s.render_scale = v; launch.save_settings())
-	var fh := HBoxContainer.new()
-	content.add_child(fh)
-	_text("Frame cap", fh).custom_minimum_size = Vector2(200, 0)
-	var fps := OptionButton.new()
-	for c in Settings.FPS_CAPS:
-		fps.add_item("Unlimited" if c == 0 else str(c))
-	fps.select(Settings.FPS_CAPS.find(s.max_fps))
-	fps.item_selected.connect(func(i): s.max_fps = Settings.FPS_CAPS[i]; launch.save_settings())
-	fh.add_child(fps)
+	_option("Frame cap", Settings.FPS_CAPS.map(func(c): return "Unlimited" if c == 0 else str(c)), Settings.FPS_CAPS.find(s.max_fps), func(i): s.max_fps = Settings.FPS_CAPS[i]; launch.save_settings())
+	content.add_child(UITheme.heading("Camera", 22, UITheme.CYAN))   # #25; the game reads these when a match loads
+	_slider("Field of view", s.camera_fov, Settings.FOV_MIN, Settings.FOV_MAX, 1.0, func(v): s.camera_fov = v; launch.save_settings()).name = "CameraFov"
+	_slider("Mouse sensitivity", s.mouse_sensitivity, Settings.SENS_MIN, Settings.SENS_MAX, 0.05, func(v): s.mouse_sensitivity = v; launch.save_settings()).name = "MouseSensitivity"
+	_check("POV passer aiming (the QB aims over the shoulder)", s.pov_aim, func(v): s.pov_aim = v; launch.save_settings()).name = "PovAim"
 	content.add_child(UITheme.heading("Audio", 22, UITheme.CYAN))
 	_slider("Master volume", s.master_volume, 0.0, 1.0, 0.05, func(v): s.master_volume = v; launch.save_settings())
 	_slider("Menu music", s.music_volume, 0.0, 1.0, 0.05, func(v): s.music_volume = v; music.set_volume(v); launch.save_settings())
@@ -975,6 +960,18 @@ func _check(t: String, value: bool, cb: Callable) -> CheckButton:
 	c.toggled.connect(cb)
 	content.add_child(c)
 	return c
+
+func _option(t: String, items: Array, selected: int, cb: Callable) -> OptionButton:
+	var h := HBoxContainer.new()
+	content.add_child(h)
+	_text(t, h).custom_minimum_size.x = 200
+	var o := OptionButton.new()
+	for it in items:
+		o.add_item(it)
+	o.select(selected)
+	o.item_selected.connect(cb)
+	h.add_child(o)
+	return o
 
 func _slider(t: String, value: float, lo: float, hi: float, step: float, cb: Callable) -> HSlider:
 	var h := HBoxContainer.new()
