@@ -5,7 +5,7 @@ extends "res://src/game/component.gd"
 ## side; a man in motion his dashed-out path, #555) and the line's protection/run-block lines or custom pulls; on defense
 ## each defender's assignment
 ## (man: a line to his receiver; zone or QB spy: a line to the spot plus a disc). Yours is drawn
-## brighter and wider. Hidden once the ball is snapped. Moved out of main.gd (#369).
+## brighter and wider. Hidden once the ball is snapped, and at FINAL (#788). Moved out of main.gd (#369).
 
 const World := preload("res://src/sim/world.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
@@ -50,7 +50,7 @@ func _draw_routes() -> void:
 	var me = world.get_athlete(my_id)
 	var offense: bool = me != null and me.team == world.offense_team
 	var is_run := world.is_run_play()
-	var show: bool = me != null and world.phase == World.Phase.PRESNAP and (not offense or is_run or not world.route_of.is_empty())
+	var show: bool = me != null and ctx.awaiting_snap() and (not offense or is_run or not world.route_of.is_empty())
 	if not show:
 		if _route_key != 0:
 			mesh.clear_surfaces()

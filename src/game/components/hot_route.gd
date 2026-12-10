@@ -55,7 +55,7 @@ func on_configure() -> void:
 ## The local QB can hot-route right now.
 func active() -> bool:
 	var w: World = ctx.world
-	return w != null and w.can_hot_route(w.get_athlete(ctx.my_id))
+	return ctx.awaiting_snap() and w.can_hot_route(w.get_athlete(ctx.my_id))
 
 ## H: point at the next eligible receiver (then none). Returns whether H was used.
 func cycle_target() -> bool:
@@ -86,7 +86,7 @@ func pill_text() -> String:
 	var w: World = ctx.world
 	if w != null and w.phase != World.Phase.PRESNAP:
 		target_id = -1   # each down starts with nobody picked (#348: Z sends the pick in motion)
-	if w == null or w.phase != World.Phase.PRESNAP or ctx.in_lobby() or ctx.replay_active:
+	if not ctx.awaiting_snap() or ctx.in_lobby() or ctx.replay_active:
 		return ""
 	if not w.route_of.has(target_id):
 		target_id = -1   # new play or a run call: drop a stale selection
