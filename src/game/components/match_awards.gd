@@ -55,7 +55,7 @@ func final_text() -> String:
 func _record_leaderboard() -> String:
 	var lb := Leaderboard.new()
 	lb.load_file(ctx.leaderboard_path)
-	lb.record_match(ctx.stats.to_dict())
+	lb.record_match(ctx.stats.to_dict(), ctx.ranked)
 	lb.save(ctx.leaderboard_path)
 	var me: String = ctx.owner_name(ctx.my_id)
 	var ranks := []

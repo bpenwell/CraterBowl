@@ -27,3 +27,23 @@ func test_rows_per_position() -> void:
 func test_header_pluralizes_games() -> void:
 	assert_true(Page.header({"pos": "WR", "games": 1, "rank": 1}).contains("1 game  "), "singular")
 	assert_true(Page.header({"pos": "QB", "games": 2, "rank": 1}).contains("2 games"), "plural")
+
+func test_queue_split() -> void:
+	var lb := LB.new()
+	lb.record_match({"Ann|WR": {"rec": 3.0}}, true)
+	lb.record_match({"Ann|WR": {"rec": 2.0}, "Ann|CB": {"tkl": 4.0}})
+	assert_eq(Page.rows(lb, "Ann").size(), 2, "all")
+	assert_eq(Page.rows(lb, "Ann", "ranked").size(), 1, "ranked has WR only")
+	assert_true(Page.rows(lb, "Ann", "ranked")[0]["text"].begins_with("3 rec"), "ranked excludes casual rec")
+	assert_true(Page.rows(lb, "Ann", "casual")[0]["text"].contains("2 rec") or Page.rows(lb, "Ann", "casual")[1]["text"].contains("2 rec"), "casual excludes ranked rec")
+	assert_true(Page.rows(lb, "Ann", "all")[0]["text"].contains("5 rec") or Page.rows(lb, "Ann", "all")[1]["text"].contains("5 rec"), "all sums both")
+
+func test_old_save_loads_as_casual() -> void:
+	var path := "user://old_lb_791.json"
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"version": 1, "careers": {"Ann|WR": {"games": 2, "rec": 5.0}}}))
+	f.close()
+	var lb := LB.new()
+	lb.load_file(path)
+	assert_eq(Page.rows(lb, "Ann", "casual").size(), 1, "pre-split records are casual")
+	assert_eq(Page.rows(lb, "Ann", "ranked").size(), 0, "none ranked")
