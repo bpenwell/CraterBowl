@@ -478,6 +478,8 @@ func load_file(path: String) -> bool:
 	evasions = d.get("evasions", {})
 	scoreboard.load_samples(d.get("scoreboard"), frames.size())
 	plays = d.get("plays", [])
+	for p in plays:
+		_modernize_clock(p)
 	moves = d.get("moves", [])
 	meta = d.get("meta", {})
 	time = 0.0
@@ -485,6 +487,13 @@ func load_file(path: String) -> bool:
 	slowmo_from = -1.0
 	reel = []
 	return true
+
+## Files saved before #130 carry "H1 4:12"/"H2 0:30" in context and label; those games were halves (#192).
+static func _modernize_clock(p: Dictionary) -> void:
+	for k in ["context", "label"]:
+		if p.has(k):
+			var t := str(p[k]).replace("(H1 ", "(1ST HALF ").replace("(H2 ", "(2ND HALF ")
+			p[k] = ("1ST HALF " + t.substr(3)) if t.begins_with("H1 ") else (("2ND HALF " + t.substr(3)) if t.begins_with("H2 ") else t)
 
 static func version_problem(version: int) -> String:
 	return ReplayFile.version_problem(version, VERSION)
