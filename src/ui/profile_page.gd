@@ -1,7 +1,7 @@
 extends RefCounted
 ## Profile screen (#751): your career line per position from the leaderboard store, plus a QBR for
-## the QB line. Opened from the top bar's profile chip. Casual and ranked are not split: the
-## career store merges every match (docs/features/progression.md "Profile").
+## the QB line, filtered All / Casual / Ranked (#791). Opened from the top bar's profile chip.
+## Docs: docs/features/progression.md "Profile".
 
 const UITheme := preload("res://src/ui/ui_theme.gd")
 const Leaderboard := preload("res://src/sim/leaderboard.gd")
@@ -34,13 +34,15 @@ static func _stat_text(pos: String, l: Dictionary) -> String:
 
 ## One row per position this player has a career line at, most games first:
 ## [{pos, games, rank, text}].
-static func rows(lb: Leaderboard, player: String) -> Array:
+static func rows(lb: Leaderboard, player: String, queue: String = "all") -> Array:
+	var v := Leaderboard.new()   # ranks are within the filtered view
+	v.careers = lb.view(queue)
 	var out := []
-	for pos in lb.positions():
-		var l: Dictionary = lb.careers.get(player + "|" + pos, {})
+	for pos in v.positions():
+		var l: Dictionary = v.careers.get(player + "|" + pos, {})
 		if l.is_empty():
 			continue
-		out.append({"pos": pos, "games": int(l["games"]), "rank": lb.rank_of(player, pos), "text": _stat_text(pos, l)})
+		out.append({"pos": pos, "games": int(l["games"]), "rank": v.rank_of(player, pos), "text": _stat_text(pos, l)})
 	out.sort_custom(func(a, b): return a["games"] > b["games"] or (a["games"] == b["games"] and a["pos"] < b["pos"]))
 	return out
 
@@ -53,12 +55,28 @@ static func build(menu) -> void:
 	menu._text("%s  ·  LV %d  ·  %s" % [player if player != "" else "Rookie", menu.profile.level(), menu._rating_line()])
 	var lb := Leaderboard.new()
 	lb.load_file(menu.leaderboard_path)
-	var rs := rows(lb, player)
-	if rs.is_empty():
+	if rows(lb, player).is_empty():
 		menu._text("No career stats yet. Finish a match to start your career.")
 		return
-	menu._text("Career stats by position, casual and ranked matches together.")
-	for r in rs:
-		menu.content.add_child(UITheme.heading(header(r), 22, UITheme.CYAN))
-		var t: Label = menu._text(r["text"])
-		t.name = "Career_" + r["pos"]
+	var ob := OptionButton.new()
+	ob.name = "QueueFilter"
+	for q in ["All matches", "Casual", "Ranked"]:
+		ob.add_item(q)
+	menu.content.add_child(ob)
+	var box := VBoxContainer.new()
+	box.name = "CareerRows"
+	menu.content.add_child(box)
+	var fill := func(i):
+		for c in box.get_children():
+			box.remove_child(c)
+			c.queue_free()
+		var rs := rows(lb, player, ["all", "casual", "ranked"][i])
+		if rs.is_empty():
+			menu._text("No %s matches yet." % ["", "casual", "ranked"][i], box)
+			return
+		for r in rs:
+			box.add_child(UITheme.heading(header(r), 22, UITheme.CYAN))
+			var t: Label = menu._text(r["text"], box)
+			t.name = "Career_" + r["pos"]
+	ob.item_selected.connect(fill)
+	fill.call(0)

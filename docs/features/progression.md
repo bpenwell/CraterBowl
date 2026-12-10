@@ -48,7 +48,7 @@ Progress is stored in JSON files on each player's own machine. Ratings use a ran
 ### Profile (`src/ui/profile_page.gd`, #751)
 - Reads your `name|POS` career lines from the leaderboard file, so it follows the display name like the leaderboard does.
 - **QBR** is the NFL passer rating on the career QB line (attempts, completions, pass yds, pass TD, INT thrown): `a = clamp((comp/att - 0.3) * 5)`, `b = clamp((yds/att - 3) * 0.25)`, `c = clamp(td/att * 20)`, `d = clamp(2.375 - int/att * 25)`, each clamped to 0..2.375, then `QBR = (a+b+c+d) / 6 * 100` (0 to 158.3, 0 with no attempts). Chosen because it needs only fields we record and players know the scale.
-- **Casual and ranked are not shown separately.** The career store merges every match into one line per position and doesn't record which queue a match came from, so a split would need a format change that can't recover old matches. Your ranked tier and rating show in the profile header instead. Open: split careers by queue (needs a per-match record).
+- **All / Casual / Ranked filter (#791).** A dropdown above the lines. `leaderboard.json` keeps `careers` (every match) plus `ranked` and `casual` copies in the same shape; `record_match(lines, ranked)` fills one of the two by `ctx.ranked`. A file saved before #791 has no split, so on load its matches count as casual and Ranked starts empty. Rank (#n) is within the chosen view. The Leaderboard tab still uses all matches. Your ranked tier and rating also show in the header.
 
 ### Ranked (`src/sim/ranked.gd`)
 - Rated matches: competitive queue only (menu **Ranked**, any size, classic or Chaosball; one shared rating). Private, casual and co-op vs bots (#263) matches are unrated.
