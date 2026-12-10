@@ -89,6 +89,7 @@ func _run() -> void:
 	cb.velocity = Vector2.ZERO
 	cb.position = wr.position + Vector2(0.0, 3.0)
 	_aim(cb, wr)
+	check(Press.can_jam(world, cb) and Press.open(world), "a third press is possible (phase %d, used %s, stumbling %s, move_t %.2f, engaged %d)" % [world.phase, cb.jam_used, cb.is_stumbling(), cb.move_t, cb.engaged_with])
 	_grab(true)
 	await _ticks(Press.windup_ticks() + 1)
 	_grab(false)
