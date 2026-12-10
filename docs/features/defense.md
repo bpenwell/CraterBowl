@@ -118,6 +118,11 @@ time against it. Rules in `src/sim/press.gd`, numbers in `tuning.gd` (`JAM_*`).
 
   What moves is interceptions: a jammed receiver is behind the bot QB's timing (and a pressing CB sits in his hip
   pocket), so forced throws get picked (#803). Yards per play barely move.
+  #803 (QB waits `AI_QB_JAM_DELAY` 0.3 s after a press, skips a stumbling receiver) moved Hard to 369 plays,
+  73.6 % comp, 35 INT, 10.41 yd/play, 619 pts (Normal bit-identical: 42 INT). Noise is about +-7 INT, so the 15 of the
+  no-jam run is not reached: the picked throws had 3 to 7 yd of separation, so tight coverage is not the whole story.
+  What didn't work: a lane check on every read (45 INT, and it broke the 7v7 Hard Slants sample), skipping receivers
+  within 1 yd of a defender (no change), a 0.8 s delay (43 INT, 68.8 % comp), a 0.4 s delay (32 to 34 INT, but 5 of 20 Hard Slants catches).
 
 ### Assignment art (pre-snap, your team only)
 - Gold tether = man matchup; teal disc = underneath zone; blue disc = deep zone; red line = rush. Your own is thicker.
