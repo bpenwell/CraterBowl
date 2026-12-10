@@ -3,6 +3,8 @@ extends "res://tests/test_case.gd"
 ## #772: against Hard man coverage the trailing defender sits under the ball's descent. A forced
 ## throw checks the whole arc and finds a clear receiver instead of throwing 20 straight picks.
 ## The ceiling is 2 of 20 (Normal v Normal throws none here); the base threw 20 for both QBs.
+## #785: a deep safety sitting on the post's landing spot broke up every Easy v Easy and Normal v Hard
+## throw (0 of 20). The floors are half of what the fix completes (10 and 20), and the base completed 0.
 
 const AI := preload("res://src/sim/ai.gd")
 const Match := preload("res://src/sim/match.gd")
@@ -28,7 +30,15 @@ func test_normal_qb_against_hard_cover_1_avoids_the_trailing_defender() -> void:
 	var totals := _sample("cover_1", 3, "Deep Shot", "normal", "hard")
 	assert_eq(totals.throw, 20, "all twenty calls still attempt a pass")
 	assert_true(totals.interception <= 2, "Normal QB stops throwing into the Hard trailing defender: %s" % totals)
+	assert_true(totals.catch >= 10, "Normal QB completes against Hard Cover 1 instead of the safety's breakup: %s" % totals)
 	print("    7v7 Normal v Hard Deep Shot against Cover 1: %s" % totals)
+
+func test_easy_cover_1_deep_shot_avoids_the_deep_safety() -> void:
+	var totals := _sample("cover_1", 3, "Deep Shot", "easy", "easy")
+	assert_eq(totals.throw, 20, "all twenty calls still attempt a pass")
+	assert_true(totals.interception <= 2, "Easy QB avoids turnovers: %s" % totals)
+	assert_true(totals.catch >= 5, "Easy QB completes against Easy Cover 1 instead of the safety's breakup: %s" % totals)
+	print("    7v7 Easy v Easy Deep Shot against Cover 1: %s" % totals)
 
 func test_cover_1_mesh_keeps_its_completions() -> void:
 	var totals := _sample("cover_1", 1, "Mesh")
