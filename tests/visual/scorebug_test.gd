@@ -111,6 +111,7 @@ func _run() -> void:
 	await _refresh()
 	check(overlay.clock_l.text == "FINAL" and overlay.down_l.text == "", "FINAL: no stale down & distance (%s)" % overlay.down_l.text)
 	check(not overlay.field_strip.visible, "FINAL: no line-to-gain strip")
+	check(not game.hot_route.pill.visible and game.route_mesh.get_surface_count() == 0, "FINAL: no hot-route prompt or route art (#788)")
 	game.scoreboard_held = true
 	await _refresh()
 	check(overlay.scoreboard_label.text.find("GAME OVER") >= 0 and overlay.scoreboard_label.text.find("2ND") < 0,
