@@ -97,6 +97,11 @@ above the MTU` warning in a host log (#645): a snapshot that big is split into E
 warning only fires past 1392 bytes; the real limit (1364) is asserted by
 `test_protocol.gd::test_worst_case_snapshot_fits_one_enet_packet` (see netcode.md "Snapshot size").
 
+`scripts/mm_coop_test.sh` uses a test matchmaker that accepts enqueues immediately and runs the
+production matchmaking tick after both independent clients arrive (#810). This gives both Godot
+processes time to boot and keeps the seating and invite relay under test. `tests/coop_queue_flow.gd`
+uses the normal server to verify the five-second solo fallback through the menu.
+
 **Pre-commit hook (opt-in).** Nothing enables it on clone. `./scripts/install-hooks.sh` sets
 `core.hooksPath=scripts/githooks` in the clone's git config, so it applies to every worktree at once,
 including other sessions' (a branch without `scripts/githooks` simply has no hook). Once installed,
