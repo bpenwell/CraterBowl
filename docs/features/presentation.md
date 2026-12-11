@@ -102,12 +102,18 @@ athlete on its own clock; every client runs its own fall, and a replay's fall ma
 **Teams (#233).** The league has eight original clubs, listed in `src/sim/teams.gd`: HELIOS (HEL),
 NEBULA (NEB), ECLIPSE (ECL), REGOLITH (REG), SELENE (SEL), APOGEE (APG), QUASAR (QSR) and TYCHO
 (TYC). Each has a name, a 3-letter code, primary and secondary colors and a logo
-(`assets/teams/<id>.png`). Every match is still HELIOS (team 0) vs NEBULA (team 1): the host's
-team picker is #234. The scorebug shows each team's logo between its color tab and its code, and
-the hold-Tab scoreboard puts HELIOS's logo on the left and NEBULA's on the right. The logos also
+(`assets/teams/<id>.png`). Matches use HELIOS (team 0) and NEBULA (team 1) until the host can pick
+teams in #234. The scorebug shows each team's logo between its color tab and its code, and the
+hold-Tab scoreboard shows the home logo on the left and the away logo on the right. The logos also
 show on the coin-toss intro (below), on Players of the Game (flanking the `FINAL` score line, and
 on each spotlight card's team line) and on the lobby's game overview (beside each name on the
-score line) (#235). The jumbotron is #135.
+score line) (#235).
+
+**Stadium scoreboard (#135).** Both end-zone screens share one 2D scoreboard texture. The brand
+sits above two columns for the selected team codes, logos, and scores. The bottom row shows the
+quarter clock and the same game situation as the Tab board. The lobby and training modes show
+only their title below the brand. The layout stays inside the screen bezel, and the viewport
+redraws when the displayed values change.
 
 **Coin toss cutscene (#129).** Every match with an opening kickoff starts with it (overtime reuses it once #16 lands); drills, Chaosball and `--no-kickoff` never show it. The match's athletes, ball, aim art and HUD hide behind it, and a letterboxed broadcast sequence plays on the real stadium:
 - **0–1.85 s:** the two captains (each team's QB look) jog to midfield, where the referee waits. A lower third reads `COIN TOSS · CAPTAINS TO MIDFIELD` and `HELIOS VS NEBULA`, each name with its team logo beside it (#235).
@@ -290,7 +296,6 @@ Open `area:presentation` and `area:audio` issues, checked against GitHub on 2026
 - #34 C33 Team identity: names, colors, field branding, "ball on <TEAM> 19"
 - #132 Original team set with logo art on scorebug, Tab board, jumbotron
 - #234 Team picker: host picks teams in the lobby, random for vs-bots, synced over the protocol
-- #135 Jumbotron scoreboard layout broken: logo crowds text, edge-to-edge names, blurry
 - #137 Art quality: helmet doesn't sit on the head; better football + uniforms
 - #160 Uniform quality pass: jersey/pads materials, numbers, team colors
 - #673 Goalpost art stands ~3 m behind the plane the sim judges field goals on

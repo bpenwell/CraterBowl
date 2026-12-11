@@ -5,11 +5,12 @@ extends RefCounted
 
 const Mats := preload("res://src/game/art/materials.gd")
 const Quality := preload("res://src/game/art/quality.gd")
+const Jumbotron := preload("res://src/game/art/jumbotron.gd")
 
 var root: Node3D
 var crowd_mat: ShaderMaterial
 var ribbon_mats: Array = []
-var jumbo_labels: Array = []
+var jumbotron: Jumbotron
 var center := Vector3.ZERO
 
 ## Build the stadium around a sim field. Returns self for later updates.
@@ -41,7 +42,7 @@ func _build(parent: Node3D, field, team_colors: Array, density: float) -> void:
 	var outer_z := hz + up_off + 12 * 1.2
 	_towers(outer_x, outer_z)
 	_arches(outer_x, outer_z, Lt)
-	_jumbotrons(outer_x, outer_z, team_colors)
+	_jumbotrons(outer_z)
 	_benches(w, field.length, team_colors)
 
 ## Rounded-rectangle (superellipse) contour, offset outward by d.
@@ -252,7 +253,11 @@ func _arches(ox: float, oz: float, Lt: float) -> void:
 			mi.rotation = Vector3(PI / 2.0, 0, 0)
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-func _jumbotrons(ox: float, oz: float, team_colors: Array) -> void:
+func _jumbotrons(oz: float) -> void:
+	jumbotron = Jumbotron.new()
+	root.add_child(jumbotron)
+	var display := Mats.shader("res://src/game/art/screen.gdshader")
+	display.set_shader_parameter("board", jumbotron.get_texture())
 	for sz in [-1.0, 1.0]:
 		var p := center + Vector3(0, 0, sz * (oz + 8.0))
 		var frame := MeshInstance3D.new()
@@ -267,7 +272,9 @@ func _jumbotrons(ox: float, oz: float, team_colors: Array) -> void:
 		var q := QuadMesh.new()
 		q.size = Vector2(32, 13)
 		screen.mesh = q
-		screen.material_override = Mats.shader("res://src/game/art/screen.gdshader")
+		screen.name = "JumbotronDisplay"
+		screen.material_override = display
+		screen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		screen.position = Vector3(0, 0, -sz * 0.65)
 		screen.rotation.y = 0.0 if sz > 0.0 else PI
 		screen.rotation.y += PI
@@ -280,30 +287,6 @@ func _jumbotrons(ox: float, oz: float, team_colors: Array) -> void:
 			l.material_override = Mats.metal(Color(0.3, 0.32, 0.38))
 			l.position = p + Vector3(leg, 11.5, 0)
 			root.add_child(l)
-		var lab := Label3D.new()
-		lab.font = Mats.ui_font(700)   # scoreboard text reads like the scorebug (Teko), #125
-		lab.font_size = 160
-		lab.pixel_size = 0.022
-		lab.outline_size = 0
-		lab.modulate = Color(1, 1, 1)
-		lab.position = Vector3(0, -2.6, -sz * 0.75)
-		lab.rotation.y = PI if sz > 0.0 else 0.0
-		lab.text = "CRATER BOWL"
-		lab.name = "JumboText"
-		frame.add_child(lab)
-		jumbo_labels.append(lab)
-		var logo_tex: Texture2D = load("res://assets/brand/logo_wide.svg")
-		if logo_tex:
-			var logo := Sprite3D.new()
-			logo.name = "JumboLogo"
-			logo.texture = logo_tex
-			logo.pixel_size = 15.0 / maxf(logo_tex.get_width(), 1.0)
-			logo.double_sided = false
-			logo.shaded = false
-			logo.position = Vector3(0, 3.4, -sz * 0.75)
-			logo.rotation.y = lab.rotation.y
-			logo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # the screen frame already casts
-			frame.add_child(logo)
 
 func _benches(w: float, L: float, team_colors: Array) -> void:
 	for i in 2:
@@ -377,11 +360,6 @@ func set_excitement(v: float) -> void:
 		crowd_mat.set_shader_parameter("excite", v)
 	for m in ribbon_mats:
 		m.set_shader_parameter("excite", v)
-
-func set_scoreboard(text: String) -> void:
-	for l in jumbo_labels:
-		if l.text != text:
-			l.text = text
 
 ## One Sky for every game scene, never freed before exit (#658). Godot 4.3's GL renderer leaks
 ## a Sky's two radiance cubemaps ("Texture with GL ID of N: leaked 5460 bytes" at exit) when the
