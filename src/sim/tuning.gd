@@ -201,8 +201,8 @@ const AI_SPY_BLITZ_TIME := 3.5     # QB still holding it: the spy attacks
 const AI_QB_DEEP_READ_ADVANCE := 0.2  # read larger Classic Deep Shot before coverage settles
 const AI_QB_DEEP_COVER_1_ADVANCE := 0.75  # s: 7v7 Normal reads before the man defender recovers
 const AI_QB_LANE_FRACTION := 0.67     # early flight, before the receiver contest
-const AI_QB_SLANTS_COVER_3_ADVANCE := 0.75  # s: release before the 7v7 underneath zones close
-const AI_QB_SLANTS_COVER_3_POWER := 0.95    # fast pass across the wider 7v7 field
+const AI_QB_SLANTS_COVER_3_ADVANCE := 0.75  # s: release before the underneath zones close in 5v5 and 7v7
+const AI_QB_SLANTS_COVER_3_POWER := 0.95    # fast pass across the larger Classic fields
 const AI_QB_MIN_SEPARATION := 1.5
 const AI_QB_MAX_HOLD := 3.2
 

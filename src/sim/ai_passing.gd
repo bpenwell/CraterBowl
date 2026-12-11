@@ -5,7 +5,7 @@ extends RefCounted
 ## - larger Classic Deep Shots against built-in zones (#613)
 ## - 3v3 Mesh and Slants against Cover 2 (#614)
 ## - 5v5 Slants against Cover 2 (#754)
-## - 7v7 Slants against Cover 3 (#755)
+## - 5v5 and 7v7 Slants against Cover 3 (#767, #755)
 ## - 7v7 Deep Shot against Cover 1 (#756)
 ## - 3v3 crossing routes against Cover 1 (#761)
 
@@ -25,7 +25,7 @@ static func decide(world, qb, profile: Dictionary, lead: Callable) -> void:
 	var small: bool = world.athletes.size() == 6 and not world.is_chaos()
 	var read_deep: bool = built_in_defense and world.athletes.size() > 6 and world.play_name == "Deep Shot" \
 		and DefensivePlaybook.CALLS.get(world.defensive_call, {}).get("family") == DefensivePlaybook.Family.ZONE
-	var read_slants: bool = built_in_defense and world.athletes.size() == 14 and world.play_name == "Slants" \
+	var read_slants: bool = built_in_defense and world.athletes.size() > 6 and world.play_name == "Slants" \
 		and world.defensive_call == "cover_3" and profile["level"] != "easy"
 	var small_cover_one: bool = small and built_in_defense and world.defensive_call == "cover_1" \
 		and profile["level"] == "normal"
