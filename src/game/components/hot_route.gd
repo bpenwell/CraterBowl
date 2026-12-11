@@ -109,14 +109,29 @@ func on_frame(_delta: float) -> void:
 	on_render()  # Offline replay pauses the normal live-world render hook.
 
 func on_render() -> void:
-	var t := pill_text()
-	if t == _text:
-		return
-	_text = t
-	label.text = t
-	pill.visible = t != ""
-	pill.reset_size()
-	var half := pill.get_combined_minimum_size().x * 0.5
-	pill.offset_left = -half
-	pill.offset_right = half
-	pill.offset_top = TOP
+	var text := pill_text()
+	if text != _text:
+		_text = text
+		label.text = text
+		pill.visible = text != ""
+	if pill.visible:
+		_place_pill(ctx.play_picker_rect())
+
+func _place_pill(picker: Rect2) -> void:
+	var pill_size := pill.get_combined_minimum_size()
+	var center_offset := 0.0
+	var top := TOP
+	if picker.has_area():
+		if picker.position.x >= pill_size.x + TOP * 2.0:
+			center_offset = (picker.position.x - get_viewport().get_visible_rect().size.x) * 0.5
+		else:
+			top = picker.end.y + TOP
+	var left := center_offset - pill_size.x * 0.5
+	var right := center_offset + pill_size.x * 0.5
+	var bottom := top + pill_size.y
+	if pill.offset_left != left or pill.offset_right != right:
+		pill.offset_left = left
+		pill.offset_right = right
+	if pill.offset_top != top or pill.offset_bottom != bottom:
+		pill.offset_top = top
+		pill.offset_bottom = bottom

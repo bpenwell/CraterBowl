@@ -13,6 +13,9 @@ class TestContext extends RefCounted:
 	func in_lobby() -> bool:
 		return false
 
+	func play_picker_rect() -> Rect2:
+		return Rect2()
+
 func test_replay_cut_updates_the_hot_route_pill() -> void:
 	var ctx := TestContext.new()
 	ctx.my_id = ctx.world.add_athlete(0, Athlete.Role.QB, Vector2.ZERO).id
