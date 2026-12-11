@@ -65,8 +65,8 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   receivers with a clear early lane first (#613). The read projects the led pass and the defenders' current velocity.
   In 5v5 Classic, Normal and Hard QBs start their Slants read 0.75 s sooner against the built-in
   Cover 2. The earlier throw reaches the crossing route before the underneath zone closes.
-  In 7v7 Classic against built-in Cover 3, Normal and Hard QBs use that lane read on Slants, start it
-  0.75 s earlier and throw at 0.95 power (#755).
+  In 5v5 and 7v7 Classic against built-in Cover 3, Normal and Hard QBs use that lane read on Slants,
+  start it 0.75 s earlier and throw at 0.95 power (#755, #767).
   Against built-in Cover 1 in 3v3 Classic, Normal QBs throw Mesh at 0.95 power. On Slants they wait up
   to one more second to start the read, with the existing early release under pressure (#761).
 - **QB (run call):** hands off to the RB within `AI_HANDOFF_WINDOW` (1.5 s); linemen block toward the called lane.
@@ -140,6 +140,10 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   advance and 0.95 power, ranking clear lanes raised Normal completions from 8 to 11 and cut picks
   from 3 to 0. The original 20-spot sample had zero Normal completions and 16 picks. Hard went from
   0 completions and 8 picks to 9 completions and 1 pick. Cover 2 and Easy keep their existing read.
+- **5v5 Slants against Cover 3 (#767).** Using the same timing, power and flight projection as in
+  7v7 raised Normal from 0 to 14 wide-receiver catches and Hard from 6 to 16 across the same 20 starting
+  spots. Picks fell from 11 and 6 to 2 each. Advancing the read at the original pass power found six
+  Normal completions. The faster pass and lane ranking put more throws through the early window.
 - **Deep Shot timing and underneath coverage (#613).** Receiver separation by itself misses defenders
   in the lane. The first two thirds of the predicted flight can rule out a covered target while
   preserving the ordinary depth and separation ranking among clear targets. Extending the read to
@@ -218,6 +222,5 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   timeout), `tests/visual/bot_moves_test.gd` (`bot-carrier-spin`, `bot-late-timeout`).
 
 ## Open issues
-- #767 5v5 Slants against Cover 3
 - #772 Hard Deep Shot against 7v7 Cover 1
 - #14 C32 Co-op vs bots playlist + bot difficulty
