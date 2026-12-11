@@ -74,6 +74,11 @@ var playbooks:   # components/playbook_caller.gd
 func picking_play() -> bool:
 	return _main.picking_play()
 
+## The visible play picker's bounds in viewport coordinates, or an empty rectangle.
+func play_picker_rect() -> Rect2:
+	var picker: Control = _main.pres.overlay.picker
+	return picker.get_global_rect() if picker.is_visible_in_tree() else Rect2()
+
 ## A launch option: a CLI flag or the menu's pick (main._cli_args), "" when missing.
 func arg(key: String) -> String:
 	return str(_main._cli_args().get(key, ""))

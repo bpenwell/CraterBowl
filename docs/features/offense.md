@@ -33,6 +33,7 @@ defenders. Line play is in [line-play.md](line-play.md); scoring, tries and turn
   has no pitch button, so `main.gd` reads Y (spin right, which only acts live) as H outside live play, and the
   pill names the pad buttons (`L WR: IN · B route · Y next`). A pill at the top of the screen reads
   `HOT L WR: CURL` for the QB and `QB HOT ROUTE: CURL` for the receiver (other teammates see the slot too).
+  With the play picker open, the prompt sits beside it or below it if the side space is too narrow (#731).
   The team's route art draws the hot route in red and wider. There is one hot route per play: hot-routing
   another receiver puts the first back on their previous route. While hot-routed, a receiver can't override
   their own route. Flip play moves the hot tag with its route, a formation change keeps it, and calling or
