@@ -50,6 +50,8 @@ annotations say "Node.js 20 is deprecated", one of them has fallen behind; check
 A separate small workflow, `Protocol version` (`.github/workflows/protocol-check.yml`, #223), fails a PR that
 changes `src/sim` or the wire without bumping `Protocol.VERSION`; `bash tests/protocol_check_test.sh` checks
 it on fixture diffs in a temp git repo. Rule and opt-out: `docs/design/netcode.md` "When to bump `Protocol.VERSION`".
+A third, `Visual repro` (`.github/workflows/visual-repro.yml`, #320), renders visual cases twice and fails if any
+capture differs: the cases a PR adds or edits on PRs, the whole suite nightly. See "Captures are regression baselines" below.
 
 | Tier | Steps | Catches |
 |---|---|---|
@@ -292,6 +294,15 @@ from main (`docs/design/regression-baselines.md`, #121), so:
   drift holds still. It doesn't stop easing that depends on frame count: wait a fixed number of
   frames, not until a condition. Net cases take ports from the harness's own unseeded `port_rng`
   so parallel runs don't collide.
+- `./scripts/repro_check.sh [case ...]` (no cases: the whole suite) renders the cases twice from your tree, one
+  after the other, and diffs the two with `tools/repro_diff.gd` (#320). A pixel changed when a channel moved more
+  than 8/255; a capture changed when 0.1 % of its pixels did. It prints `REPRO_CHANGED <case>/<capture>.png <pct>%
+  <heatmap>` (the heatmap is the changed pixels in magenta over a dimmed copy), `REPRO_ONLY_A`/`_B` for a capture
+  only one render made, then `REPRO n/m under 0.1%`, and fails on either. `REPRO_OUTPUT=DIR` keeps `a/`, `b/` and
+  `heatmap/`. CI's `Visual repro` workflow runs it on the `tests/visual/*_test.gd` a PR adds or edits (the whole
+  suite when the PR edits `harness.gd`, `visual_freeze.gd`, `visual_test.sh`, `repro_check.sh`, `repro_diff.gd` or
+  the workflow; other PRs skip it), and on the whole suite nightly in 4 shards. A red run uploads both renders and
+  the heatmaps as `visual-repro-<shard>`. Don't raise the threshold to go green: make the case repeat.
 - Capture names are the comparison keys. Don't rename or delete one to hide a diff.
 - Every player-visible state a PR adds or changes gets a capture. A bug fix for something visible
   adds the capture that would have shown it.
