@@ -15,12 +15,15 @@ const Controls := preload("res://src/ui/controls.gd")
 const HOST := 1   # main.LOCAL_PLAYER: the host's player id is its peer id
 const VOTE_ACTION := "dash"   # its key votes: dash does nothing after the whistle (R by default)
 const SHUFFLE_ACTION := "tackle"   # its key votes Shuffle: no dive after the whistle (F by default)
+const BOTTOM_MARGIN := 18.0
+const SCOREBUG_GAP := 12.0
 
 var tally            # host: the open RematchVote, null otherwise
 var shown := {}      # the tally on screen, {"yes", "of", "shuffle"}; {} = no vote open
 var voted := false   # the local player voted
 var shuffle := false # ... and their vote was Shuffle
 var layer: CanvasLayer
+var panel: PanelContainer
 var title: Label
 var sub: Label
 
@@ -29,13 +32,13 @@ func _ready() -> void:
 	layer.name = "Rematch"
 	layer.layer = 61   # over Players of the Game (60), under the link banner (70) and the Esc menu (90)
 	layer.visible = false
-	var panel := PanelContainer.new()
+	panel = PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_theme_stylebox_override("panel", UITheme.box(UITheme.PANEL, UITheme.CYAN, 2, 10))
 	panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	panel.offset_left = 20
-	panel.offset_bottom = -18   # mirrors the POTG stage's hint pill in the bottom-right corner
+	panel.offset_bottom = -BOTTOM_MARGIN   # mirrors the POTG stage's hint pill in the bottom-right corner
 	var box := VBoxContainer.new()
 	panel.add_child(box)
 	title = UITheme.heading("", 28, UITheme.CYAN)
@@ -54,6 +57,21 @@ func on_configure() -> void:
 	voted = false
 	shuffle = false
 	layer.visible = false
+
+## Keep the score and vote clear of each other during the final hold (#815).
+func on_frame(_delta: float) -> void:
+	if not layer.visible:
+		return
+	var offset := -BOTTOM_MARGIN
+	if not ctx.postgame_active:
+		var scorebug: Rect2 = ctx.scorebug_rect()
+		var resting_panel := panel.get_global_rect()
+		var viewport_bottom := get_viewport().get_visible_rect().end.y
+		resting_panel.position.y = viewport_bottom + offset - resting_panel.size.y
+		if resting_panel.intersects(scorebug):
+			offset = scorebug.position.y - viewport_bottom - SCOREBUG_GAP
+	if panel.offset_bottom != offset:
+		panel.offset_bottom = offset
 
 ## Host: the final whistle opens the vote to the humans here now.
 func on_match_event(n: String, _d: Dictionary) -> void:
