@@ -1,6 +1,8 @@
 extends RefCounted
 ## All gameplay feel numbers. Units: yards, seconds.
 
+const MERCY_MARGIN := 28    # lead required to end a match with the private-host setting
+
 # Movement
 const RUN_SPEED := 7.0
 const SPRINT_SPEED := 9.5

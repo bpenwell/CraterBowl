@@ -517,7 +517,7 @@ func _down_text(main, board := false) -> String:
 	if main.drill != null:
 		return main.drill.label()
 	if s.is_final():   # #485: the clock cell says FINAL; no stale down & distance beside it
-		return "GAME OVER" if board else ""
+		return "MERCY RULE" if s.mercy_ended else ("GAME OVER" if board else "")
 	if int(s.state) == 1:
 		return "TRY FOR %d" % s.try_points
 	if int(s.state) == 2:
