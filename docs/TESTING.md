@@ -242,8 +242,20 @@ prints `EVIDENCE FAIL` with no table: before #256 it swallowed a fork's 403 and 
 `EVIDENCE OK` with links that 404. `bash tests/pr_evidence_test.sh` exercises a rejected push, a
 fork push and a re-run against local bare repos (offline, no Godot).
 
-Paste the printed `| What changed | Before | After |` table under `### Testing`, then open the PR
-page and check that every image displays.
+Paste the printed `| What changed | Before | After |` table under `### Testing` (the PR already
+exists by now, so edit its body: `gh pr edit <PR#> --body-file body.md`, or
+`gh api -X PATCH repos/bpenwell/CraterBowl/pulls/<PR#> -F body=@body.md` if `gh pr edit` fails).
+Then check that GitHub renders every image:
+
+```bash
+gh api repos/bpenwell/CraterBowl/pulls/<PR#> -H 'Accept: application/vnd.github.html+json' \
+  -q .body_html | grep -o '<img' | wc -l   # must equal the images in your table; 0 = not done
+```
+
+A visual PR isn't finished at `BEFORE/AFTER OK`. On 2026-12-11, #812–#814 ran `before_after.sh`, opened
+the PR and stopped, so their bodies had no images until they were backfilled (#816). On Windows or macOS
+without WSL, follow AGENTS.md "Opening pull requests" (pair same-named CI captures). Never
+publish an After with no Before.
 
 **Rules**
 - **Same capture on both sides.** Never pair a fresh "after" with an old screenshot from a
