@@ -51,6 +51,7 @@ func _ready() -> void:
 	add_child(impact_dust)
 	ring = _ground_quad("PlayerRing", 2.2, "res://src/game/art/ring.gdshader")
 	main.add_component(preload("res://src/game/components/team_rings.gd").new())   # #503: every athlete
+	main.add_component(preload("res://src/game/components/nameplates.gd").new())   # #504: roster names
 	carrier_glow = _ground_quad("CarrierGlow", 1.8, "res://src/game/art/ring.gdshader")
 	(carrier_glow.material_override as ShaderMaterial).set_shader_parameter("color", Color(1.0, 0.8, 0.3, 0.7))
 	(carrier_glow.material_override as ShaderMaterial).set_shader_parameter("dashes", 0.0)

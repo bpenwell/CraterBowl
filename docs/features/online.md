@@ -32,8 +32,8 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 - The host can press **O** for "Show opponent names" (#505). On by default; off means the name tags over the other
   team's athletes show no name on every machine (teammates' names stay). It travels in the lobby state like the
   pass marker (`Lobby.settings["opponent_names"]`, `Protocol.VERSION` 28 → 29), and a host without it reads as on.
-  Name tags read it through `GameContext.shows_name(id)`; the tags themselves are #504, and streamer mode (#25)
-  will hide opponents' names locally in that same function.
+  The on-field tags (#504) read it through `GameContext.shows_name(id)`. Streamer mode (#25) will hide
+  opponents' names locally in the same function.
 - Starts automatically when **every player is ready and at least 2 are present**. A host alone can't start a private match.
 - **Seats are capped at the match size** (both teams' slots: 3v3 = 6, 5v5 = 10, 7v7 = 14 players, host included; #54). A joiner beyond that is turned away and their screen shows `COULDN'T JOIN THE MATCH` with the reason (`Lobby full: 3v3 seats 6 players`). Nobody waits in a lobby they can never play from. There are no spectators yet (#20).
 - **The host can't shrink the match below the players already present.** Pressing 3/5 or M (Chaosball is 3v3) with too many players is refused, and the host lobby shows why (`Can't switch to 3v3: 7 players here, 6 seats. Someone has to leave first.`). Nobody is kicked. Growing the match is always allowed.
