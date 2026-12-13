@@ -35,10 +35,15 @@ The gate checks that Godot is available before running lint. Set `GODOT=/path/to
 a binary outside `PATH`. The Ubuntu 24.04 PR workflow installs renderer packages from the Ubuntu
 archives (`scripts/install_ci_renderer.sh`). It skips apt when the runner image already has them, and
 otherwise runs each apt step under a 150 s deadline (`APT_STEP_TIMEOUT`) with apt network timeouts
-and one retry, so a stalled mirror fails in minutes, not at the 30-minute job limit (#692). It also runs
+and one retry, so a stalled mirror fails in minutes, not at the 30-minute job limit (#692).
+The check and both visual shards install the pinned Godot 4.3 Linux archive with
+`scripts/install_ci_godot.sh`. The download retries up to three times, including on HTTP 403,
+under a 150 s deadline. A final rejection retains curl's diagnostic and fails before the
+installer adds the executable to the job's path (#864). The workflow also runs
 `bash tests/ci_setup_test.sh` to check setup and headless boot failure reporting without changing
-system APT state. Smoke reports a boot timeout, nonzero exit or logged engine error before
-starting gameplay flow (#444).
+system APT state. Its local HTTP fixture checks recovery from a single 403 and bounded failure
+when the release asset keeps returning 403. Smoke reports a boot timeout, nonzero exit or
+logged engine error before starting gameplay flow (#444).
 CI (`.github/workflows/pr-tests.yml`) runs three jobs side by side, each with a 30-minute limit (#430, #533):
 `visual (1/2)` and `visual (2/2)` split `scripts/visual_test.sh` with `VISUAL_SHARD=k/n` (every n-th case from the
 k-th), and `check` runs the setup, case-filter and before/after script tests, then `./scripts/check.sh`. A final `test` job merges
