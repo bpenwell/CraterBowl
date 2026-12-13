@@ -24,6 +24,8 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 
 ### Private lobby (in the match scene, text HUD)
 - HUD: `PRIVATE MATCH LOBBY  Invite code: …`, settings, seats taken (`6/6 players`) and names (✓ = ready).
+  The lobby text wraps within the viewport so full 7v7 rosters stay visible, with each ready mark
+  attached to its name (#870).
 - **Enter** toggles ready. The host can press **3/5/7** for team size, **M** to cycle classic / Chaosball / 1v1 Catching (#698, 2 seats: [training.md](training.md#1v1-catching-23)), and **H** for the quarter length. Every match plays four quarters (#130); defaults are 7v7 and 2.5-minute quarters. See [clock rules](rules.md#clock-srcsimclockgd) for the duration choices.
 - Any settings change un-readies everyone except the host.
 - Hosting from the menu with Chaosball selected opens the lobby in Chaosball 3v3, whatever size was picked (`--host --mode=chaosball` does the same). The host can still press **M** to switch back to classic (#74).

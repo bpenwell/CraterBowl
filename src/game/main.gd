@@ -282,9 +282,8 @@ func _ready() -> void:
 		cam_zoom = CameraZoom.clamp_zoom(zl.settings.camera_zoom)
 		cam_zoom_shown = cam_zoom
 	camera.make_current()
-	hud = Label.new()
+	hud = preload("res://src/game/match_status_label.gd").new()
 	hud.name = "HUD"
-	hud.position = Vector2(16, 16)
 	var layer := CanvasLayer.new()
 	layer.add_child(hud)
 	crosshair = Control.new()
@@ -1910,6 +1909,7 @@ func _process(delta: float) -> void:
 		for b in drill.banners:
 			pres.overlay.show_drill_banner(b)
 		drill.banners.clear()
+	hud.set_lobby_layout(in_lobby() and not searching() and not replay_active)
 	if searching() and drill == null:
 		hud.text = queue_text() + "..."
 		return
@@ -1926,7 +1926,7 @@ func _process(delta: float) -> void:
 			lobby_text += "\n" + lobby.notice
 		if is_server() and port_mapping_notice != "":
 			lobby_text += "\n\n" + port_mapping_notice
-		hud.text = lobby_text
+		hud.show_lobby(lobby_text)
 		return
 	var clock_txt: String = "%s%dv%d %s" % ["CHAOSBALL " if match_mode == "chaosball" else "", match_size, match_size, series.clock.label()]
 	if world.is_chaos():
