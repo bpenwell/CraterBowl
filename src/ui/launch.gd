@@ -211,7 +211,7 @@ func _track_device(e: InputEvent) -> void:
 	elif (e is InputEventKey or e is InputEventMouseButton) and e.pressed:
 		pad_last = false
 
-## The action a pad button acts as: RB or LB held while a d-pad button goes down makes it a chord
+## Holding a shoulder while pressing a mapped button makes it a chord
 ## (Controls.PAD_CHORDS, #207 #697). Its release lets go of the same action, even if the shoulder
 ## came up first. Both shoulders held: RB's chord.
 func _pad_action(e: InputEventJoypadButton) -> String:

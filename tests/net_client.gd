@@ -40,6 +40,7 @@ var aid_before_pick := -1
 var team_swap_rejected := false
 var pick_rejected := false
 var equipped_number := ""
+var quick_chat_echoes: Array[String] = []
 var first_team := -1
 var saw_lobby := false
 var lobby_size := 0
@@ -171,6 +172,13 @@ func _on_welcome(id: int) -> void:
 		print("NET client install id %s" % main.profile.install_id)
 	if first_team < 0:
 		first_team = main.world.get_athlete(id).team
+		if not host_loss:
+			main.net.quick_chat_received.connect(func(by, preset):
+				if by == id:
+					quick_chat_echoes.append(preset))
+			main.net.send_quick_chat("invalid")
+			main.net.send_quick_chat("nice_catch")
+			main.net.send_quick_chat("my_bad")
 
 func _on_event(n: String, _d: Dictionary) -> void:
 	if n == "snap":
@@ -325,6 +333,7 @@ func _physics_process(_dt: float) -> bool:
 			"host O hides opponents' names on the client; teammates' still show (#505)")
 		check(aid >= 0, "readied up -> match started -> welcomed with athlete %d" % aid)
 		check(first_team == 1, "joiner initially placed on the opponent team")
+		check(quick_chat_echoes == ["nice_catch"], "the host rejects invalid and repeated presets and echoes the accepted one")
 		check(main.match_size == 5 and main.world.athletes.size() == 10, "client adopted host's 5v5 (%d athletes)" % main.world.athletes.size())
 		check(snaps > 20, "receiving snapshots (%d)" % snaps)
 		check(input_acks_valid and echoed_input_seq > 0, "host acknowledges movement inputs in sequence")

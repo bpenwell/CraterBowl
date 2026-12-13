@@ -14,6 +14,7 @@
 | **Hold C** | | **Low**: chop (blocker) or dip (rusher) at contact (#517; the contact read that uses it is #518) |
 | LMB / J | | Throw. Passer: **hold to charge distance, release to throw** |
 | **Hold X** | Taunt wheel: drag toward a taunt, release to perform | Taunt wheel |
+| **Hold U** | [Team quick chat](features/social.md#team-quick-chat-861) | Drag toward a preset and release. The center cancels |
 | Mouse wheel | **Camera zoom**: up = closer, down = further (clamped, saved). Middle click resets. Does nothing in QB POV aim | Camera zoom (same) |
 | **T** | Team timeout (outside live play) | |
 | **K** | Kicking team: cycle the kick call (punt, field goal, none). Rebindable since #207 | |
@@ -118,6 +119,7 @@ that moment. Keyboard rebinds don't move pad buttons, and the pad itself isn't r
 | D-pad left | 1 | Try, before the snap: extra point kick. Coin toss winner: receive |
 | D-pad right | 2 | Try, before the snap: two-point try. Coin toss winner: kick |
 | Back | V | Instant replay outside a live play. At FINAL: highlight reel. Again: exit |
+| LB + Back | U | Team quick chat. Hold, aim with the right stick, release |
 | Start | Esc | Pause / match menu |
 | RB + D-pad up | T | Team timeout, outside live play (#207) |
 | RB + D-pad right | K | Kick call: cycle punt / field goal / none on a scrimmage down (#207) |

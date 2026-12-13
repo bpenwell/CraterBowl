@@ -256,6 +256,14 @@ new actions rejected as unknown, a different lobby shape).
   `Protocol.host_version_refusal` says the same from the client's side (`server is an older build`
   when the welcome has no `v`).
 
+### Quick chat (#861)
+
+A seated client sends a reliable `qc` packet with a preset choice. The host resolves its athlete and
+current role, applies a 1.5-second per-athlete cooldown, then sends `qc_line` with the sender athlete
+and approved preset ID to that team's peers. This uses a separate packet path from replay events.
+Only the host can deliver `qc_line`, and each recipient uses the built-in phrase table to display it.
+The two packet types advance `Protocol.VERSION` from 34 to 35.
+
 ### When to bump `Protocol.VERSION`
 
 Bump it by one, in the same PR, whenever a host and a client built from different commits could
