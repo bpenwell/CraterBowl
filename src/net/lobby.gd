@@ -9,6 +9,8 @@ const SIZES := [3, 5, 7]
 const QUARTER_MINUTES := [1.0, 2.0, 2.5, 3.0]
 const DEFAULT_QUARTER_MINUTES := 2.5
 const MatchConfig := preload("res://src/sim/match_config.gd")
+const Roster := preload("res://src/sim/roster.gd")
+const ANY_ROLE := "Any"
 ## The host's [M] cycles these. "duel" is 1v1 Catching (#698, src/sim/catch_duel.gd): two players.
 const MODES := ["classic", "chaosball", "duel"]
 const MODE_NAMES := {"classic": "", "chaosball": "Chaosball ", "duel": "1v1 Catching "}
@@ -18,7 +20,7 @@ var host_id := 1
 var code := ""
 var settings := {"size": 7, "mode": "classic", "quarters": true, "quarter_minutes": DEFAULT_QUARTER_MINUTES,
 	"pass_marker": true, "opponent_names": true}
-var players := {}   # id -> {"name": String, "ready": bool}
+var players := {}   # id -> {"name": String, "ready": bool, "role_preference": String}
 var expected := 0   # queue matches: auto-start only once this many players are present
 var notice := ""    # host-facing: why the last settings change was refused ("" = none)
 
@@ -39,7 +41,8 @@ func full_reason() -> String:
 
 func add(id: int, name: String = "") -> void:
 	if not players.has(id):
-		players[id] = {"name": name if name != "" else "Player %d" % (players.size() + 1), "ready": false}
+		players[id] = {"name": name if name != "" else "Player %d" % (players.size() + 1),
+			"ready": false, "role_preference": ANY_ROLE}
 
 func remove(id: int) -> void:
 	players.erase(id)
@@ -61,6 +64,38 @@ func set_name(id: int, name: String) -> bool:
 		return false
 	players[id]["name"] = n
 	return true
+
+func has_position_roles() -> bool:
+	return settings["mode"] != "duel"
+
+func role_preference(id: int) -> String:
+	return players.get(id, {}).get("role_preference", ANY_ROLE)
+
+func _role_options() -> Array[String]:
+	var options: Array[String] = [ANY_ROLE]
+	if has_position_roles():
+		for i in MatchConfig.get_config(settings["size"])["slots"]:
+			var role: String = Roster.ROLE_NAMES[Roster.PAIRS[i][0]]
+			if role not in options:
+				options.append(role)
+	return options
+
+func cycle_role_preference(id: int) -> bool:
+	if phase != Phase.LOBBY or not players.has(id) or not has_position_roles():
+		return false
+	var options := _role_options()
+	var next := (options.find(role_preference(id)) + 1) % options.size()
+	players[id]["role_preference"] = options[next]
+	return true
+
+func _clear_unavailable_roles() -> void:
+	var options := _role_options()
+	for p in players.values():
+		if not p is Dictionary:
+			continue
+		var role = p.get("role_preference")
+		if not (role is String and role in options):
+			p["role_preference"] = ANY_ROLE
 
 ## Host-only, lobby-only, validated.
 ## Shrinking below the players already present is refused (nobody gets kicked); `notice` says why.
@@ -97,6 +132,8 @@ func set_setting(by: int, key: String, value) -> bool:
 	notice = ""
 	settings["size"] = new_size
 	settings[key] = value
+	if key == "size" or key == "mode":
+		_clear_unavailable_roles()
 	for id in players:
 		players[id]["ready"] = id == host_id and players[id]["ready"]   # settings changed: re-ready
 	return true
@@ -136,19 +173,26 @@ func from_dict(d: Dictionary) -> void:
 			"pass_marker": marker if marker is bool else true,
 			"opponent_names": opp_names if opp_names is bool else true}
 	var p = d.get("players", {})
-	players = p if p is Dictionary else {}
+	players = p.duplicate(true) if p is Dictionary else {}
+	_clear_unavailable_roles()
 
-func summary() -> String:
-	var names := []
+func summary(show_roles := false) -> String:
+	var names := PackedStringArray()
 	for id in players:
-		names.append("%s%s" % [players[id]["name"], " ✓" if players[id]["ready"] else ""])
+		var role := " (%s)" % role_preference(id) if show_roles and has_position_roles() else ""
+		names.append("%s%s%s" % [players[id]["name"], role, " ✓" if players[id]["ready"] else ""])
 	if settings["mode"] == "duel":
 		return "1v1 Catching, first to 15 catches | %d/%d players | %s" % [players.size(), capacity(), ", ".join(names)]
+	var roster := " | " + ", ".join(names)
+	if show_roles and not names.is_empty():
+		var rows := PackedStringArray()
+		for start in range(0, names.size(), 4):
+			rows.append(", ".join(names.slice(start, start + 4)))
+		roster = "\n" + "\n".join(rows)
 	var mode_txt: String = MODE_NAMES[settings["mode"]]
-	return "%s%dv%d, %s-min quarters | Pass marker %s | Opponent names %s | %d/%d players | %s" % [mode_txt, settings["size"],
+	return "%s%dv%d, %s-min quarters | Pass marker %s | Opponent names %s | %d/%d players%s" % [mode_txt, settings["size"],
 		settings["size"], String.num(settings["quarter_minutes"]), "on" if settings["pass_marker"] else "off",
-		"on" if settings["opponent_names"] else "off",
-		players.size(), capacity(), ", ".join(names)]
+		"on" if settings["opponent_names"] else "off", players.size(), capacity(), roster]
 
 ## A supported quarter length in minutes (int or float: 2 and 2.0 both count).
 static func valid_quarter_minutes(value) -> bool:

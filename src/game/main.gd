@@ -1049,29 +1049,8 @@ func in_lobby() -> bool:
 		return net.my_athlete < 0
 	return false
 
-## Lobby input: Enter = ready. The host can select size, mode and quarter length (#130: always quarters).
 func lobby_key(keycode: int) -> void:
-	if is_client():
-		if keycode == KEY_ENTER:
-			net.send_lobby_action({"a": "ready"})
-		return
-	var changed := false
-	match keycode:
-		KEY_ENTER: changed = lobby.toggle_ready(LOCAL_PLAYER)
-		KEY_3: changed = lobby.set_setting(LOCAL_PLAYER, "size", 3)
-		KEY_5: changed = lobby.set_setting(LOCAL_PLAYER, "size", 5)
-		KEY_7: changed = lobby.set_setting(LOCAL_PLAYER, "size", 7)
-		KEY_M:
-			changed = lobby.set_setting(LOCAL_PLAYER, "mode", Lobby.MODES[(Lobby.MODES.find(lobby.settings["mode"]) + 1) % Lobby.MODES.size()])
-		KEY_I:
-			changed = lobby.set_setting(LOCAL_PLAYER, "pass_marker", not lobby.settings["pass_marker"])
-		KEY_O: changed = lobby.set_setting(LOCAL_PLAYER, "opponent_names", not lobby.settings["opponent_names"])   # #505
-		KEY_H:
-			var choices := Lobby.QUARTER_MINUTES
-			var i := (choices.find(lobby.settings["quarter_minutes"]) + 1) % choices.size()
-			changed = lobby.set_setting(LOCAL_PLAYER, "quarter_minutes", choices[i])
-	if changed:
-		net.broadcast_lobby(lobby.to_dict())
+	preload("res://src/game/lobby_input.gd").handle(lobby, net, LOCAL_PLAYER, keycode)
 
 ## Server: lobby tick — apply client lobby actions, start when everyone is ready.
 func _step_lobby() -> void:
@@ -1079,6 +1058,7 @@ func _step_lobby() -> void:
 	for la in net.take_lobby_actions():
 		match la[1].get("a", ""):
 			"ready": changed = lobby.toggle_ready(la[0]) or changed
+			"role_next": changed = lobby.cycle_role_preference(la[0]) or changed
 			"name": changed = lobby.set_name(la[0], str(la[1].get("n", ""))) or changed
 			"seat": peer_seats[la[0]] = str(la[1].get("s", "")).left(32)
 			"id":
@@ -1921,7 +1901,9 @@ func _process(delta: float) -> void:
 			hud.text = "COULDN'T JOIN THE MATCH\n%s%s" % [net.refused_reason, "" if net.version_refused else "\n\nAsk the host for a bigger match, or try again later."]
 			return
 		var host_keys := ("\nHost: [3/5/7] size   [M] mode   [%s] quarter length   [I] pass marker   [O] opponent names" % Controls.hint("pitch")) if is_server() else ""
-		var lobby_text := "PRIVATE MATCH LOBBY   Invite code: %s\n%s\n[%s] ready. Starts when everyone is ready.%s" % [lobby.code, lobby.summary(), Controls.hint("next"), host_keys]
+		var role_key := "   [%s] preferred position" % Controls.hint("replay") if lobby.has_position_roles() else ""
+		var lobby_text := "PRIVATE MATCH LOBBY   Invite code: %s\n%s\n[%s] ready. Starts when everyone is ready.%s%s" % [
+			lobby.code, lobby.summary(true), Controls.hint("next"), role_key, host_keys]
 		if is_server() and lobby.notice != "":
 			lobby_text += "\n" + lobby.notice
 		if is_server() and port_mapping_notice != "":
