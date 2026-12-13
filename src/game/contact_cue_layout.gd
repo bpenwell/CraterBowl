@@ -27,12 +27,12 @@ func arrange(labels: Array, camera: Camera3D) -> void:
 		_placed[count] = bounds
 		count += 1
 
-## The label faces the camera, so project its full width and height along the camera's axes.
-static func screen_bounds(label: Label3D, camera: Camera3D) -> Rect2:
-	var half := label.get_aabb().size * label.global_basis.get_scale() * 0.5
+## Project a billboard's width and height along the camera's axes.
+static func screen_bounds(billboard: VisualInstance3D, camera: Camera3D) -> Rect2:
+	var half := billboard.get_aabb().size * billboard.global_basis.get_scale() * 0.5
 	var corner := camera.global_basis.x * half.x - camera.global_basis.y * half.y
-	var start := camera.unproject_position(label.global_position - corner)
-	var end := camera.unproject_position(label.global_position + corner)
+	var start := camera.unproject_position(billboard.global_position - corner)
+	var end := camera.unproject_position(billboard.global_position + corner)
 	return Rect2(start, end - start)
 
 ## Only move up. Each pass clears at least one intersecting rectangle.
