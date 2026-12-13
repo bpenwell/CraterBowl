@@ -109,7 +109,7 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   `--difficulty=easy|normal|hard`. `main.configure` hands it to `AI.set_difficulty`. Queue (matchmade) matches stay Normal.
 - **Host-side only.** Bots run on the host, so clients never see the level and the wire is unchanged (no `Protocol.VERSION` bump).
   Every bot in the match plays at the level, teammates of humans included.
-- **Normal is the pre-#264 bots, bit for bit** (every knob reads the old constant). `AI.profiles` holds one profile per team,
+- The original #264 difficulty knobs keep their previous values on Normal. `AI.profiles` holds one profile per team,
   so tests can put two levels on the field. Profiles live in `src/sim/bot_difficulty.gd`:
 
 | Knob | Easy | Normal | Hard | What it changes |
@@ -121,6 +121,7 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 | `zone_squeeze` (coverage) | 0 | 0 | 0.2 | zone landmark shaded 20 % toward the nearest receiver within 8 yd |
 | `chasers` (coverage) | 1 | 2 | 2 | defenders per side who break on a thrown ball |
 | `moves` (carrier, #208) | 0.5 | 1 | 1.5 | scales how often a bot carrier spins or dashes away from a dive |
+| `mirror_delay` / `mirror_miss` (linemen, #838) | 0.18 s / 40% | 0.12 s / 25% | 0.08 s / 10% | reaction time and miss chance when a rusher jukes in a grab |
 
 - **Measured** (`tests/test_bot_difficulty.gd`, 7v7 drive shootouts from 8 spots between midfield and the opponent 22,
   each side driving once per spot; 2026-11-29): Hard v Easy 6-1 (+18 pts), Hard v Normal 3-0 (+9), Normal v Easy 3-0 (+9).

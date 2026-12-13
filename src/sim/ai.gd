@@ -14,6 +14,7 @@ const RunAI := preload("res://src/sim/ai_run.gd")
 const Kick := preload("res://src/sim/ai_kick.gd")
 const HotRoute := preload("res://src/sim/ai_hot_route.gd")
 const Moves := preload("res://src/sim/ai_moves.gd")
+const LineAI := preload("res://src/sim/ai_line.gd")
 
 ## Test switches, on in every real game. Off, that side's bots get no input for their off-ball
 ## jobs (routes, blocks, coverage, kick lanes, breaking on a pass in the air #353), so a fixture
@@ -31,7 +32,7 @@ var snaps_on_clock := false
 var _calls := 0           # plays called so far: deterministic variety
 var _man := {}            # defender id -> receiver id (set at snap)
 var _man_ref = null
-## #264: one BotDifficulty profile per team (Normal = the pre-#264 behavior).
+## #264: one BotDifficulty profile per team.
 var profiles := [BotDifficulty.profile("normal"), BotDifficulty.profile("normal")]
 
 ## Set the bots' level for one team, or both (team -1). Unknown names read as Normal.
@@ -244,6 +245,7 @@ func think(world, human_ids: Array) -> Dictionary:
 		elif defense_enabled and in_air:
 			out[a.id] = _cover(world, a, null)
 	_respect_blocking_zone(world, out)
+	LineAI.prepare_mirrors(world, out, profiles)
 	return out
 
 ## #253: bot linemen never drift past the blocking zone before a pass or run. Within
