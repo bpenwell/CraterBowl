@@ -108,6 +108,10 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
 ### Catching
 - Automatic. Candidates are eligible players within `CATCH_RADIUS` (1.2 yd) while the ball is between
   `CATCH_MIN_HEIGHT` and `CATCH_MAX_HEIGHT` (0.3 to 2.6 yd). C and OL are ineligible; the thrower can't catch his own pass.
+- In offline Classic matches, hold **left click**, the **Throw** key, or **RT** during a released pass to reach
+  (#821). It adds 0.5 yd of catch reach while you run at 80% of your normal speed. Your athlete extends their
+  hands toward the ball. Release to run at full speed with the automatic catch radius. The passer's throw
+  control works as usual. Online input and the held pose in replays are tracked in #822, bot use in #823.
 - The ball can't be caught or touched for its first `MIN_PASS_TRAVEL` (2.5 yd).
 - Defenders can contest from `CONTEST_MARGIN` (0.35 yd) further away. Beyond the short-tip window, a contested
   ball keeps flying while it closes on the nearer athlete. A receiver who beats the
@@ -188,7 +192,8 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
 - Aim-zoom follows the charge rather than a separate zoom button (Gridiron zooms on right click; right click is
   block here). Charge is distance, so the zoom is tightest exactly when the target is far away. A fixed zoom on any
   hold would have hidden the near field on short, quick throws.
-- Reach-volume catching over physics collision: deterministic and server friendly. A catch button is #9.
+- Reach-volume catching keeps the outcome deterministic. Holding reach in offline Classic trades foot speed
+  for a wider catch window (#821), so you can choose when to commit without needing a single-frame tap.
 - The contest waits for the nearest athlete's best contact sample. That gives a receiver or defender who lined
   up with the pass a chance to beat the contest margin before an ordinary-reach breakup is called (#339).
 - The first 2.5 yd give the passer room to release in traffic. From there through 5 yd a reachable defensive
@@ -216,6 +221,6 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
   and snap), capture `qb-motion` in `tests/visual/qb_motion_test.gd`.
 
 ## Open issues
-- #9 C07 Catch rules: reach input (#247); the jump-catch blend (#361) shipped
+- #9 C07 Catch rules: online reach and replay poses (#822), bot reach (#823)
 - #10 C09 Offense depth: formations, audibles, hot routes, pre-snap motion
 - #11 C10 Throw readability: landing marker, aim-zoom (aim-zoom shipped as #109)

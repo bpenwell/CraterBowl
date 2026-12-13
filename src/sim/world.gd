@@ -1082,6 +1082,7 @@ func step(inputs: Dictionary, dt: float) -> void:
 	for a in athletes:
 		prev.append(a.position)
 		var inp: Dictionary = inputs.get(a.id, {})
+		a.reaching = BallFlight.should_reach(self, a, inp)
 		if phase == Phase.DEAD and ball.holder_id == a.id:
 			a.jump_t = 0.0   # the dead ball's holder is frozen at the spot: land him there (#379)
 			a.tick_down_in_place(dt)   # and a dive / knockdown still runs out, so he gets up (#436)
@@ -1346,10 +1347,4 @@ func snap_in_flight() -> bool:
 	return _snap_to_id >= 0
 
 func _sync_ball() -> void:
-	if huddle != Huddle.NONE and phase == Phase.PRESNAP and ball.state == Ball.State.HELD:
-		ball.position = Vector3(field.width * 0.5, los_y, 0.15)   # waits on the spot while they huddle
-		return
-	if ball.state == Ball.State.HELD:
-		var h := get_athlete(ball.holder_id)
-		if h:
-			ball.position = Vector3(h.position.x, h.position.y, T.BALL_CARRY_HEIGHT)
+	BallFlight.sync_held(self, huddle != Huddle.NONE and phase == Phase.PRESNAP)

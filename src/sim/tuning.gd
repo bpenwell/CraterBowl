@@ -72,6 +72,8 @@ const TWINS_RIGHT_OUTER_X := 0.84
 
 # Catching
 const CATCH_RADIUS := 1.2
+const CATCH_REACH_BONUS := 0.5      # extra yards with the reach control held
+const CATCH_REACH_SPEED_SCALE := 0.8
 const CATCH_MIN_HEIGHT := 0.3
 const CATCH_MAX_HEIGHT := 2.6
 const CONTEST_MARGIN := 0.35

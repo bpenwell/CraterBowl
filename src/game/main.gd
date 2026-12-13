@@ -22,6 +22,7 @@ const LOCAL_PLAYER := 1      # the local human's player id (= host peer id onlin
 const Routes := preload("res://src/sim/routes.gd")
 const Controls := preload("res://src/ui/controls.gd")
 const MatchConfig := preload("res://src/sim/match_config.gd")
+const MatchInput := preload("res://src/game/match_input.gd")
 const Lobby := preload("res://src/net/lobby.gd")
 const Drills := preload("res://src/sim/drills.gd")
 const CatchDuel := preload("res://src/sim/catch_duel.gd")   # 1v1 Catching (#23), practice kind "duel"
@@ -1545,15 +1546,8 @@ func _physics_process(delta: float) -> void:
 			charging = false   # sacked / crossed the line: the wind-up is lost
 	var launch := get_node_or_null("/root/Launch")
 	var local_input_blocked: bool = replay_active or (launch != null and launch.menu_open())
-	var my_input := {
-		"dir": Vector2.ZERO if local_input_blocked else read_input(),
-		"sprint": not local_input_blocked and (sprint_override if sprint_override != null else Input.is_key_pressed(KEY_SHIFT)),
-		# Grab (sim key `block`, #517): right mouse, or LT through Launch's pad layer.
-		"block": not local_input_blocked and (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-			or Input.is_key_pressed(Controls.PAD_ONLY_KEYS["grab"])),
-		"low": not local_input_blocked and Input.is_key_pressed(KEY_C),
-		World.HUMAN: true,
-	}
+	var my_input := MatchInput.read(read_input(), local_input_blocked, sprint_override,
+		net == null and drill == null and not picking_play() and not taunt_wheel.open, launch)
 	if in_lobby():
 		if is_server():
 			_step_lobby()

@@ -563,15 +563,15 @@ func _update_catch(delta: float, can_reach: bool, dive_reach: bool) -> void:
 	var chest := global_position + Vector3.UP * (CATCH_HEIGHT + jump_pose.lift())   # in a jump the chest rides up (#361)
 	var exchanging := exchange_point != Vector3.INF   # a handoff or pitch (#556): the hands go to its point
 	var catching: bool = exchanging or ((replay_flags & Replay.F_CATCH) != 0 and look_node != null if replay_flags >= 0 \
-		else _catch_wanted and can_reach and _pass_in_air() \
-		and look_node.global_position.distance_to(chest) < CATCH_LEAD * world.ball.velocity.length())
+		else world != null and look_node != null and _pass_in_air() and (athlete.reaching or (_catch_wanted and can_reach \
+		and look_node.global_position.distance_to(chest) < CATCH_LEAD * world.ball.velocity.length())))
 	if catching:
 		# Diving (#360): the reach frame and twist follow the dive. Fresh catch: no blend in.
 		var dive := 1.0 if not exchanging and (dive_reach if replay_flags < 0 else (replay_flags & Replay.F_DIVING) != 0) else 0.0
 		pose.catch_dive = dive if pose.catch_weight <= 0.0 else lerpf(pose.catch_dive, dive, 1.0 - exp(-CARRY_K * delta))
 		var ball := exchange_point if exchanging else look_node.global_position
 		pose.catch_target = _skel.global_transform.affine_inverse() * ball
-		pose.catch_reach = clampf((REACH_FAR - ball.distance_to(chest)) / (REACH_FAR - REACH_NEAR), 0.0, 1.0)
+		pose.catch_reach = 1.0 if not exchanging and replay_flags < 0 and athlete.reaching else clampf((REACH_FAR - ball.distance_to(chest)) / (REACH_FAR - REACH_NEAR), 0.0, 1.0)
 	elif pose.catch_weight <= 0.0:
 		return
 	pose.catch_weight = lerpf(pose.catch_weight, 1.0 if catching else 0.0, 1.0 - exp(-CARRY_K * delta))

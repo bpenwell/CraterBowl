@@ -256,6 +256,11 @@ static func synth_key(key: int, pressed: bool, echo: bool = false) -> void:
 	k.device = Controls.SYNTH_DEVICE
 	Input.parse_input_event(k)
 
+## Read the gamepad and translated keyboard holds independently of Godot's raw key state.
+func throw_held() -> bool:
+	return _pad_held.get(KEY_J, 0) != 0 or _key_held.find_key(KEY_J) != null \
+		or (not _xlate.has(KEY_J) and Input.is_key_pressed(KEY_J))
+
 func overlay_open() -> bool:
 	return _overlay != null
 

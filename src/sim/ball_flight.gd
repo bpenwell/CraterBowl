@@ -11,6 +11,28 @@ const Athlete := preload("res://src/sim/athlete.gd")
 const Ball := preload("res://src/sim/ball.gd")
 const Kicking := preload("res://src/sim/kicking.gd")
 
+## Keep the held ball on its carrier, or on the spot while they huddle.
+static func sync_held(w, waiting_at_spot: bool) -> void:
+	var ball: Ball = w.ball
+	if ball.state != Ball.State.HELD:
+		return
+	if waiting_at_spot:
+		ball.position = Vector3(w.field.width * 0.5, w.los_y, 0.15)
+		return
+	var holder: Athlete = w.get_athlete(ball.holder_id)
+	if holder:
+		ball.position = Vector3(holder.position.x, holder.position.y, T.BALL_CARRY_HEIGHT)
+
+static func should_reach(w, a: Athlete, input: Dictionary) -> bool:
+	return input.get("reach", false) == true and input.get("block", false) != true \
+		and w.phase == w.Phase.LIVE and w.forward_pass_thrown and w.ball.state == Ball.State.IN_FLIGHT \
+		and not w.is_chaos() and w.kick_play.is_empty() and not w.snap_in_flight() \
+		and a.id != w.last_thrower_id and w.is_eligible_receiver(a) and a.can_act() \
+		and a.engaged_with < 0 and a.move_t <= 0.0
+
+static func _reach_bonus(a: Athlete) -> float:
+	return T.CATCH_REACH_BONUS if a.reaching else 0.0
+
 static func step_snap(w, dt: float) -> void:
 	var ball: Ball = w.ball
 	if w._snap_to_id < 0 or ball.state != Ball.State.IN_FLIGHT:
@@ -102,27 +124,32 @@ static func try_catch(w) -> bool:
 		return _try_catch_chaos(w)
 	var best := [null, null]   # per side: [offense, defense]
 	var best_d := [INF, INF]
+	var defensive_touch: Athlete
+	var defensive_touch_distance := INF
 	for a in w.athletes:
 		if a.id == w.last_thrower_id or not w.is_eligible_receiver(a) or z > w.catch_ceiling(a):
 			continue
 		var d: float = a.position.distance_to(bp)
 		var side := 0 if a.team == w.offense_team else 1
+		var catch_radius := T.CATCH_RADIUS + _reach_bonus(a)
+		if side == 1 and d <= catch_radius and d < defensive_touch_distance:
+			defensive_touch = a
+			defensive_touch_distance = d
 		# Defenders contest from slightly further out (body position matters).
-		var reach := T.CATCH_RADIUS + (T.CONTEST_MARGIN if side == 1 else 0.0)
-		if d > reach:
+		if d > catch_radius + (T.CONTEST_MARGIN if side == 1 else 0.0):
 			continue
 		if d < best_d[side]:
 			best_d[side] = d
 			best[side] = a
-	if best[0] == null and best[1] == null:
-		return false
+	var lone_defender: bool = best[0] == null
+	if lone_defender:
+		if defensive_touch == null:
+			return false
+		best[1] = defensive_touch
+		best_d[1] = defensive_touch_distance
 	var at := bp
-	var defender_reaches: bool = best[1] != null and best_d[1] <= T.CATCH_RADIUS
-	var defender_contests: bool = best[1] != null and best[0] != null and best_d[1] <= best_d[0] + T.CONTEST_MARGIN
-	if best[0] == null and not defender_reaches:
-		return false
+	var defender_contests: bool = not lone_defender and best[1] != null and best_d[1] <= best_d[0] + T.CONTEST_MARGIN
 	var short_pass := travel <= T.BATTED_PASS_MAX_TRAVEL
-	var lone_defender: bool = defender_reaches and best[0] == null
 	var pick_wins_contest := false
 	if defender_contests and not short_pass:
 		# At joint reach, let the nearer player get their best contact before judging the gap.
@@ -130,14 +157,14 @@ static func try_catch(w) -> bool:
 		var next_z := z + ball.velocity.z / Tick.HZ
 		if next_z <= T.CATCH_MAX_HEIGHT and _pass_is_closing_on(ball, bp, best[closer].position, best_d[closer]):
 			return false
-		pick_wins_contest = best_d[1] <= T.INT_RADIUS and best_d[0] - best_d[1] > T.CONTEST_MARGIN
+		pick_wins_contest = best_d[1] <= T.INT_RADIUS + _reach_bonus(best[1]) and best_d[0] - best_d[1] > T.CONTEST_MARGIN
 	if (defender_contests and not pick_wins_contest) or (lone_defender and short_pass):
 		w._end_incomplete("breakup", {"by": best[1].id, "at": at})
 		return true
 	if lone_defender or pick_wins_contest:
 		var dfn: Athlete = best[1]
 		# A defender outside clean interception reach can still deflect at closest approach.
-		if best_d[1] > T.INT_RADIUS:
+		if best_d[1] > T.INT_RADIUS + _reach_bonus(dfn):
 			if _pass_is_closing_on(ball, bp, dfn.position, best_d[1]):
 				return false
 			w._end_incomplete("breakup", {"by": dfn.id, "at": at})
