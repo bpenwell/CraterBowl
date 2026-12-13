@@ -29,7 +29,7 @@ var last_match := {}              # post-game overview handed to the lobby (main
                                   # that never starts keeps it (main.gd _show_connection_failure, #594)
 var _overlay: CanvasLayer
 var _xlate := {}             # pressed key -> default key (rebinding)
-var _key_held := {}          # pressed key -> default key we synthesized a press for
+var _key_held := {}          # pressed keyboard key -> match key it activated
 var _pad_held := {}          # synthesized key -> mask of held gamepad sources
 var _pad_chord := {}         # d-pad button -> the chord action its press took (#207)
 var _chord_mods := {}        # chord modifier (Controls.PAD_CHORDS: RB, LB) -> it is down
@@ -118,6 +118,7 @@ func go_to_menu(status: String = "", overview: Dictionary = {}) -> void:
 	from_menu = false
 	options = {}
 	_close_overlay()
+	_clear_held_controls()
 	_close_game_network()
 	preload("res://src/net/port_mapper.gd").release_all_async()   # hosting ended: unmap (#57)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -177,18 +178,22 @@ func _input(e: InputEvent) -> void:
 	# Releases still reach the match with the menu open, so a key held into the menu
 	# can't stay held after Resume (#476). Presses in the menu go to the GUI only.
 	if e is InputEventKey and not e.pressed and _key_held.has(e.keycode):
-		get_viewport().set_input_as_handled()
-		synth_key(_key_held[e.keycode], false)
+		var match_key: int = _key_held[e.keycode]
 		_key_held.erase(e.keycode)
+		if match_key != e.keycode:
+			get_viewport().set_input_as_handled()
+			synth_key(match_key, false)
 		return
 	if _menu_open() and not e is InputEventJoypadMotion and not e is InputEventJoypadButton:
 		return   # menu (or the practice editor, #544) open: let the GUI have everything (gamepad releases: see _pad)
-	if e is InputEventKey and _xlate.has(e.keycode):
-		get_viewport().set_input_as_handled()
-		if _xlate[e.keycode] != KEY_NONE:
-			if e.pressed:
-				_key_held[e.keycode] = _xlate[e.keycode]
-			synth_key(_xlate[e.keycode], e.pressed, e.echo)
+	if e is InputEventKey:
+		var match_key: int = _xlate.get(e.keycode, e.keycode)
+		if e.pressed and not e.echo and match_key != KEY_NONE:
+			_key_held[e.keycode] = match_key
+		if match_key != e.keycode:
+			get_viewport().set_input_as_handled()
+			if match_key != KEY_NONE:
+				synth_key(match_key, e.pressed, e.echo)
 	elif e is InputEventJoypadButton and Controls.PAD_BUTTONS.has(e.button_index):
 		_pad(Controls.default_key(_pad_action(e)), e.pressed, PadSource.BUTTON)
 	elif e is InputEventJoypadMotion:
@@ -256,10 +261,22 @@ static func synth_key(key: int, pressed: bool, echo: bool = false) -> void:
 	k.device = Controls.SYNTH_DEVICE
 	Input.parse_input_event(k)
 
-## Read the gamepad and translated keyboard holds independently of Godot's raw key state.
-func throw_held() -> bool:
-	return _pad_held.get(KEY_J, 0) != 0 or _key_held.find_key(KEY_J) != null \
-		or (not _xlate.has(KEY_J) and Input.is_key_pressed(KEY_J))
+## The match polls logical keys after the binding layer resolves each input source.
+func match_key_held(key: Key) -> bool:
+	if not in_game():
+		return Input.is_key_pressed(key)
+	return _pad_held.get(key, 0) != 0 or _key_held.find_key(key) != null
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_clear_held_controls()
+
+func _clear_held_controls() -> void:
+	_key_held.clear()
+	_pad_held.clear()
+	_pad_chord.clear()
+	_chord_mods.clear()
+	_stick = Vector2.ZERO
 
 func overlay_open() -> bool:
 	return _overlay != null
