@@ -25,6 +25,7 @@ var replay_start_frame := -1
 var replay_frame_count := 0
 var replay_input_seq := 0
 var got_snap_event := false
+var got_play_feed := false
 var saw_snap_hike := false
 var got_opening_tip := false
 var opening_dead_snapshots := 0
@@ -173,6 +174,10 @@ func _on_welcome(id: int) -> void:
 		first_team = main.world.get_athlete(id).team
 
 func _on_event(n: String, _d: Dictionary) -> void:
+	if n == "play_feed":
+		var label := main.find_child("LastPlayResult", true, false) as Label
+		var result = _d.get("text")
+		got_play_feed = got_play_feed or (label != null and result is String and not result.is_empty() and label.text == result)
 	if n == "snap":
 		got_snap_event = true
 	if got_snap_event and bad_snap_sent_at < 0:
@@ -378,6 +383,7 @@ func _physics_process(_dt: float) -> bool:
 		_vote_rematch()
 	if rematch_voted_at >= 0 and (f == rematch_voted_at + 600 or (rematch_frame >= 0 and f == rematch_frame + 60)):
 		_check_rematch()
+		check(got_play_feed, "the live result HUD displays the host's play feed line")
 		print("NET FLOW " + ("PASS" if ok else "FAIL"))
 		_quit_quietly(0 if ok else 1)
 	return false
