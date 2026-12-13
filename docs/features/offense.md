@@ -84,7 +84,9 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
 - **Aim-zoom (#109):** while you hold the throw the camera FOV narrows with the charge, from 65° to 45° at full power,
   so the longest throws zoom in furthest. It eases (`1 - exp(-8·dt)`) and returns to 65° on release
   (`main.gd aim_zoom_fov`, `AIM_ZOOM_FOV`).
-- A ground reticle and a 24-dot arc preview show where the ball will come down while you can throw.
+- A ground reticle marks the spot under the descending catch-height crossing (#107). The 24-dot arc shows
+  the pass path. An out-of-range target puts the ring short of the requested spot, where the pass can reach.
+  In Chaosball, the preview uses the lighter gravity and shows the unobstructed flight before a wall rebound.
 - Once a pass is in flight, eligible receivers and defenders see a ground marker at the predicted landing point
   (#108). The thrower sees the pre-throw preview. A private-lobby host can toggle the in-flight pass marker.
 - **Other carriers** (an RB behind the line after a handoff) use the orbit camera: mouse X orbits, mouse Y sets the aim
@@ -179,8 +181,10 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
   The center's feet can move into the blocking assignment as the arms return to the
   normal pose. Keeping the hand offset in presentation lets online viewers follow the
   interpolated ball while preserving the existing possession tick. The 3v3 snap is instant.
-- Aim point plus solved arc over homing passes or golf-style angle/power. The aim arc previews the throw. The
-  in-flight marker calls the same ballistic time-to-height helper with the live ball's position and velocity.
+- Aim point plus solved arc over homing passes or golf-style angle/power. The preview uses the release velocity
+  from `passing.gd`, including motion for POV. The solver receives the requested target and the ring follows
+  its calculated trajectory. The in-flight marker uses the same ballistic time-to-height helper
+  with the live ball's position and velocity.
 - Charged power was removed in the live-controls rework, then came back for the QB with Gridiron-style POV aiming:
   look sets direction and height, the hold sets distance. Non-QB carriers still throw on press at fixed power.
   POV throws add `THROW_INHERIT` (30%) of the QB's velocity (`world.gd throw_dir`); target-aimed player and bot
