@@ -38,7 +38,6 @@ func on_configure() -> void:
 		tag.hide()
 		_layer.add_child(tag)
 		_labels.append(tag)
-	_placed.resize(_labels.size())
 	_refresh_left = 0.0
 
 func _process(delta: float) -> void:
@@ -61,12 +60,26 @@ func _process(delta: float) -> void:
 	if carrier_id >= 0 and carrier_id < views.size() and views[carrier_id].is_visible_in_tree():
 		carrier = Layout.carrier_rect(camera, _feet(views[carrier_id]))
 	var screen := viewport.get_visible_rect()
-	_placed_count = 0
+	_reserve_contact_cues(camera, screen)
 	if _highlighted >= 0 and _highlighted < views.size():
 		_place(_labels[_highlighted], views[_highlighted], camera, carrier, screen)
 	for i in views.size():
 		if i != _highlighted:
 			_place(_labels[i], views[i], camera, carrier, screen)
+
+func _reserve_contact_cues(camera: Camera3D, screen: Rect2) -> void:
+	var cues: Array = ctx.contact_cues
+	var capacity := _labels.size() + cues.size()
+	if _placed.size() < capacity:
+		_placed.resize(capacity)
+	_placed_count = 0
+	for cue: Label3D in cues:
+		if not cue.is_visible_in_tree() or camera.is_position_behind(cue.global_position):
+			continue
+		var bounds := CueLayout.screen_bounds(cue, camera)
+		if bounds.has_area() and screen.intersects(bounds):
+			_placed[_placed_count] = bounds
+			_placed_count += 1
 
 func _refresh_names() -> void:
 	for i in ctx.views.size():
@@ -99,7 +112,7 @@ func _place(tag: Label, view, camera: Camera3D, carrier: Rect2, screen: Rect2) -
 	if not Layout.can_show(bounds, carrier, screen):
 		tag.hide()
 		return
-	bounds.position.y = CueLayout.clear_y(bounds.grow(Layout.OUTLINE), _placed, _placed_count) + Layout.OUTLINE
+	bounds = Layout.clear_placed(bounds, _placed, _placed_count)
 	tag.visible = Layout.can_show(bounds, carrier, screen)
 	if not tag.visible:
 		return
