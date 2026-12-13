@@ -246,6 +246,10 @@ Paste the printed `| What changed | Before | After |` table under `### Testing`,
 page and check that every image displays.
 
 **Rules**
+- **Visual cases freeze rendering by default.** `before_after.sh visual` gives both captures the same
+  `VISUAL_FREEZE=1` default as `visual_test.sh`, so animated scenery is stable for comparison (#835).
+  Use `VISUAL_FREEZE=0 ./scripts/before_after.sh visual CASE` to capture live effects on both sides.
+  `bash tests/before_after_test.sh` verifies the default and the override in both rendering processes.
 - **Same capture on both sides.** Never pair a fresh "after" with an old screenshot from a
   different run, frame or resolution. `before_after.sh` guarantees this; hand-made pairs don't.
 - **Show the change, not everything.** Publish the pairs that show the change (usually 2–6). Also include
