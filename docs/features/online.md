@@ -87,7 +87,9 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 - Not yet: rematch in ranked matches, waiting on an owner decision (rated, unrated, or back to the queue: #736).
 
 ### Disconnects
-- **A client leaves (host side):** in the lobby they're removed. In a match their slot is released and a bot plays that athlete for the rest of the match.
+- **A client leaves (host side):** in the lobby they're removed. In a match the host clears their queued input
+  and releases the seat to a bot. If that athlete holds the ball, the bot keeps possession and continues the
+  same down. The network and rendered carrier-disconnect tests cover a live takeover through a touchdown (#842).
 - **Host leaves or crashes (#56):** the client goes back to the menu, and the footer status reads **Host disconnected**. This works in the lobby or mid-match. If the match already ended (FINAL hold or Players of the Game), the game overview is kept. A host that quits cleanly is noticed right away. In the match or the lobby, a crashed or unreachable host is noticed by silence (#86, #175): after **2 s** with nothing from the host a **Connection to host lost…** banner shows at the top with a countdown, it clears if the host is heard again, and after **4 s** the client goes to the menu. Measured 2026-11-26 on WSL localhost with a SIGKILLed host: host_lost 4.0 s after the last snapshot, menu up at 4.2 s (was 5.8-9.7 s at ENet's peer timeout). In the lobby the host sends a heartbeat every second, so a quiet lobby never trips it; measured 2026-12-03 on Windows 11 localhost with the host SIGKILLed in a lobby: host_lost 4.0 s after its last packet. There is no reconnect or host migration (#17).
 - **Esc menu online:** the match keeps running (no pause). Leave match closes the connection.
 - **Unreachable host or matchmaker:** an initial connection failure returns the player to the menu. The footer says **Couldn't reach the host** or **Couldn't reach the matchmaker**. This covers both connection setup errors and ENet timeouts.
