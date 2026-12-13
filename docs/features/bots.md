@@ -13,6 +13,10 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 - Slots are filled by humans first (`Roster.auto_assign`: the team with fewer humans, best free slot in
   priority order QB/LB, WR/CB, WR/CB, RB/S, C/DL, OL/DL, OL/S). Every unowned slot is driven by `src/sim/ai.gd`.
 - Online, the host runs all bots. On disconnect the host releases the slot and the bot resumes control.
+- **Players of the Game (#262):** bot standouts get original gamertags such as SiltRush and OrbitSweep.
+  Each roster athlete ID maps to a distinct, repeatable name for a full 7v7 match. The display name
+  appears on the spotlight card and in the match overview. A human standout keeps the name recorded
+  with their stats, including when a bot takes over that seat.
 - **Co-op vs bots queue (#263):** the Online tab's *Co-op vs bots* matchmaking puts every matched human (1 up to a
   full side) on one team and leaves the whole other team to bots. It is never rated. Queue rules: [online.md](online.md#queues-srcnetmatchmakergd).
 

@@ -660,13 +660,7 @@ func _on_match_event(n: String, data: Dictionary) -> void:
 
 ## Display name, jersey number and cosmetics for each pick (sent to clients as-is).
 func _decorate_potg(picks: Array) -> Array:
-	for e in picks:
-		var aid: int = e["id"]
-		var lk: Dictionary = looks.get(aid, {})
-		e["name"] = "CPU" if e["owner"] == "Bot" else e["owner"]
-		e["number"] = int(lk.get("number", (aid % 90) + 10))
-		e["look"] = lk.duplicate()
-	return picks
+	return preload("res://src/game/potg_presentation.gd").decorate(picks, looks, stats.athletes)
 
 # --- post-game: FINAL hold -> players of the game -> lobby ------------------
 
