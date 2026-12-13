@@ -9,10 +9,12 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
 
 - **Listen server.** The host runs the authoritative sim and also plays as peer 1 (`main.gd:LOCAL_PLAYER`).
   Clients talk only to the host. `NetSession` (`src/net/net_session.gd`) is a `Node` with its own
-  `SceneMultiplayer`, used only for raw `send_bytes` / `peer_packet` (no RPCs). Why: high-level RPCs and
+  `SceneMultiplayer`, used only for raw `send_bytes` / `peer_packet` (no RPCs). Its client-to-client relay is
+  disabled because clients communicate only with the host. Why: high-level RPCs and
   `MultiplayerSynchronizer` tie sim state to scene nodes, which fights the pure sim, while our own snapshot codec
   keeps bandwidth explicit and testable. Lockstep was rejected as too fragile over the internet with 14 athletes.
-- Game port `NetSession.DEFAULT_PORT = 24565`, `MAX_PEERS = 13` (7v7 minus the host). Queue hosts use
+- Game port `NetSession.DEFAULT_PORT = 24565`, `MAX_PEERS = 13` player connections (7v7 minus the host).
+  Direct-hosted lobbies reserve four more ENet connections for spectators (#867). Queue hosts use
   `main_menu.gd:QUEUE_HOST_PORT = 24566` from the menu, or a random 25000–29999 if `--host-port` isn't given.
 - **Rates:** sim 60 Hz (physics tick); client input sent every tick (60 Hz); snapshots every
   `main.gd:SNAPSHOT_EVERY = 2` ticks (30 Hz); clients render others `INTERP_DELAY = 0.1` s in the past.
@@ -38,6 +40,14 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
   keyed by the player's seat token, display name only as a fallback; else `auto_assign`; #59).
 - `_on_peer_disconnected`: removes from lobby, frees the athlete (`release_fn`), drops its input. The
   slot goes back to a bot. There is no rejoin (#17).
+- **Spectator admission (#867).** A client explicitly requests a viewer place with `hello.watch = true`.
+  A direct-hosted lobby admits up to four viewer peers separately from `lobby.players` and
+  `peer_athlete`. They receive lobby state and heartbeats while waiting. On match start, or on
+  admission during a match, the host sends a versioned `welcome` with `watch = true` and `aid = -1`,
+  followed by the current custom calls. The client accepts that welcome only for a viewer request
+  and emits `spectator_started`. Live viewers receive the same snapshots with an empty `ack`.
+  The host gates gameplay input and actions on athlete assignment and lobby actions on player
+  membership, so viewers take no seat or ready vote. Disconnecting releases the viewer place.
 - Client side, `join()` hooks `SceneMultiplayer.server_disconnected`. If the client wasn't refused (a refused
   client hangs up on purpose), `NetSession` emits `host_lost`, and `main.gd:_on_host_lost` calls
   `Launch.go_to_menu("Host disconnected")`. It keeps the match overview if the post-game had already started (#56).
@@ -60,22 +70,23 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
 
 | `k` | Direction | Delivery | Payload | Receiver checks |
 |---|---|---|---|---|
-| `hello` | C→S | reliable, ch 0, first message | `v` (protocol version, int), `build` (VERSION file, informational) | from a peer in `_awaiting_hello`, once; `P.version_refusal(v)` must be `""`, else `refuse(id, why, true)`. See [Version handshake](#version-handshake-165) |
+| `hello` | C→S | reliable, ch 0, first message | `v` (protocol version, int), `build` (VERSION file, informational), optional boolean `watch` | from a peer in `_awaiting_hello`, once; `P.version_refusal(v)` must be `""`, else `refuse(id, why, true)`. See [Version handshake](#version-handshake-165) |
 | `in` | C→S | unreliable-ordered, ch 1, every tick | `dir`, `spr`, `seq`, `block` (Grab), `low` (Low, #517; built by `P.input_packet`) | sender has an athlete; `P.sanitize_input`; `seq` must exceed the last queued or consumed sequence |
 | `act` | C→S | reliable, ch 0 | `act` (action dict) | sender has an athlete; `P.is_action(act)` (Dictionary with a String `a`, else dropped); queued as `[peer, aid, act]`, fields validated when applied; ≤ 30/s per peer with `lact` (#55) |
 | `lact` | C→S | reliable, ch 0 | `act` = `{"a":"ready"}` / `{"a":"name","n":…}` / `{"a":"seat","s":…}` (queue matches, #59) / `{"a":"id","i":…}` (install id, 16–32 hex chars, #102) | sender is in `lobby.players` and the lobby is open; `act` is a Dictionary; ≤ 30/s per peer with `act` (#55) |
 | `refused` | S→C | reliable, ch 0 | `why` (reason text), `v` (server protocol version, only on a version mismatch) | from peer 1; cut to 120 chars. Client stores `refused_reason` (and `version_refused` when `v` is present), emits `refused`, closes its peer and ignores later packets |
-| `welcome` | S→C | reliable, ch 0 | `aid`, `size`, `mode`, `v` (host's protocol version, #224) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host (see [Version handshake](#version-handshake-165)); `aid` must index an athlete (3 in a `duel`, `NetSession.DUEL_ATHLETES`; that count also sizes the snapshot check), `size` is 3, 5 or 7 (default 7), and `mode` is classic (default), chaosball or duel (1v1 Catching, #698). Invalid fields leave the current assignment intact |
-| `snap` | S→each seated peer (if connected: `_send` skips an id SceneMultiplayer doesn't know, #280) | unreliable-ordered, ch 1, 30 Hz | see Snapshots | from peer 1; tick `t` > last seen |
+| `welcome` | S→C | reliable, ch 0 | `aid`, `size`, `mode`, `v` (host's protocol version, #224), optional boolean `watch` | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host (see [Version handshake](#version-handshake-165)); `aid` is −1 for a matching spectator request, or must index an athlete (3 in a `duel`, `NetSession.DUEL_ATHLETES`; that count also sizes the snapshot check), `size` is 3, 5 or 7 (default 7), and `mode` is classic (default), chaosball or duel (1v1 Catching, #698). Invalid fields leave the current assignment intact |
+| `snap` | S→seated and live viewer peers (if connected, #280) | unreliable-ordered, ch 1, 30 Hz | see Snapshots | from peer 1; tick `t` > last seen |
 | `ev` | S→each admitted peer | reliable, ch 0 | `n` (event name), `d` | from peer 1; `d` forced to Dictionary |
 | `lobby` | S→each admitted peer | reliable, ch 0 | `s` = `lobby.to_dict()`, with host settings including booleans `pass_marker` (#108) and `opponent_names` (#505); `v` (host's protocol version, #317) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host as on `welcome`; `s` is a Dictionary |
 | `hb` | S→each admitted peer | reliable, ch 0, every `LOBBY_BEAT` (1 s) while the lobby is in `Phase.LOBBY` | none | from peer 1; arms the client's host-silence watchdog in the lobby (#175). Added in protocol 27 |
 
-`snap` and `ev` are only broadcast once at least one peer holds an athlete.
-`ev` and `lobby` go to each admitted peer, one send each: seated in the lobby or holding an athlete
-(`NetSession._send_admitted`, #667, #675). A peer still in `_awaiting_hello` or being refused hears neither.
-`snap` goes to each peer that holds an athlete, one send each, so its `ack` can carry only that peer's
-entry (`NetSession.broadcast_snapshot`, #645).
+`snap` and `ev` are broadcast once at least one peer holds an athlete or is watching live.
+`ev` and `lobby` go to each admitted peer, one send each (`NetSession._send_admitted`, #667, #675).
+A peer still in `_awaiting_hello` or being refused hears neither.
+`snap` goes to each seated peer with only its own `ack` entry (`NetSession.broadcast_snapshot`, #645),
+and to live viewers with an empty `ack`.
+Live viewers receive the same match events through the admitted-peer path.
 The host re-broadcasts every world event from `main.gd:_on_world_event`, plus match-level `looks`,
 `ranked`, `awards`, `summary`, and the rematch vote's `rematch_vote` / `rematch` (below).
 

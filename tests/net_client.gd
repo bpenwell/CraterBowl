@@ -42,6 +42,10 @@ var pick_rejected := false
 var equipped_number := ""
 var first_team := -1
 var saw_lobby := false
+var spectator: NetSession
+var spectator_snapshots := 0
+var spectator_acks_empty := true
+var spectator_saw_snap := false
 var lobby_size := 0
 var quarter_lobby_seen := false
 var quarter_clock_seen := false
@@ -163,7 +167,19 @@ func _on_lobby(st: Dictionary) -> void:
 		pass_marker_off_in_lobby = st.get("settings", {}).get("pass_marker") == false
 		opponent_names_off_in_lobby = st.get("settings", {}).get("opponent_names") == false
 		lobby_code = str(st.get("code", ""))
+		_connect_spectator.call_deferred()
 		main.lobby_key(KEY_ENTER)   # ready up through the real lobby key path
+
+func _connect_spectator() -> void:
+	var address: Dictionary = main.InviteCode.decode(lobby_code)
+	spectator = NetSession.new()
+	root.add_child(spectator)
+	spectator.snapshot_received.connect(func(s):
+		spectator_snapshots += 1
+		spectator_acks_empty = spectator_acks_empty and s.get("ack", {}).is_empty())
+	spectator.event_received.connect(func(event, _data):
+		spectator_saw_snap = spectator_saw_snap or event == "snap")
+	check(spectator.join(address["ip"], address["port"], true) == OK, "spectator connects by the same invite code")
 
 func _on_welcome(id: int) -> void:
 	aid = id
@@ -378,6 +394,10 @@ func _physics_process(_dt: float) -> bool:
 		_vote_rematch()
 	if rematch_voted_at >= 0 and (f == rematch_voted_at + 600 or (rematch_frame >= 0 and f == rematch_frame + 60)):
 		_check_rematch()
+		check(spectator != null and spectator.watching and spectator.my_athlete == -1 and spectator.host_athletes == 10,
+			"the 5v5 host welcomes the viewer without an athlete")
+		check(spectator_snapshots > 0 and spectator_acks_empty and spectator_saw_snap,
+			"the viewer receives live snapshots with empty input acks and snap events")
 		print("NET FLOW " + ("PASS" if ok else "FAIL"))
 		_quit_quietly(0 if ok else 1)
 	return false

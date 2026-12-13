@@ -23,7 +23,7 @@ The social features that do ship sit around a match: names, invite codes, partie
 
 ### What doesn't exist
 - In-match voice, text, quick-chat or pings. Play calls are coordinated only by each player seeing their own team's play art.
-- Spectating: every connection is a player, and joiners take a slot or are refused when all slots are human (#20).
+- Watching by invite code and spectator camera controls are tracked in #868 and #869.
 - Friends lists, presence, or invites sent from inside the game. The home-screen "invite" pads just open the Online tab.
 - Moderation: no mute, kick or report (#27).
 
@@ -33,6 +33,9 @@ The social features that do ship sit around a match: names, invite codes, partie
 - The codec and capture approach are still an open question on the issue. Full plan: [../design/voice-chat.md](../design/voice-chat.md).
 
 ## Design decisions
+- Direct-hosted lobbies reserve four transport places for spectators (#867). Viewer connections
+  are separate from the ready check and roster and follow the host's snapshots once play starts.
+  The host only accepts move and play input from a seated athlete. [Protocol details](../design/netcode.md#peer--athlete-assignment).
 - Coordinate through the game first: play art and the play picker carry intent without chat, which fits the 3v3–7v7 pick-up format.
 - Voice before text: during a live play, typing isn't possible, and speaking is.
 - Voice is host-relayed and team-filtered on the host, so a client can't subscribe to the other team. A modified host could still listen in, which is accepted for a friends game (see the design doc).
