@@ -38,7 +38,16 @@ growth=$(echo "$b" | grep -E "^BENCH scene_object_growth=" | cut -d= -f2)
 # the coin toss, so the scenario and its first-use allocations are the same every run: #169).
 if [ "${growth:-0}" -gt 50 ]; then
   echo "PERF FAIL: objects grew by >= $growth in each of two 600-frame windows (per-frame allocation?)"; fail=1
-  echo "$b" | grep -E "^BENCH (scene_object_windows|leak_window)" | sed 's/^/  /'
+  echo "$b" | grep '^BENCH leak_window' | sed 's/^/  /'
 else echo "PERF OK   object growth = ${growth:-?} (min of two 600-frame windows)"; fi
-[ $fail -eq 0 ] && echo "PERF PASS" || echo "PERF FAIL"
-exit $fail
+if [ "$fail" -eq 0 ]; then
+  echo "PERF PASS"
+else
+  # Workload and host context help distinguish a slower scene from a noisy timing sample.
+  printf '%s\n' "$b" | grep -E '^BENCH (sim_ticks|scene_nodes|scene_object_windows)='
+  if command -v uptime >/dev/null; then
+    uptime
+  fi
+  echo "PERF FAIL"
+fi
+exit "$fail"
