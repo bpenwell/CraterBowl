@@ -269,6 +269,7 @@ func _ready() -> void:
 	add_component(StickAim.new())
 	add_component(DuelResult.new())   # 1v1 Catching's result screen (#23)
 	rematch = add_component(Rematch.new())
+	add_component(preload("res://src/game/components/forfeit.gd").new())
 	awards = add_component(MatchAwards.new())
 	add_component(preload("res://src/game/components/body_spacing.gd").new())   # drawn bodies a body apart (#458)
 	for v in views:
@@ -1612,8 +1613,7 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 		for pa in net.take_actions():
 			var act = pa[2]
 			if act is Dictionary and act.get("a", "") == "look":
-				peer_looks[pa[0]] = Cosmetics.sanitize_look(act.get("look", {}))
-				_sync_looks()
+				ctx.set_peer_look(pa[0], act.get("look", {}))
 			elif act.get("a", "") == "rematch":
 				rematch.vote_from(pa[0], act.get("s") is bool and act["s"])
 			else:

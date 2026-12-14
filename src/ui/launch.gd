@@ -291,6 +291,12 @@ func open_overlay() -> void:
 	var resume := _btn(box, "Resume", _close_overlay)
 	var controls_button := _btn(box, "Controls", func(): _show_controls(box))
 	controls_button.name = "ControlsButton"
+	var forfeit = game.get_node_or_null("Forfeit")
+	if forfeit != null and forfeit.available():
+		var vote := _btn(box, forfeit.menu_action(), func():
+			forfeit.vote_local()
+			_close_overlay())
+		vote.name = "ForfeitVote"
 	_btn(box, "Leave match", func(): go_to_menu())
 	_btn(box, "Quit to desktop", func(): get_tree().quit())
 	panel.add_child(box)

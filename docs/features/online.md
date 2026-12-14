@@ -86,6 +86,12 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 - **A voter waits:** once you've voted, the end of Players of the Game no longer sends you to the menu; the stage stays up with `REMATCH: YOU'RE IN` (or `SHUFFLE: YOU'RE IN`) `· Waiting for 1 more vote` until the vote passes or the others leave. Players who haven't voted leave for the menu as before, which is how a vote resolves. If the host leaves, everyone gets the game overview as usual.
 - Not yet: rematch in ranked matches, waiting on an owner decision (rated, unrated, or back to the queue: #736).
 
+### Team forfeit (#844)
+
+- From Q3 onward, open the online match menu with Esc or the controller's menu button and choose **Vote to forfeit**. Reopen the menu to withdraw your vote.
+- The vote tally appears only to teammates. Every connected human on that team must agree. Joining or leaving clears that team's votes, so a disconnect cannot decide the match.
+- A successful vote ends the match. The final HUD identifies which side conceded, and the [rules guide](rules.md#forfeits-844) explains how the winner is recorded.
+
 ### Disconnects
 - **A client leaves (host side):** in the lobby they're removed. In a match their slot is released and a bot plays that athlete for the rest of the match.
 - **Host leaves or crashes (#56):** the client goes back to the menu, and the footer status reads **Host disconnected**. This works in the lobby or mid-match. If the match already ended (FINAL hold or Players of the Game), the game overview is kept. A host that quits cleanly is noticed right away. In the match or the lobby, a crashed or unreachable host is noticed by silence (#86, #175): after **2 s** with nothing from the host a **Connection to host lost…** banner shows at the top with a countdown, it clears if the host is heard again, and after **4 s** the client goes to the menu. Measured 2026-11-26 on WSL localhost with a SIGKILLed host: host_lost 4.0 s after the last snapshot, menu up at 4.2 s (was 5.8-9.7 s at ENet's peer timeout). In the lobby the host sends a heartbeat every second, so a quiet lobby never trips it; measured 2026-12-03 on Windows 11 localhost with the host SIGKILLed in a lobby: host_lost 4.0 s after its last packet. There is no reconnect or host migration (#17).
@@ -96,6 +102,7 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 - **Host can't open its port (#299):** if another program (or a second Crater Bowl) already holds the UDP port, hosting stops there. No lobby opens and no invite code is issued, since that code would send friends to whatever holds the port. A menu host goes back to the menu and the footer reads **Couldn't host on port N. Is another game using it?**; a CLI/headless `--host` exits with code 1. A matchmade host that hits this leaves its joiners waiting (#303). Tests: `tests/test_host_port_in_use.gd` (CLI exit code), `tests/visual/host_port_in_use_test.gd` (menu).
 
 ## Design decisions
+- **Forfeit belongs to the whole team (#844).** A captain-only vote could concede over a teammate's objection. Rematch uses a session-wide majority for a different decision. Unanimity gives each connected teammate a say, and a changed roster requires a fresh vote.
 - **A menu choice is a CLI launch** (`{"host": true}` == `--host`), so the menu runs the same paths `net_test.sh`/`mm_test.sh` cover ([out-of-game.md](out-of-game.md)).
 - **Peer-hosted, matchmaker only brokers.** The matchmaker never carries game traffic. That keeps hosting free but leaves CGNAT players unable to host (#32, #21).
 - **Refuse mismatched builds up front (#165)** instead of letting them connect and desync. One integer (`Protocol.VERSION`) decides compatibility, not the release number: two releases can be wire-compatible, and an exact integer check is cheap and obvious. A matchmaker started with `--accept-versions=` queues each accepted version separately during a rollout instead of refusing the old one (#222, part of #166).
@@ -115,6 +122,7 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
   [client prediction](../design/netcode.md#client-prediction-client_predictorgd).
 
 ## Code and tests
+- Team forfeit uses `src/game/components/forfeit.gd`. The `forfeit_menu` flow segment exercises Esc. The rendered `forfeit` test seats two ENet peers and checks the private tally, withdrawal, roster changes and both clients' final snapshots.
 - `src/net/net_session.gd`: ENet host/join, seat assignment, lobby relay, disconnect → release, host-silence watchdog (#86). `src/game/link_banner.gd`: the "Connection to host lost…" banner.
 - `src/net/lobby.gd`: lobby state, ready rules, host-only settings.
 - `src/net/invite_code.gd`: code ⇄ IP:port.

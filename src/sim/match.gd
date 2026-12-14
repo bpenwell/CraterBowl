@@ -33,6 +33,7 @@ var huddles := false       # the offense huddles before each scrimmage down (mai
 var clock := Clock.new()
 var opening_receiver := 0
 var score := [0, 0]
+var forfeited_team := -1
 var max_deficit := [0, 0]   # worst trailing margin each team faced
 var state: State = State.SCRIMMAGE
 var try_points := 1
@@ -65,6 +66,7 @@ func start(offense: int = 0, los: float = -1.0) -> void:
 	if los < 0.0:
 		los = kickoff_los()
 	state = State.SCRIMMAGE
+	forfeited_team = -1
 	opening_receiver = offense
 	_toss_hold = 0.0
 	clock.timeout_limit = Clock.SMALL_MATCH_TIMEOUTS if world.athletes.size() == 6 else Clock.TIMEOUTS_PER_HALF
@@ -309,6 +311,8 @@ func is_final() -> bool:
 	return clock.final
 
 func winner() -> int:
+	if forfeited_team >= 0:
+		return 1 - forfeited_team
 	if score[0] == score[1]:
 		return -1
 	return 0 if score[0] > score[1] else 1
@@ -436,11 +440,21 @@ func _advance_expired_period() -> bool:
 	_finish()
 	return true
 
+## The authority calls this after the connected teammates vote unanimously.
+func forfeit(team: int) -> bool:
+	if clock.half < Clock.HALVES or clock.final or team not in [0, 1]:
+		return false
+	forfeited_team = team
+	_finish()
+	return true
+
 func _finish() -> void:
 	clock.final = true
 	clock.running_between_plays = false
 	world.phase = World.Phase.DEAD
 	last_outcome = {"outcome": "final", "score": score.duplicate(), "winner": winner()}
+	if forfeited_team >= 0:
+		last_outcome["forfeit"] = forfeited_team
 	if clock.overtime():
 		last_outcome["overtime"] = true
 	match_event.emit("final", last_outcome)

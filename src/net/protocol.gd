@@ -47,6 +47,7 @@ const CHARGE_MASK := 2047
 const LinePlay := preload("res://src/sim/line_play.gd")
 const Emotes := preload("res://src/sim/emotes.gd")
 const Wire := preload("res://src/net/wire_check.gd")   # wire value checks
+const MatchClock := preload("res://src/net/match_clock_snapshot.gd")
 
 static func encode_snapshot(m, tick: int, acks: Dictionary = {}) -> Dictionary:
 	var w = m.world
@@ -78,8 +79,7 @@ static func encode_snapshot(m, tick: int, acks: Dictionary = {}) -> Dictionary:
 		"b": PackedFloat32Array([b.state, b.holder_id, b.position.x, b.position.y, b.position.z, b.velocity.x, b.velocity.y, b.velocity.z]),
 		"d": PackedFloat32Array([m.downs.offense_team, m.downs.down, m.downs.los, m.downs.first_down_y]),
 		"s": PackedInt32Array(m.score),
-		"c": PackedFloat32Array([m.clock.half, m.clock.remaining, m.clock.play_clock,
-			1.0 if m.clock.final else 0.0, m.clock.quarter, m.clock.quarter_length]),
+		"c": MatchClock.encode(m),
 		"to": PackedInt32Array(m.clock.timeouts),
 		# A custom call (playbooks) is just "*" here: the call itself reached clients once, as a
 		# reliable "custom_call" event (World.wire_calls). Snapshots must fit one ENet packet (#645).
@@ -127,7 +127,7 @@ static func valid_snapshot(s: Dictionary, athletes: int) -> bool:
 		return false
 	if not Wire.float_fields(s.get("a"), athletes * 7) or not Wire.float_fields(s.get("b"), 8):
 		return false
-	if not Wire.float_fields(s.get("d"), 4) or not Wire.float_fields(s.get("c"), 4, 6):
+	if not Wire.float_fields(s.get("d"), 4) or not MatchClock.valid(s.get("c")):
 		return false
 	if not Wire.int_fields(s.get("r"), athletes * 3) or not Wire.int_fields(s.get("s"), 2):
 		return false
@@ -203,17 +203,7 @@ static func apply_snapshot(m, s: Dictionary) -> void:
 	m.downs.first_down_y = d[3]
 	var sc: PackedInt32Array = s["s"]
 	m.score = [sc[0], sc[1]]
-	var c: PackedFloat32Array = s["c"]
-	m.clock.remaining = c[1]
-	m.clock.play_clock = c[2]
-	m.clock.final = c[3] > 0.5
-	# #130: quarters only. A pre-quarters snapshot has no quarter: its half maps to Q1/Q3,
-	# and a missing or zero (halves-format) length falls back to the default quarter.
-	if c.size() > 4:
-		m.clock.quarter = int(c[4])
-	else:
-		m.clock.half = int(c[0])
-	m.clock.quarter_length = c[5] if c.size() > 5 else 0.0
+	MatchClock.apply(m, s["c"])
 	if s.has("to"):
 		m.clock.timeouts = Array(s["to"])
 	m.state = s["ms"]
@@ -451,7 +441,7 @@ static func _break(w) -> bool:
 ## Wire/sim compatibility version. Bump it in the same PR as any change to the wire format
 ## (message keys or fields, snapshot layout, action shapes) or to sim rules a host and client
 ## must agree on (src/sim). Rule and reasons: docs/design/netcode.md "Version handshake".
-const VERSION := 34
+const VERSION := 35
 const VERSION_FILE := "res://VERSION"
 const VERSION_FLAG := "--protocol-version="   # debug: pretend to be another version (net_test.sh)
 

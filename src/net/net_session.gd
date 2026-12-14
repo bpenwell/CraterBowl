@@ -7,6 +7,7 @@ signal snapshot_received(snap: Dictionary)
 signal event_received(n: String, d: Dictionary)
 signal peer_joined(peer_id: int, athlete_id: int)
 signal peer_left(peer_id: int, athlete_id: int)
+signal forfeit_vote(peer_id: int, yes: bool)
 signal lobby_received(state: Dictionary)
 signal lobby_changed()
 signal refused(reason: String)
@@ -399,7 +400,12 @@ func _on_packet(from: int, bytes: PackedByteArray) -> void:
 		"act":
 			if (mode == Mode.SERVER and peer_athlete.has(from) and P.is_action(msg.get("act"))
 					and _action_rate.allow(from, _now())):
-				actions.append([from, peer_athlete[from], msg["act"]])
+				var action: Dictionary = msg["act"]
+				if action["a"] == "forfeit":
+					if action.get("yes") is bool:
+						forfeit_vote.emit(from, action["yes"])
+				else:
+					actions.append([from, peer_athlete[from], action])
 		"lact":
 			# Drained only while the lobby is open (main._step_lobby), so later ones would pile up (#55).
 			if (mode == Mode.SERVER and lobby != null and lobby.phase == lobby.Phase.LOBBY and lobby.players.has(from)
