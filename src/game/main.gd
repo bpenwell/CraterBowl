@@ -347,7 +347,7 @@ func configure(size: int, practice: String = "", mode: String = "classic") -> vo
 	_start_series()
 	world.event.connect(_on_world_event)
 	stats = Stats.new()
-	stats.attach(world, owner_name, series, _player_on_athlete)
+	stats.attach(world, owner_name, series, ctx.player_on_athlete)
 	replay = Replay.new()
 	replay.attach(world)
 	replay.meta = {"size": match_size, "mode": match_mode}
@@ -812,7 +812,7 @@ func host_options(args: Dictionary) -> Dictionary:
 
 func _ensure_net() -> void:
 	if net == null:
-		net = NetSession.new()
+		net = NetSession.new(ctx)
 		net.name = "Net"
 		add_child(net)
 
@@ -863,7 +863,7 @@ func _join_game(target: String, port: int, opts: Dictionary) -> void:
 		var d := InviteCode.decode(target)
 		target = d["ip"]
 		port = d["port"]
-	var err := net.join(target, port)
+	var err := net.join(target, port, get_node("/root/Launch").resume_tickets)
 	print("NET join %s:%d: %s" % [target, port, error_string(err)])
 	if err != OK:
 		_show_connection_failure.call_deferred(HOST_UNREACHABLE_STATUS)
@@ -1127,8 +1127,8 @@ func _on_assigned(aid: int) -> void:
 	predictor = Predictor.new()
 	set_controlled(aid)
 	print("NET assigned athlete %d" % aid)
-	# Our look goes to the host; we only show it once the host echoes it back.
-	net.send_action({"a": "look", "look": profile.equipped})
+	if not net.resumed:
+		net.send_action({"a": "look", "look": profile.equipped})
 
 ## Client: authoritative state in, then re-predict own athlete on top of it.
 func _on_snapshot(snap: Dictionary) -> void:
@@ -1918,7 +1918,7 @@ func _process(delta: float) -> void:
 		return
 	if in_lobby():
 		if is_client() and net.refused_reason != "":
-			hud.text = "COULDN'T JOIN THE MATCH\n%s%s" % [net.refused_reason, "" if net.version_refused else "\n\nAsk the host for a bigger match, or try again later."]
+			hud.text = "COULDN'T JOIN THE MATCH\n%s%s" % [net.refused_reason, "" if net.version_refused or net.rejoin_wait else "\n\nAsk the host for a bigger match, or try again later."]
 			return
 		var host_keys := ("\nHost: [3/5/7] size   [M] mode   [%s] quarter length   [I] pass marker   [O] opponent names" % Controls.hint("pitch")) if is_server() else ""
 		var lobby_text := "PRIVATE MATCH LOBBY   Invite code: %s\n%s\n[%s] ready. Starts when everyone is ready.%s" % [lobby.code, lobby.summary(), Controls.hint("next"), host_keys]

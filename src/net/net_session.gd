@@ -16,6 +16,7 @@ signal host_stalled()          # client: in the match or lobby, nothing from the
 signal host_recovered()        # client: the host was heard from again before DROP_AFTER
 
 const P := preload("res://src/net/protocol.gd")
+const SeatResume := preload("res://src/net/seat_resume.gd")
 const DEFAULT_PORT := 24565
 const MAX_PEERS := 13
 const INPUT_BUFFER_LIMIT := 6  # 100 ms at the 60 Hz sim rate
@@ -26,7 +27,7 @@ const FULL_MATCH_REASON := "Match full: every seat is taken"
 # means trouble long before ENet's own peer timeout (5-30 s, measured 5.8-9.7 s). Decision and
 # why: docs/features/online.md "Design decisions".
 const STALL_AFTER := 2.0       # s of silence: warn ("Connection to host lost...")
-const DROP_AFTER := 4.0        # s of silence: give up -> host_lost (the #17 reconnect grace would go here)
+const DROP_AFTER := 4.0        # s of silence: return to the menu
 const SILENCE_STEP_MAX := 0.25 # s: one frame counts at most this much, so our own hitch isn't the host's silence
 const LOBBY_BEAT := 1.0        # s: host -> lobby heartbeat, so a quiet lobby isn't silence (#175)
 const HELLO_TIMEOUT := 5.0      # s: server refuses a peer that never says hello (a pre-#165 build)
@@ -43,6 +44,10 @@ var api: SceneMultiplayer
 var assign_fn: Callable       # server: func(peer_id) -> athlete_id or -1
 var release_fn: Callable      # server: func(peer_id)
 var peer_athlete := {}         # server: peer_id -> athlete_id
+var seat_resume: SeatResume
+var resumed := false          # client: our welcome restored a disconnected seat
+var _resume_tickets := {}     # client app's in-memory ticket cache
+var _resume_endpoint := ""
 var _input_queues := {}        # server: athlete_id -> pending movement commands
 var _input_acks := {}          # server: athlete_id -> last consumed sequence
 var actions: Array = []        # server: [[peer_id, athlete_id, action], ...] pending
@@ -64,9 +69,14 @@ var _watch_us := 0             # client: wall clock of the previous watchdog ste
 var _host_beats := false       # client: heard a lobby heartbeat, so silence counts in the lobby too (#175)
 var _beat_t := 0.0             # server: s since the last lobby heartbeat
 var version_refused := false   # client: the refusal was a protocol version mismatch (#165)
+var rejoin_wait := false      # client: the previous connection still owns the ticket
 var protocol_version := P.local_version()   # both: announced (client) / required (server) wire version
 var _awaiting_hello := {}      # server: peer_id -> true until its hello arrives (#165)
 var _action_rate := preload("res://src/net/rate_limit.gd").new(ACTION_RATE_MAX, "NET action cap")   # server (#55)
+
+func _init(ctx = null) -> void:
+	if ctx != null:
+		seat_resume = SeatResume.new(ctx)
 
 func _ready() -> void:
 	api = SceneMultiplayer.new()
@@ -86,7 +96,9 @@ func host(port: int, assign: Callable, release: Callable) -> Error:
 	mode = Mode.SERVER
 	return OK
 
-func join(address: String, port: int) -> Error:
+func join(address: String, port: int, tickets = null) -> Error:
+	_resume_tickets = tickets if tickets is Dictionary else {}
+	_resume_endpoint = "%s:%d" % [address, port]
 	peer = ENetMultiplayerPeer.new()
 	var err := peer.create_client(address, port)
 	if err != OK:
@@ -139,8 +151,8 @@ func _process(delta: float) -> void:
 	watch_host(step)
 
 ## Advance the silence clock by `step` seconds: warn at STALL_AFTER, give up at DROP_AFTER.
-## Hearing from the host (any packet) resets it in _heard_host. #17 (reconnect) slots in at the
-## DROP_AFTER branch: try to rejoin during a grace window instead of leaving.
+## Hearing from the host (any packet) resets it in _heard_host. The menu can rejoin a running
+## football match with its cached ticket after host_lost (#843).
 func watch_host(step: float) -> void:
 	host_silence += step
 	if not stalled and host_silence >= STALL_AFTER:
@@ -172,6 +184,9 @@ func _heard_host() -> void:
 func human_athletes() -> Array:
 	return peer_athlete.values()
 
+func stat_player(peer_id: int) -> int:
+	return seat_resume.stat_player(peer_id) if seat_resume != null else peer_id
+
 func _send(target: int, msg: Dictionary, reliable: bool) -> void:
 	# A peer only our bookkeeping knows (gone this frame, or a test's stand-in seat) gets nothing:
 	# SceneMultiplayer would drop it anyway and log ERR_BUG, which the test runners fail on (#280).
@@ -183,7 +198,10 @@ func _send(target: int, msg: Dictionary, reliable: bool) -> void:
 ## Client: the first message on a new connection announces our protocol version (#165).
 func _say_hello() -> void:
 	if mode == Mode.CLIENT:
-		_send(1, P.hello(protocol_version), true)
+		var msg := P.hello(protocol_version)
+		if _resume_tickets.has(_resume_endpoint):
+			msg["resume"] = _resume_tickets[_resume_endpoint]
+		_send(1, msg, true)
 
 # ---- server ----
 ## A new peer gets nothing until its hello proves a matching protocol version (#165).
@@ -204,9 +222,9 @@ func _on_hello(id: int, msg: Dictionary) -> void:
 		print("NET peer %d build %s: protocol v%s, need v%d" % [id, str(msg.get("build", "?")).left(32), str(msg.get("v", "?")).left(8), protocol_version])
 		refuse(id, why, true)
 		return
-	_admit(id)
+	_admit(id, msg.get("resume"))
 
-func _admit(id: int) -> void:
+func _admit(id: int, token = null) -> void:
 	if lobby_mode and lobby != null and lobby.phase == lobby.Phase.LOBBY:
 		if lobby.is_full():
 			refuse(id, lobby.full_reason())
@@ -214,20 +232,30 @@ func _admit(id: int) -> void:
 		lobby.add(id)
 		lobby_changed.emit()
 		return
-	var aid: int = assign_fn.call(id)
+	if seat_resume != null and seat_resume.in_use(token):
+		refuse(id, "Previous connection is still closing. Try again in a moment.", false, true)
+		return
+	var restored_aid := seat_resume.restore(id, token, _now()) if seat_resume != null else -1
+	var aid: int = restored_aid if restored_aid >= 0 else assign_fn.call(id)
 	if aid < 0:
 		refuse(id, FULL_MATCH_REASON)
 		return
-	set_assignment(id, aid)
+	set_assignment(id, aid, restored_aid >= 0)
 	peer_joined.emit(id, aid)
+	if restored_aid >= 0:
+		seat_resume.sync_looks()
+		if lobby != null:
+			lobby_changed.emit()
 
 ## Server: tell a peer why it can't join, then drop it. ENet's disconnect discards queued
 ## packets, so the drop waits REFUSE_GRACE (the client hangs up itself on receipt).
-func refuse(id: int, reason: String, version_mismatch := false) -> void:
+func refuse(id: int, reason: String, version_mismatch := false, retry_rejoin := false) -> void:
 	print("NET refused peer %d: %s" % [id, reason])
 	var msg := {"k": "refused", "why": reason}
 	if version_mismatch:
 		msg["v"] = protocol_version
+	if retry_rejoin:
+		msg["rejoin_wait"] = true
 	_send(id, msg, true)
 	if not is_inside_tree():
 		return
@@ -236,16 +264,24 @@ func refuse(id: int, reason: String, version_mismatch := false) -> void:
 			peer.disconnect_peer(id))
 
 ## Server: (re)assign a peer to an athlete and tell them.
-func set_assignment(id: int, aid: int) -> void:
+func set_assignment(id: int, aid: int, restored := false) -> void:
 	if peer_athlete.has(id):
 		_clear_inputs(peer_athlete[id])
 	peer_athlete[id] = aid
-	_send(id, {"k": "welcome", "aid": aid, "size": match_size, "mode": match_mode, "v": protocol_version}, true)
+	var msg := {"k": "welcome", "aid": aid, "size": match_size, "mode": match_mode, "v": protocol_version}
+	if seat_resume != null:
+		var token := seat_resume.issue(id)
+		if token != "":
+			msg["resume"] = token
+			msg["resumed"] = restored
+	_send(id, msg, true)
 
 ## Server (#695 Shuffle rematch): move peers onto new athletes (`moves`: old athlete -> new) without
 ## a `welcome`; the `rematch` event tells each client, and its input seq carries on, so its ack moves
 ## with it. Every athlete involved drops its queue first, so nobody inherits another peer's seq.
 func move_athletes(moves: Dictionary) -> void:
+	if seat_resume != null:
+		seat_resume.expire(INF)   # reservations belong to the previous match
 	var acks := {}   # new athlete -> its mover's last consumed seq
 	for id in peer_athlete:
 		var aid: int = peer_athlete[id]
@@ -264,6 +300,8 @@ func send_event(id: int, n: String, d: Dictionary) -> void:
 
 func _on_peer_disconnected(id: int) -> void:
 	_awaiting_hello.erase(id)
+	if seat_resume != null and peer_athlete.has(id):
+		seat_resume.drop(id, peer_athlete[id], _now())
 	if lobby != null and lobby.players.has(id):
 		lobby.remove(id)
 		lobby_changed.emit()
@@ -271,6 +309,7 @@ func _on_peer_disconnected(id: int) -> void:
 		var aid: int = peer_athlete[id]
 		peer_athlete.erase(id)
 		_clear_inputs(aid)
+		actions = actions.filter(func(action): return action[0] != id)
 		release_fn.call(id)
 		peer_left.emit(id, aid)
 
@@ -392,6 +431,7 @@ func _on_packet(from: int, bytes: PackedByteArray) -> void:
 		"refused":
 			if mode == Mode.CLIENT and from == 1:
 				var why = msg.get("why", "")
+				rejoin_wait = msg.get("rejoin_wait") is bool and msg["rejoin_wait"]
 				_refused_by_host(str(why).left(120) if why is String and why != "" else "The host refused the connection", msg.has("v"))
 		"in":
 			if mode == Mode.SERVER and peer_athlete.has(from):
@@ -430,6 +470,12 @@ func _on_packet(from: int, bytes: PackedByteArray) -> void:
 				host_athletes = athletes
 				host_mode = rules
 				my_athlete = aid
+				var token = msg.get("resume")
+				resumed = msg.get("resumed") is bool and msg["resumed"]
+				if SeatResume.valid_token(token):
+					_resume_tickets[_resume_endpoint] = token
+				else:
+					_resume_tickets.erase(_resume_endpoint)
 				welcomed.emit(my_athlete)
 		"snap":
 			var tick = msg.get("t")

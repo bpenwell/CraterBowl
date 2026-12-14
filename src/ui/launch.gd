@@ -20,6 +20,7 @@ const VERSION_FILE := "res://VERSION"
 enum PadSource { STICK = 1, BUTTON = 2, TRIGGER = 4 }
 
 var options := {}                 # menu launch options (merged into main._cli_args)
+var resume_tickets := {}          # host address and port -> private match ticket, kept in memory
 var settings := SettingsStore.new()
 var settings_path := SettingsStore.DEFAULT_PATH
 var menu_visited := false        # the boot-time "skip menu" rule applies only once

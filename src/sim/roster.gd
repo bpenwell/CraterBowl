@@ -11,9 +11,10 @@ const PAIRS := [
 ]
 const MatchConfig := preload("res://src/sim/match_config.gd")
 const BASE_WIDTH := 53.33
+const RESERVED_OWNER := -2
 const ROLE_NAMES := {R.QB: "QB", R.C: "C", R.WR: "WR", R.RB: "RB", R.LB: "LB", R.CB: "CB", R.S: "S", R.OL: "OL", R.DL: "DL"}
 
-var slots: Array = []   # [{team, athlete_id, owner, off_role, def_role}]
+var slots: Array = []   # owner: human peer, -1 for an open bot seat, or RESERVED_OWNER
 
 var size := 7
 
@@ -66,12 +67,30 @@ func release(player: int) -> void:
 	if s >= 0:
 		slots[s]["owner"] = -1
 
+## Let a bot play a disconnected human's athlete while holding the seat for them.
+func reserve(player: int, aid: int) -> bool:
+	var slot := slot_of_athlete(aid)
+	if slot < 0 or slots[slot]["owner"] != player:
+		return false
+	slots[slot]["owner"] = RESERVED_OWNER
+	return true
+
+func unreserve(aid: int) -> bool:
+	var slot := slot_of_athlete(aid)
+	if slot < 0 or slots[slot]["owner"] != RESERVED_OWNER:
+		return false
+	slots[slot]["owner"] = -1
+	return true
+
+func restore(player: int, aid: int) -> bool:
+	return unreserve(aid) and claim(player, slot_of_athlete(aid))
+
 func claim(player: int, slot: int) -> bool:
 	if slot < 0 or slot >= slots.size():
 		return false
 	if slots[slot]["owner"] == player:
 		return true
-	if slots[slot]["owner"] >= 0:
+	if slots[slot]["owner"] != -1:
 		return false
 	release(player)
 	slots[slot]["owner"] = player
@@ -80,10 +99,10 @@ func claim(player: int, slot: int) -> bool:
 func _first_free(team: int, prefer_off_role: int = -1) -> int:
 	if prefer_off_role >= 0:
 		for i in slots.size():
-			if slots[i]["team"] == team and slots[i]["owner"] < 0 and slots[i]["off_role"] == prefer_off_role:
+			if slots[i]["team"] == team and slots[i]["owner"] == -1 and slots[i]["off_role"] == prefer_off_role:
 				return i
 	for i in slots.size():
-		if slots[i]["team"] == team and slots[i]["owner"] < 0:
+		if slots[i]["team"] == team and slots[i]["owner"] == -1:
 			return i
 	return -1
 
@@ -123,7 +142,7 @@ func cycle_position(player: int) -> int:
 	var team: int = slots[cur]["team"]
 	for k in range(1, slots.size()):
 		var i := (cur + k) % slots.size()
-		if slots[i]["team"] == team and slots[i]["owner"] < 0:
+		if slots[i]["team"] == team and slots[i]["owner"] == -1:
 			claim(player, i)
 			return slots[i]["athlete_id"]
 	return slots[cur]["athlete_id"]
