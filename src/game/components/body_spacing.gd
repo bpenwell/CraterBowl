@@ -7,7 +7,7 @@ extends "res://src/game/component.gd"
 ## another steps out instead of popping. Display only: the sim keeps its spots, because trips,
 ## strips and pursuit are tuned on them (a strict sim moved trips and fumbles a lot: #458).
 ## Standing bodies and bodies on the turf pass through each other, as in the sim: a runner
-## steps over a man who is down. A falling body (tackle_fall.gd) and one jogging back to his sim
+## steps over a man who is down. A falling body (tackle_fall.gd, or its replay: replay_fall.gd) and one jogging back to his sim
 ## spot own their position and are left alone.
 
 const T := preload("res://src/sim/tuning.gd")
@@ -45,7 +45,7 @@ func on_frame(delta: float) -> void:
 
 ## How a view's body takes part, live or in a replay.
 static func kind_of(v) -> int:
-	if v.is_falling() or v.chase_sim:
+	if v.is_falling() or v.replay_falling or v.chase_sim:
 		return Kind.SKIP
 	var down: bool = (v.replay_flags & Replay.F_GROUNDED) != 0 if v.replay_flags >= 0 else v.athlete.is_grounded()
 	return Kind.ON_TURF if down else Kind.STANDING

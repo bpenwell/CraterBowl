@@ -73,4 +73,4 @@ func _run() -> void:
 func _step(ticks: int) -> void:
 	for i in ticks:
 		world.step({}, DT)
-		game._record_replay()
+		game.replay_motion.record()

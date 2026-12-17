@@ -10,6 +10,9 @@ extends "res://src/game/component.gd"
 ##   coloured for the side that won it, and the `cue` signal for audio (#22) to bind.
 ## Everything is read from synced World state (line_cues.gd), never host-only events, so a
 ## joiner sees what the host sees. Uniform pushes and label text changes are change-driven.
+## - Press / jam (#35, src/sim/press.gd): JAM (the defender's colour), RELEASE (the receiver's)
+##   or WHIFF over the pair, from the world's "jam" event, which the host sends every client.
+##   A one-off hit, not state: a joiner who misses the event misses a 0.9 s label.
 
 const World := preload("res://src/sim/world.gd")
 const LineCues := preload("res://src/game/line_cues.gd")
@@ -81,6 +84,13 @@ func _ready() -> void:
 		add_child(l)
 		labels.append(l)
 		_cue_state.append({})
+
+const JAM_TEXTS := {"jam": "JAM", "release": "RELEASE", "whiff": "WHIFF"}
+
+func on_world_event(n: String, d: Dictionary) -> void:
+	if n == "jam" and JAM_TEXTS.has(d.get("outcome")) and ctx.world != null and not ctx.replay_active:
+		_pop({"text": JAM_TEXTS[d["outcome"]], "blocker": int(d.get("by", -1)), "defender": int(d.get("id", -1)),
+			"won": d["outcome"] == "jam"})
 
 func on_configure() -> void:
 	cues.reset()
@@ -195,7 +205,7 @@ func bar_thin(i: int) -> bool:
 func _pop(c: Dictionary) -> void:
 	var world: World = ctx.world
 	var text: String = c["text"]
-	var won := LineCues.blocker_won(text)
+	var won: bool = c.get("won", LineCues.blocker_won(text))   # a jam cue says who won (#35)
 	var b = world.get_athlete(c["blocker"])
 	var d = world.get_athlete(c["defender"])
 	var winner = b if won else d
