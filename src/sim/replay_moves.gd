@@ -25,7 +25,7 @@ static func active_moves(moves: Array, time: float, fps: float, window: float, d
 	var out := {}
 	for move in moves:
 		if move[0] > time:
-			break
+			continue   # get-up/celebrate are stamped a frame back, so moves aren't strictly in order
 		var elapsed: float = (time - move[0]) / fps
 		if elapsed < window and (dead or not move[1] in ["celebrate", "get_up"]):
 			out[move[2]] = {"name": move[1], "t": elapsed, "dir": move[3], "kind": str(move[4]) if move.size() > 4 else ""}
