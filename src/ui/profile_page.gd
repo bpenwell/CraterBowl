@@ -21,8 +21,9 @@ static func _stat_text(pos: String, l: Dictionary) -> String:
 	var n := func(f): return int(l.get(f, 0))
 	match pos:
 		"QB":
-			return "%d/%d  %d yd  %d TD  %d INT  |  rush %d yd %d TD  |  QBR %.1f" % [n.call("comp"), n.call("att"),
-				n.call("pass_yds"), n.call("pass_td"), n.call("int_thrown"), n.call("rush_yds"), n.call("rush_td"), qbr(l)]
+			return "%d/%d  %d yd  %d TD  %d INT  |  rush %d yd %d TD  |  QBR %s" % [n.call("comp"), n.call("att"),
+				n.call("pass_yds"), n.call("pass_td"), n.call("int_thrown"), n.call("rush_yds"), n.call("rush_td"),
+				"%.1f" % qbr(l) if n.call("att") > 0 else "-"]   # no passes: no rating, not a 0.0
 		"WR", "RB":
 			return "%d rec  %d yd  %d TD  |  %d car  %d yd  %d TD" % [n.call("rec"), n.call("rec_yds"), n.call("rec_td"),
 				n.call("car"), n.call("rush_yds"), n.call("rush_td")]
@@ -47,7 +48,8 @@ static func rows(lb: Leaderboard, player: String, queue: String = "all") -> Arra
 	return out
 
 static func header(r: Dictionary) -> String:
-	return "%s  ·  %d %s  ·  #%d" % [r["pos"], r["games"], "game" if r["games"] == 1 else "games", r["rank"]]
+	var h := "%s  ·  %d %s" % [r["pos"], r["games"], "game" if r["games"] == 1 else "games"]
+	return h + ("  ·  #%d" % r["rank"] if r["rank"] >= 0 else "")   # -1: outside the top Leaderboard.MAX_ROWS
 
 static func build(menu) -> void:
 	var player: String = menu.settings().player_name
