@@ -42,7 +42,8 @@ func in_lobby() -> bool:
 
 ## A snap is coming: pre-snap, and the match isn't over. Pre-snap prompts and art gate on this (#788).
 func awaiting_snap() -> bool:
-	return _main.world != null and _main.world.phase == World.Phase.PRESNAP and not _main.series.is_final()
+	return _main.world != null and _main.world.phase == World.Phase.PRESNAP \
+		and (_main.series == null or not _main.series.is_final())
 
 func pov_active() -> bool:
 	return _main.pov_active()
