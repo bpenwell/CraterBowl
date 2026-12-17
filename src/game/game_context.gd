@@ -6,6 +6,7 @@ extends RefCounted
 
 const Ranked := preload("res://src/sim/ranked.gd")
 const Cosmetics := preload("res://src/sim/cosmetics.gd")
+const World := preload("res://src/sim/world.gd")
 
 var _main
 
@@ -30,7 +31,7 @@ var team_colors: Array:
 	get: return _main.TEAM_COLORS
 var replay_active: bool:
 	get: return _main.replay_active
-var replay:
+var replay:   # src/sim/replay.gd
 	get: return _main.replay
 var los_marker: MeshInstance3D:
 	get: return _main.los_marker
@@ -39,6 +40,11 @@ var fd_marker: MeshInstance3D:
 
 func in_lobby() -> bool:
 	return _main.in_lobby()
+
+## A snap is coming: pre-snap, and the match isn't over. Pre-snap prompts and art gate on this (#788).
+func awaiting_snap() -> bool:
+	return _main.world != null and _main.world.phase == World.Phase.PRESNAP \
+		and (_main.series == null or not _main.series.is_final())
 
 func pov_active() -> bool:
 	return _main.pov_active()
