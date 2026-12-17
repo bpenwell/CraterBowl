@@ -807,3 +807,21 @@ func test_recording_a_later_play_preserves_the_paused_clip() -> void:
 	r.advance(DT)
 	assert_eq(r.time, clip_frame, "earlier instant replay stays paused")
 	assert_eq(r.stop_at, clip_end, "the earlier clip keeps its original end")
+
+func test_old_halves_clock_is_rewritten_on_load() -> void:
+	var path := "user://test_replay_old_halves.replay"
+	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	f.store_var({"version": 7, "frames": [PackedFloat32Array([0, 1, 2, 3, 5, 6, 0])], "plays": [
+		{"start": 0, "end": 0, "context": "H1 4:12, 3rd & 4 at OWN 30", "label": "Play 7 (H1 4:12, 3rd & 4 at OWN 30): run"},
+		{"start": 0, "end": 0, "context": "H2 0:30", "label": "Play 8 (H2 0:30): pass"},
+		{"start": 0, "end": 0, "context": "Q3 1:00", "label": "Play 9 (Q3 1:00): sack"},
+		{"start": 0, "end": 0, "label": "Play 1"}]})
+	f.close()
+	var r := Replay.new()
+	assert_true(r.load_file(path), "old file opens")
+	assert_eq(r.plays[0]["context"], "1ST HALF 4:12, 3rd & 4 at OWN 30", "H1 context")
+	assert_eq(r.plays[0]["label"], "Play 7 (1ST HALF 4:12, 3rd & 4 at OWN 30): run", "H1 label")
+	assert_eq(r.plays[1]["context"], "2ND HALF 0:30", "H2 context")
+	assert_eq(r.plays[1]["label"], "Play 8 (2ND HALF 0:30): pass", "H2 label")
+	assert_eq(r.plays[2]["label"], "Play 9 (Q3 1:00): sack", "quarters untouched")
+	assert_true(not r.plays[3].has("context"), "no context key invented")
