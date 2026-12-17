@@ -1,5 +1,6 @@
 .godot/
 .test-output.log
+.lint-output.log
 .smoke-output.log
 # *.import files are committed (Godot's recommendation): they carry per-asset import
 # settings like the team logos' mipmaps (#233) and stable uids. .godot/ is the cache (#260).

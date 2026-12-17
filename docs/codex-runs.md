@@ -61,3 +61,19 @@ Five backlog items reached separate PRs. Each passed the full local gate. The ow
 - The replay fixes reached `main` through #396. GitHub left #384 and #386 open after their stacked PRs merged.
 - Skipped #298 because its gamepad help overlaps the claimed Controls redesign #134. Skipped #372 and #373 while their fixes were in review. #376 requires the tackle-fall implementation in #367.
 - The checkout started clean. No changes were stashed. The two older Codex stash entries remain available.
+
+## 2026-12-13
+
+Four backlog changes went to separate PRs for owner review. All four issues were open at handoff.
+
+| Issue | PR | Commit | Local gate |
+|---|---|---|---|
+| [#265](https://github.com/bpenwell/CraterBowl/issues/265) Verify co-op XP and ranked records | [#836](https://github.com/bpenwell/CraterBowl/pull/836) | `c510da9` | `CHECK PASS (429s)`, 947 unit tests |
+| [#835](https://github.com/bpenwell/CraterBowl/issues/835) Freeze before/after visual captures by default | [#837](https://github.com/bpenwell/CraterBowl/pull/837) | `88aa895` | `CHECK PASS (416s)`, 947 unit tests |
+| [#838](https://github.com/bpenwell/CraterBowl/issues/838) Teach bot blockers to mirror jukes | [#841](https://github.com/bpenwell/CraterBowl/pull/841) | `6babbfb` | `CHECK PASS (418s)`, 950 unit tests |
+| [#842](https://github.com/bpenwell/CraterBowl/issues/842) Verify bot takeover when a carrier disconnects | [#847](https://github.com/bpenwell/CraterBowl/pull/847) | `796a7ce`, `e14a500` | `CHECK PASS (404s)`, 947 unit tests |
+
+- Opened #835 and #846 from testing findings. #835 reached review. #846 tracks the wording of the network process-cleanup guide.
+- Split bot line play (#521) into #838–#840 and reconnect, leavers and forfeits (#17) into #842–#845. The first child of each has a PR. #848 tracks this run record.
+- Skipped #792 because PR #787 already covers it. The previous #262 change was already in PR #834, and the earlier #441 branch was superseded by merged PR #495. Issues #6, #9 and #12 stayed with their existing child PRs.
+- Inspected the test-generated screenshots and verified the embedded pairs in all four backlog PRs. The checkout started clean. This run added no stashes, and the five earlier entries remain in place.

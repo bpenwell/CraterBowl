@@ -23,3 +23,10 @@ static func version_problem(version: int, max_version: int) -> String:
 	if version > max_version:
 		return "This replay is from a newer version of Crater Bowl (replay v%d, this build reads up to v%d). Update the game to watch it." % [version, max_version]
 	return ""
+
+## Files saved before #130 carry "H1 4:12"/"H2 0:30" in context and label; those games were halves (#192).
+static func modernize_clock(p: Dictionary) -> void:
+	for k in ["context", "label"]:
+		if p.has(k):
+			var t := str(p[k]).replace("(H1 ", "(1ST HALF ").replace("(H2 ", "(2ND HALF ")
+			p[k] = ("1ST HALF " + t.substr(3)) if t.begins_with("H1 ") else (("2ND HALF " + t.substr(3)) if t.begins_with("H2 ") else t)
