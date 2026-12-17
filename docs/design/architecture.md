@@ -59,7 +59,7 @@ or `MMClient` child. Key functions:
 | `configure(size, practice, mode)` | Rebuilds field, roster, sim, views. Called at start, from the lobby start, and on clients when the host's size/mode differs. |
 | `do_action(action)` | Single funnel for human actions: client → `net.send_action`, else `Protocol.apply_action(series, controlled_id, action)`. |
 | `_physics_process` | Lobby → `_step_lobby`; replay → `replay.advance`; client → predict + interpolate; host/offline → `_step_authoritative`. Then `replay.capture` and `_render`. |
-| `_step_authoritative` | `series.tick`, drill tick, auto next play, drain peer actions, `ai.presnap_tick` + `ai.think`, overlay human inputs, `world.step`, snapshot every `SNAPSHOT_EVERY` ticks. |
+| `_step_authoritative` | `series.tick`, drill tick, auto next play, drain peer actions, `ai.presnap_tick` + `ai.think`, overlay human inputs, `world.step`, snapshot when `SnapshotRate.due` (30 Hz LIVE, 15 Hz otherwise, every phase change, #164). |
 | `_on_world_event` / `_on_match_event` | Fan sim events to presentation, HUD text, stats; on host re-broadcast to clients; at `final` record leaderboard/ranked/XP and post-game. |
 
 ## Tick model
@@ -76,7 +76,7 @@ or `MMClient` child. Key functions:
   `Engine.get_physics_interpolation_fraction()`. Big jumps snap (`PlayerNode.TELEPORT_DIST`).
 - **Net:** snapshots every 2 ticks (30 Hz); `Replay` captures every 2 ticks (30 Hz).
 - Tick <-> seconds conversions derive from `Tick`: `interpolator.gd` `TICK_RATE`, `replay.gd` `FPS`
-  (`Tick.HZ / FRAME_EVERY`) and `SLOWMO_TAIL`, `ball_flight.gd` ball look-ahead, `tackling.gd` impact-roll tick, `player.gd` timers.
+  (`Tick.HZ / FRAME_EVERY`) and its clip lengths (`TAIL`, `SLOWMO_BEFORE`…), `ball_flight.gd` ball look-ahead, `tackling.gd` impact-roll tick, `player.gd` timers.
   `tests/test_tick.gd` fails if `project.godot`, the engine or those sites diverge from `Tick.RATE` (#61).
   Changing the rate means editing `tick.gd` and `project.godot` together (the test enforces it). Test
   harnesses, tools and scripts follow (#301): tests read `Tick` (`tests/test_case.gd` exports it), scripts
