@@ -76,7 +76,7 @@ or `MMClient` child. Key functions:
   `Engine.get_physics_interpolation_fraction()`. Big jumps snap (`PlayerNode.TELEPORT_DIST`).
 - **Net:** snapshots every 2 ticks (30 Hz); `Replay` captures every 2 ticks (30 Hz).
 - Tick <-> seconds conversions derive from `Tick`: `interpolator.gd` `TICK_RATE`, `replay.gd` `FPS`
-  (`Tick.HZ / FRAME_EVERY`) and `SLOWMO_TAIL`, `ball_flight.gd` ball look-ahead, `tackling.gd` impact-roll tick, `player.gd` timers.
+  (`Tick.HZ / FRAME_EVERY`) and its clip lengths (`TAIL`, `SLOWMO_BEFORE`…), `ball_flight.gd` ball look-ahead, `tackling.gd` impact-roll tick, `player.gd` timers.
   `tests/test_tick.gd` fails if `project.godot`, the engine or those sites diverge from `Tick.RATE` (#61).
   Changing the rate means editing `tick.gd` and `project.godot` together (the test enforces it). Test
   harnesses, tools and scripts follow (#301): tests read `Tick` (`tests/test_case.gd` exports it), scripts
