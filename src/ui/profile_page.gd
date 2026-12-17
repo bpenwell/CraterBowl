@@ -1,0 +1,64 @@
+extends RefCounted
+## Profile screen (#751): your career line per position from the leaderboard store, plus a QBR for
+## the QB line. Opened from the top bar's profile chip. Casual and ranked are not split: the
+## career store merges every match (docs/features/progression.md "Profile").
+
+const UITheme := preload("res://src/ui/ui_theme.gd")
+const Leaderboard := preload("res://src/sim/leaderboard.gd")
+
+## NFL passer rating (0 to 158.3) on the career passing line; 0 with no attempts.
+static func qbr(l: Dictionary) -> float:
+	var att := float(l.get("att", 0.0))
+	if att <= 0.0:
+		return 0.0
+	var c := clampf((float(l.get("comp", 0.0)) / att - 0.3) * 5.0, 0.0, 2.375)
+	var y := clampf((float(l.get("pass_yds", 0.0)) / att - 3.0) * 0.25, 0.0, 2.375)
+	var t := clampf(float(l.get("pass_td", 0.0)) / att * 20.0, 0.0, 2.375)
+	var i := clampf(2.375 - float(l.get("int_thrown", 0.0)) / att * 25.0, 0.0, 2.375)
+	return (c + y + t + i) / 6.0 * 100.0
+
+static func _stat_text(pos: String, l: Dictionary) -> String:
+	var n := func(f): return int(l.get(f, 0))
+	match pos:
+		"QB":
+			return "%d/%d  %d yd  %d TD  %d INT  |  rush %d yd %d TD  |  QBR %.1f" % [n.call("comp"), n.call("att"),
+				n.call("pass_yds"), n.call("pass_td"), n.call("int_thrown"), n.call("rush_yds"), n.call("rush_td"), qbr(l)]
+		"WR", "RB":
+			return "%d rec  %d yd  %d TD  |  %d car  %d yd  %d TD" % [n.call("rec"), n.call("rec_yds"), n.call("rec_td"),
+				n.call("car"), n.call("rush_yds"), n.call("rush_td")]
+		"C", "OL":
+			return "%d blocks" % n.call("blk")
+		_:
+			return "%d tkl  %d sack  %d INT  %d PBU  %d FF  %d FR" % [n.call("tkl"), n.call("sack"), n.call("int"),
+				n.call("pbu"), n.call("ff"), n.call("fr")]
+
+## One row per position this player has a career line at, most games first:
+## [{pos, games, rank, text}].
+static func rows(lb: Leaderboard, player: String) -> Array:
+	var out := []
+	for pos in lb.positions():
+		var l: Dictionary = lb.careers.get(player + "|" + pos, {})
+		if l.is_empty():
+			continue
+		out.append({"pos": pos, "games": int(l["games"]), "rank": lb.rank_of(player, pos), "text": _stat_text(pos, l)})
+	out.sort_custom(func(a, b): return a["games"] > b["games"] or (a["games"] == b["games"] and a["pos"] < b["pos"]))
+	return out
+
+static func header(r: Dictionary) -> String:
+	return "%s  ·  %d %s  ·  #%d" % [r["pos"], r["games"], "game" if r["games"] == 1 else "games", r["rank"]]
+
+static func build(menu) -> void:
+	var player: String = menu.settings().player_name
+	menu.content.add_child(UITheme.heading("Profile"))
+	menu._text("%s  ·  LV %d  ·  %s" % [player if player != "" else "Rookie", menu.profile.level(), menu._rating_line()])
+	var lb := Leaderboard.new()
+	lb.load_file(menu.leaderboard_path)
+	var rs := rows(lb, player)
+	if rs.is_empty():
+		menu._text("No career stats yet. Finish a match to start your career.")
+		return
+	menu._text("Career stats by position, casual and ranked matches together.")
+	for r in rs:
+		menu.content.add_child(UITheme.heading(header(r), 22, UITheme.CYAN))
+		var t: Label = menu._text(r["text"])
+		t.name = "Career_" + r["pos"]
