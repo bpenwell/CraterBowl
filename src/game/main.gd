@@ -89,7 +89,9 @@ const FOLLOW_CAM_OFFSET_BLOCKING := Vector3(0, 10, 13)   # blocking drill: both 
 const POV_CAM_OFFSET := Vector3(0.9, 2.8, 5.4)           # over the passer's right shoulder
 const FRAME_RING_R := 1.1      # PlayerRing outer edge (presentation.gd quad half-size)
 const FRAME_FEET_MAX := 0.8    # lowest screen row (fraction) for the ring; scorebug top ≈ 0.865
-var pov_enabled := true             # tests/bots that aim at a field point turn this off
+var pov_enabled := true             # Settings "POV passer aiming" (#25); tests/bots that aim at a field point turn it off
+var camera_fov := CAMERA_FOV        # Settings FOV (#25): the resting follow/POV FOV; aim-zoom narrows from it
+var mouse_sens := 1.0               # Settings mouse sensitivity (#25): scales mouse motion for look() and orbit_aim()
 var aim_yaw := 0.0                  # 0 = straight downfield (+y), + = right
 var aim_pitch := POV_PITCH_START
 var pov_w := 0.0                    # 0 follow cam .. 1 POV cam
@@ -275,12 +277,10 @@ func _ready() -> void:
 		v.sync()
 	camera = Camera3D.new()
 	camera.name = "FollowCamera"
-	camera.fov = CAMERA_FOV
 	add_child(camera)
 	var zl := get_node_or_null("/root/Launch")
-	if zl != null:
-		cam_zoom = CameraZoom.clamp_zoom(zl.settings.camera_zoom)
-		cam_zoom_shown = cam_zoom
+	if zl != null: zl.settings.apply_camera(self)   # saved zoom (#140), FOV, mouse sensitivity, POV aim (#25)
+	camera.fov = camera_fov
 	camera.make_current()
 	hud = Label.new()
 	hud.name = "HUD"
@@ -421,33 +421,9 @@ func _build_ball_view() -> void:
 	add_child(ball_view)
 
 func _build_aim_visuals() -> void:
-	reticle = MeshInstance3D.new()
-	reticle.name = "Reticle"
-	var q := QuadMesh.new()
-	q.size = Vector2(2.2, 2.2)
-	q.orientation = PlaneMesh.FACE_Y
-	reticle.mesh = q
-	var rm := ArtMats.shader("res://src/game/art/ring.gdshader")
-	rm.set_shader_parameter("color", Color(1.0, 1.0, 1.0, 0.9))
-	rm.set_shader_parameter("dashes", 4.0)
-	rm.set_shader_parameter("pulse", 1.0)
-	reticle.material_override = rm
-	reticle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(reticle)
-	for i in ARC_DOTS:
-		var d := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		var r := lerpf(0.05, 0.11, float(i) / ARC_DOTS)
-		sm.radius = r
-		sm.height = r * 2.0
-		sm.radial_segments = 8
-		sm.rings = 4
-		d.mesh = sm
-		d.material_override = ArtMats.emissive(Color(1.0, 0.9, 0.3).lerp(Color(1.0, 0.55, 0.15), float(i) / ARC_DOTS), 3.0)
-		d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		d.visible = false
-		add_child(d)
-		arc_dots.append(d)
+	var v: Array = preload("res://src/game/aim_visuals.gd").build(self, ARC_DOTS)
+	reticle = v[0]
+	arc_dots = v[1]
 
 func _draw_crosshair() -> void:
 	var c := crosshair.size * 0.5
@@ -1171,12 +1147,12 @@ func _unhandled_input(e: InputEvent) -> void:
 			or (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT)):
 		return   # the mouse is picking a play (the menu got the click): no aim, camera turn or throw
 	if e is InputEventMouseMotion and pov_active() and mouse_captured():
-		look(e.relative)   # passer: mouse X = direction, mouse Y = loft
+		look(e.relative * mouse_sens)   # passer: mouse X = direction, mouse Y = loft
 	elif e is InputEventMouseMotion and (mouse_captured()
 			or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)):
 		if Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
 			_mid_drag += e.relative.length()
-		orbit_aim(e.relative)
+		orbit_aim(e.relative * mouse_sens)
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if pov_active():
 			_set_charging(e.pressed)   # hold = power (distance), release = throw
@@ -1423,7 +1399,7 @@ func _framed_look(cam_pos: Vector3, look: Vector3, feet: Vector3, fov_deg: float
 
 ## Target FOV for the follow/POV camera: narrows with the charge while the passer winds up.
 func aim_zoom_fov() -> float:
-	return lerpf(CAMERA_FOV, AIM_ZOOM_FOV, charge) if charging and pov_active() else CAMERA_FOV
+	return lerpf(camera_fov, AIM_ZOOM_FOV * camera_fov / CAMERA_FOV, charge) if charging and pov_active() else camera_fov
 
 func _update_fov(delta: float) -> void:
 	var k := 1.0 if _replay_cam_cut else 1.0 - exp(-AIM_ZOOM_RATE * delta)   # cut out of replays
@@ -1937,10 +1913,10 @@ func _process(delta: float) -> void:
 		clock_txt += " | PLAY %d" % series.play_clock_shown()
 	if series.is_final():
 		var w := series.winner()
-		phase_name = "FINAL: HOME %d - AWAY %d  %s\n%s" % [series.score[0], series.score[1], "TIE" if w < 0 else ("HOME WINS" if w == 0 else "AWAY WINS"),
+		hud.text = "FINAL: HOME %d - AWAY %d  %s\n%s" % [series.score[0], series.score[1], "TIE" if w < 0 else ("HOME WINS" if w == 0 else "AWAY WINS"),
 			"\n".join(summary_lines) if not summary_lines.is_empty() else "(no stats)"] + awards.final_text()
-	else:
-		phase_name = "HOME %d - AWAY %d | %s | %s | %s | %s" % [series.score[0], series.score[1], clock_txt, situation, side, phase_name]
+		return
+	phase_name = "HOME %d - AWAY %d | %s | %s | %s | %s" % [series.score[0], series.score[1], clock_txt, situation, side, phase_name]
 	hud.text = "%s   Yard: %.1f  Speed: %.1f yd/s  Stamina: %d%%%s" % [
 		phase_name, m.position.y, m.speed(), int(m.stamina * 100), "  (WINDED)" if m.sprint_locked else ""]
 

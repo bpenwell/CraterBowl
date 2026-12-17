@@ -651,6 +651,12 @@ func _initialize() -> void:
 			check(ct != null and _no_key_hints(ct.all_text()), "no key hints in the toss UI (%s)" % (ct.all_text() if ct else ""))
 			check(main.series.play_clock_shown() == -1 and absf(main.series.clock.play_clock - main.series.clock.PLAY_CLOCK) < 0.001, "the play clock doesn't run during the toss")
 			check(main.pres.excite > 0.5, "the crowd roars on the reveal (%.2f)" % main.pres.excite)
+			var cover := Control.new()   # a full-screen eater on top: the click must not reach the card
+			cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+			ct.root.add_child(cover)
+			_click(ct.cards[1])
+			check(main.series.state == main.Match.State.TOSS, "a covering Control eats the click meant for KICK (hit-tested, #251)")
+			cover.free()
 			_click(ct.cards[1])
 			check(main.series.state == main.Match.State.KICKOFF and main.world.offense_team == _my_team(), "clicking KICK: you kick off")],
 		[14222, func(): check(main.coin_toss != null and main.coin_toss.sub.text == "HELIOS WILL KICK", "the pick holds on screen (%s)" % (main.coin_toss.sub.text if main.coin_toss else "gone"))],
@@ -1026,17 +1032,18 @@ func _no_key_hints(text: String) -> bool:
 			return false
 	return true
 
-## A left click on a toss card, delivered to the card's own gui_input handler. Headless
-## viewports don't hit-test pushed mouse events, so the hit-tested click on the rendered
-## screen is covered by tests/visual/coin_toss_test.gd.
-func _click(card: Control) -> void:
+## A left click on a control through the real GUI hit test (#251): the event goes through
+## `root.push_input(ev, true)`. in_local_coords=true is the part headless needs; without it the
+## viewport never hit-tests the mouse. So z-order and mouse_filter apply: a Control on top eats it.
+func _click(ctrl: Control) -> void:
+	var at: Vector2 = ctrl.get_global_transform_with_canvas() * (ctrl.size * 0.5)
 	for pressed in [true, false]:
 		var ev := InputEventMouseButton.new()
 		ev.button_index = MOUSE_BUTTON_LEFT
 		ev.pressed = pressed
-		ev.position = card.size * 0.5
-		ev.global_position = card.get_global_rect().get_center()
-		card.gui_input.emit(ev)
+		ev.position = at
+		ev.global_position = at
+		root.push_input(ev, true)
 
 func _setup_ranked_rival() -> void:
 	main.ranked_match = true
