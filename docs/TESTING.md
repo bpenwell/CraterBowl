@@ -84,9 +84,10 @@ it on fixture diffs in a temp git repo. Rule and opt-out: `docs/design/netcode.m
 | `smoke-cleanup` | `bash tests/smoke_cleanup_test.sh`, stub Godot runs of `smoke.sh` that fail at boot, fail in the net test, or get SIGTERM mid-flow | scratch saves left in the user dir (#258) |
 | `smoke` | boot 300 frames, `tests/game_flow.gd`, `tests/menu_flow.gd`, net, matchmaking (casual and competitive), user-data guard | anything player-facing end to end |
 
-Gameplay flow has a 240-second hang guard to leave room for concurrent Godot jobs (#406).
-A timeout prints the last 20 lines of `.flow-output.log` and its own failure message.
-Set `GAME_FLOW_TIMEOUT` in seconds to exercise the timeout path.
+Gameplay flow has a 420-second hang guard to give the complete suite time on slower machines
+(#406, #878). A timeout prints the last 20 lines of `.flow-output.log` and its own failure message.
+Set `GAME_FLOW_TIMEOUT` in seconds to override the deadline. The smoke timeout fixture checks the
+default passed to the runner and uses a short override to exercise a real timeout.
 
 `lint.sh` and `test.sh` have hang guards too (#780): `LINT_TIMEOUT` (default 300 s, measured about 16 s) and
 `UNIT_TIMEOUT` (default 900 s, measured about 141 s for the suite), each applied per Godot process (`--import`,
