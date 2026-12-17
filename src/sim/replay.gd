@@ -478,6 +478,8 @@ func load_file(path: String) -> bool:
 	evasions = d.get("evasions", {})
 	scoreboard.load_samples(d.get("scoreboard"), frames.size())
 	plays = d.get("plays", [])
+	for p in plays:
+		ReplayFile.modernize_clock(p)
 	moves = d.get("moves", [])
 	var tracks = d.get("falls")
 	falls = tracks.filter(func(f): return FallTrack.is_valid(f) and f["id"] >= 0 and f["id"] < athlete_count()) \

@@ -6,6 +6,7 @@ extends "res://src/game/component.gd"
 const ReplayFall := preload("res://src/game/art/replay_fall.gd")
 const CelebrationPose := preload("res://src/game/art/celebration_pose.gd")
 const Tick := preload("res://src/sim/tick.gd")
+const ReplayBits := preload("res://src/game/replay_bits.gd")
 const SEEK := 3.0   # frames in one tick: more than this is a seek, so don't draw what's in between
 
 var _falls := {}       # athlete index -> his ReplayFall, or null when his rig can't show one
@@ -70,3 +71,10 @@ func on_frame(_delta: float) -> void:
 			_shown = true
 		elif _falls.get(i) != null:
 			_falls[i].hide_fall()
+
+## One replay tick, with the view's push / catch bits on frame ticks (#374). main.gd calls it.
+func record() -> void:
+	var r = ctx.replay
+	if ctx.replay_active:
+		r.end_tail()   # falls aren't drawn under a replay, so there's none to show (#561)
+	r.capture(ctx.world, ReplayBits.of(ctx.world) if r.frame_due() else PackedInt32Array(), ctx.series if ctx.drill == null else null)

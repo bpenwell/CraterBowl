@@ -5,7 +5,6 @@ extends Node3D
 const World := preload("res://src/sim/world.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const PlayerNode := preload("res://src/game/player.gd")
-const ReplayBits := preload("res://src/game/replay_bits.gd")
 const Passing := preload("res://src/sim/passing.gd")
 const AI := preload("res://src/sim/ai.gd")
 const Match := preload("res://src/sim/match.gd")
@@ -179,6 +178,7 @@ var playbooks: PlaybookCaller   # your custom playbooks in this match (the play-
 var sfx: Sfx   # in-match sound cues (#543)
 var play_practice: PlayPractice   # playbook practice (#544): yard line, reps, in-place editor
 var rematch: Rematch   # #26: the vote at the final whistle of an online match
+var replay_motion: ReplayMotion   # records each replay tick, plus falls and celebrations (#561)
 var awards: MatchAwards   # leaderboard, ranked and XP at the final whistle
 var route_mesh: ImmediateMesh:   # tests read the route art's mesh
 	get: return route_art.mesh
@@ -267,7 +267,7 @@ func _ready() -> void:
 	playbooks = add_component(PlaybookCaller.new())
 	sfx = add_component(Sfx.new())
 	play_practice = add_component(PlayPractice.new())
-	add_component(ReplayMotion.new())
+	replay_motion = add_component(ReplayMotion.new())
 	add_component(StickAim.new())
 	add_component(DuelResult.new())   # 1v1 Catching's result screen (#23)
 	rematch = add_component(Rematch.new())
@@ -423,33 +423,9 @@ func _build_ball_view() -> void:
 	add_child(ball_view)
 
 func _build_aim_visuals() -> void:
-	reticle = MeshInstance3D.new()
-	reticle.name = "Reticle"
-	var q := QuadMesh.new()
-	q.size = Vector2(2.2, 2.2)
-	q.orientation = PlaneMesh.FACE_Y
-	reticle.mesh = q
-	var rm := ArtMats.shader("res://src/game/art/ring.gdshader")
-	rm.set_shader_parameter("color", Color(1.0, 1.0, 1.0, 0.9))
-	rm.set_shader_parameter("dashes", 4.0)
-	rm.set_shader_parameter("pulse", 1.0)
-	reticle.material_override = rm
-	reticle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(reticle)
-	for i in ARC_DOTS:
-		var d := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		var r := lerpf(0.05, 0.11, float(i) / ARC_DOTS)
-		sm.radius = r
-		sm.height = r * 2.0
-		sm.radial_segments = 8
-		sm.rings = 4
-		d.mesh = sm
-		d.material_override = ArtMats.emissive(Color(1.0, 0.9, 0.3).lerp(Color(1.0, 0.55, 0.15), float(i) / ARC_DOTS), 3.0)
-		d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		d.visible = false
-		add_child(d)
-		arc_dots.append(d)
+	var v: Array = preload("res://src/game/aim_visuals.gd").build(self, ARC_DOTS)
+	reticle = v[0]
+	arc_dots = v[1]
 
 func _draw_crosshair() -> void:
 	var c := crosshair.size * 0.5
@@ -1570,7 +1546,7 @@ func _physics_process(delta: float) -> void:
 		_render_replay()
 		if replay_active and is_client() and not replay_viewer:
 			_apply_interpolation()
-			_record_replay()
+			replay_motion.record()
 		return
 	if is_client():
 		# Predict own athlete now; server stays authoritative and reconciles via acks.
@@ -1582,16 +1558,10 @@ func _physics_process(delta: float) -> void:
 			if world.ball.is_held_by(my_id):
 				world.ball.position = Vector3(me.position.x, me.position.y, T.BALL_CARRY_HEIGHT)
 		_apply_interpolation()
-		_record_replay()
+		replay_motion.record()
 	else:
 		_step_authoritative(delta, my_input)
 	_render()
-
-## One replay tick, with the view's push / catch bits on frame ticks (#374).
-func _record_replay() -> void:
-	if replay_active:
-		replay.end_tail()   # falls aren't drawn under a replay, so there's none to show (#561)
-	replay.capture(world, ReplayBits.of(world) if replay.frame_due() else PackedInt32Array(), series if drill == null else null)
 
 func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 	whistle_t = whistle_t + delta if world.phase == World.Phase.DEAD else 0.0
@@ -1644,7 +1614,7 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 				inp[World.HUMAN] = true   # the host decides who is human, never the wire
 				inputs[aid] = inp
 	world.step(inputs, delta)
-	_record_replay()
+	replay_motion.record()
 	if is_server():
 		net_tick += 1
 		if net_tick % SNAPSHOT_EVERY == 0:
@@ -1941,10 +1911,10 @@ func _process(delta: float) -> void:
 		clock_txt += " | PLAY %d" % series.play_clock_shown()
 	if series.is_final():
 		var w := series.winner()
-		phase_name = "FINAL: HOME %d - AWAY %d  %s\n%s" % [series.score[0], series.score[1], "TIE" if w < 0 else ("HOME WINS" if w == 0 else "AWAY WINS"),
+		hud.text = "FINAL: HOME %d - AWAY %d  %s\n%s" % [series.score[0], series.score[1], "TIE" if w < 0 else ("HOME WINS" if w == 0 else "AWAY WINS"),
 			"\n".join(summary_lines) if not summary_lines.is_empty() else "(no stats)"] + awards.final_text()
-	else:
-		phase_name = "HOME %d - AWAY %d | %s | %s | %s | %s" % [series.score[0], series.score[1], clock_txt, situation, side, phase_name]
+		return
+	phase_name = "HOME %d - AWAY %d | %s | %s | %s | %s" % [series.score[0], series.score[1], clock_txt, situation, side, phase_name]
 	hud.text = "%s   Yard: %.1f  Speed: %.1f yd/s  Stamina: %d%%%s" % [
 		phase_name, m.position.y, m.speed(), int(m.stamina * 100), "  (WINDED)" if m.sprint_locked else ""]
 
