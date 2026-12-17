@@ -13,6 +13,7 @@ const Routes := preload("res://src/sim/routes.gd")
 const Protocol := preload("res://src/net/protocol.gd")
 const Store := preload("res://src/ui/playbook_store.gd")
 const T := preload("res://src/sim/tuning.gd")
+const Codec := preload("res://src/net/snapshot_codec.gd")   # the snapshot wire format (#164)
 const R := Athlete.Role
 const DT := Tick.DT
 
@@ -211,7 +212,7 @@ func test_custom_calls_reach_clients_once_and_snapshots_stay_in_budget() -> void
 		if n == "custom_call":
 			sent.append(d)
 			Protocol.receive_custom_call(cw, bytes_to_var(var_to_bytes(d))))
-	var plain := var_to_bytes(Protocol.encode_snapshot(host, 4)).size()
+	var plain := Codec.encode(Protocol.encode_snapshot(host, 4)).size()
 	assert_true(Protocol.sanitize_action({"a": "cplay", "d": {"name": "x", "kind": "run", "run": [Vector2(INF, 0)]}}).is_empty(),
 		"a non-finite route point is refused at the gate")
 	assert_true(Protocol.sanitize_action({"a": "cplay", "d": "Slants"}).is_empty())
@@ -220,21 +221,21 @@ func test_custom_calls_reach_clients_once_and_snapshots_stay_in_budget() -> void
 	assert_true(Protocol.apply_action(host, w.find_role(1, R.LB).id, {"a": "cdefense", "d": _defense()}))
 	assert_true(Protocol.apply_action(host, qb.id, {"a": "flip_play"}))
 	assert_eq(sent.size(), 3, "one reliable event per change (call, defense, flip)")
-	var bytes := var_to_bytes(Protocol.encode_snapshot(host, 5))
+	var bytes := Codec.encode(Protocol.encode_snapshot(host, 5))
 	assert_true(bytes.size() <= plain, "custom calls add nothing to a snapshot (%d vs %d bytes)" % [bytes.size(), plain])
-	Protocol.apply_snapshot(client, bytes_to_var(bytes))
+	Protocol.apply_snapshot(client, Codec.decode(bytes))
 	assert_eq(cw.play_name, "Hook Out")
 	assert_eq(cw.route_of, w.route_of, "the routes in effect, flip included")
 	assert_eq(cw.defense_name(), "Fire Zone")
 	assert_eq(cw.defensive_call, "")
 	assert_eq(cw.offensive_formation(), World.Formation.TWINS_RIGHT)
 	w.snap()
-	Protocol.apply_snapshot(client, bytes_to_var(var_to_bytes(Protocol.encode_snapshot(host, 6))))
+	Protocol.apply_snapshot(client, Codec.decode(Codec.encode(Protocol.encode_snapshot(host, 6))))
 	assert_true(cw.play_name == "Hook Out" and not cw.custom_play.is_empty() and not cw.is_run_play(), "the call holds through the play")
 	w.setup_formation(w.los_y)
 	host.world.call_play("Mesh")
 	w.call_defense("cover_2")
-	Protocol.apply_snapshot(client, bytes_to_var(var_to_bytes(Protocol.encode_snapshot(host, 7))))
+	Protocol.apply_snapshot(client, Codec.decode(Codec.encode(Protocol.encode_snapshot(host, 7))))
 	assert_true(cw.custom_play.is_empty() and cw.custom_defense.is_empty() and cw.play_name == "Mesh" and cw.defensive_call == "cover_2",
 		"a built-in call replaces it")
 

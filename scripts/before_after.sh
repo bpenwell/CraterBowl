@@ -87,7 +87,8 @@ run_side() {
     shot) (cd "$tree" && ./scripts/shot.sh --out="$dest/$NAME" "$@") >"$log" 2>&1 || status=$? ;;
     visual)
       local case_dir="$WORK/visual-$side"; mkdir -p "$case_dir"
-      VISUAL_CASE_OUTPUT="$case_dir" "${render[@]}" -s "res://tests/visual/${NAME}_test.gd" >"$log" 2>&1 || status=$?
+      VISUAL_FREEZE="${VISUAL_FREEZE:-1}" VISUAL_CASE_OUTPUT="$case_dir" \
+        "${render[@]}" -s "res://tests/visual/${NAME}_test.gd" >"$log" 2>&1 || status=$?
       for f in "$case_dir"/*.png; do [[ -e "$f" ]] && { local b; b="$(basename "$f")"; cp "$f" "$dest/${NAME}-${b#"$NAME"-}"; }; done ;;
   esac
   if ! grep -qE "^SHOT .*\(OK\)|VISUAL OK capture" "$log"; then

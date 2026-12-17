@@ -5,14 +5,13 @@ extends Node3D
 const World := preload("res://src/sim/world.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const PlayerNode := preload("res://src/game/player.gd")
-const ReplayBits := preload("res://src/game/replay_bits.gd")
 const Passing := preload("res://src/sim/passing.gd")
 const AI := preload("res://src/sim/ai.gd")
 const Match := preload("res://src/sim/match.gd")
 const NEXT_PLAY_DELAY := 2.0
 const NetSession := preload("res://src/net/net_session.gd")
 const Protocol := preload("res://src/net/protocol.gd")
-const SNAPSHOT_EVERY := 2   # physics ticks (Tick.RATE 60 Hz -> 30 Hz snapshots); clients convert via Interp.TICK_RATE
+var snapshot_rate = preload("res://src/net/snapshot_rate.gd").new()   # 30 Hz LIVE, 15 Hz otherwise, every phase change (#164); clients convert via Interp.TICK_RATE
 const REMOTE_IDLE_INPUT := {World.HUMAN: true}
 const Predictor := preload("res://src/net/client_predictor.gd")
 const Interp := preload("res://src/net/interpolator.gd")
@@ -89,7 +88,9 @@ const FOLLOW_CAM_OFFSET_BLOCKING := Vector3(0, 10, 13)   # blocking drill: both 
 const POV_CAM_OFFSET := Vector3(0.9, 2.8, 5.4)           # over the passer's right shoulder
 const FRAME_RING_R := 1.1      # PlayerRing outer edge (presentation.gd quad half-size)
 const FRAME_FEET_MAX := 0.8    # lowest screen row (fraction) for the ring; scorebug top ≈ 0.865
-var pov_enabled := true             # tests/bots that aim at a field point turn this off
+var pov_enabled := true             # Settings "POV passer aiming" (#25); tests/bots that aim at a field point turn it off
+var camera_fov := CAMERA_FOV        # Settings FOV (#25): the resting follow/POV FOV; aim-zoom narrows from it
+var mouse_sens := 1.0               # Settings mouse sensitivity (#25): scales mouse motion for look() and orbit_aim()
 var aim_yaw := 0.0                  # 0 = straight downfield (+y), + = right
 var aim_pitch := POV_PITCH_START
 var pov_w := 0.0                    # 0 follow cam .. 1 POV cam
@@ -133,7 +134,7 @@ var replay_dir := "user://replays"
 var saved_replay := ""
 ## B04 highlights: offline, big plays (TD, turnover, sack, 20+ yd) replay on their own
 ## shortly after the whistle. V/Enter skips. --auto-replay=0 turns it off.
-const AUTO_REPLAY_DELAY := 1.0
+const AUTO_REPLAY_DELAY := 1.96   # a tackled carrier is back on his feet (1.96 s, #561); before NEXT_PLAY_DELAY
 const REPLAY_CAMS := ["Broadcast", "End zone", "Sky", "Player"]
 var auto_replay := true
 var replay_auto := false        # the clip on screen is an automatic highlight
@@ -165,6 +166,7 @@ const HotRoute := preload("res://src/game/components/hot_route.gd")
 const PlaybookCaller := preload("res://src/game/components/playbook_caller.gd")
 const Sfx := preload("res://src/game/components/sfx.gd")
 const PlayPractice := preload("res://src/game/components/play_practice.gd")
+const ReplayMotion := preload("res://src/game/components/replay_motion.gd")
 const StickAim := preload("res://src/game/components/stick_aim.gd")
 const DuelResult := preload("res://src/game/components/duel_result.gd")
 const Rematch := preload("res://src/game/components/rematch.gd")
@@ -178,6 +180,7 @@ var playbooks: PlaybookCaller   # your custom playbooks in this match (the play-
 var sfx: Sfx   # in-match sound cues (#543)
 var play_practice: PlayPractice   # playbook practice (#544): yard line, reps, in-place editor
 var rematch: Rematch   # #26: the vote at the final whistle of an online match
+var replay_motion: ReplayMotion   # records each replay tick, plus falls and celebrations (#561)
 var awards: MatchAwards   # leaderboard, ranked and XP at the final whistle
 var route_mesh: ImmediateMesh:   # tests read the route art's mesh
 	get: return route_art.mesh
@@ -266,6 +269,7 @@ func _ready() -> void:
 	playbooks = add_component(PlaybookCaller.new())
 	sfx = add_component(Sfx.new())
 	play_practice = add_component(PlayPractice.new())
+	replay_motion = add_component(ReplayMotion.new())
 	add_component(StickAim.new())
 	add_component(DuelResult.new())   # 1v1 Catching's result screen (#23)
 	rematch = add_component(Rematch.new())
@@ -275,12 +279,10 @@ func _ready() -> void:
 		v.sync()
 	camera = Camera3D.new()
 	camera.name = "FollowCamera"
-	camera.fov = CAMERA_FOV
 	add_child(camera)
 	var zl := get_node_or_null("/root/Launch")
-	if zl != null:
-		cam_zoom = CameraZoom.clamp_zoom(zl.settings.camera_zoom)
-		cam_zoom_shown = cam_zoom
+	if zl != null: zl.settings.apply_camera(self)   # saved zoom (#140), FOV, mouse sensitivity, POV aim (#25)
+	camera.fov = camera_fov
 	camera.make_current()
 	hud = preload("res://src/game/match_status_label.gd").new()
 	hud.name = "HUD"
@@ -420,33 +422,9 @@ func _build_ball_view() -> void:
 	add_child(ball_view)
 
 func _build_aim_visuals() -> void:
-	reticle = MeshInstance3D.new()
-	reticle.name = "Reticle"
-	var q := QuadMesh.new()
-	q.size = Vector2(2.2, 2.2)
-	q.orientation = PlaneMesh.FACE_Y
-	reticle.mesh = q
-	var rm := ArtMats.shader("res://src/game/art/ring.gdshader")
-	rm.set_shader_parameter("color", Color(1.0, 1.0, 1.0, 0.9))
-	rm.set_shader_parameter("dashes", 4.0)
-	rm.set_shader_parameter("pulse", 1.0)
-	reticle.material_override = rm
-	reticle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(reticle)
-	for i in ARC_DOTS:
-		var d := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		var r := lerpf(0.05, 0.11, float(i) / ARC_DOTS)
-		sm.radius = r
-		sm.height = r * 2.0
-		sm.radial_segments = 8
-		sm.rings = 4
-		d.mesh = sm
-		d.material_override = ArtMats.emissive(Color(1.0, 0.9, 0.3).lerp(Color(1.0, 0.55, 0.15), float(i) / ARC_DOTS), 3.0)
-		d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		d.visible = false
-		add_child(d)
-		arc_dots.append(d)
+	var v: Array = preload("res://src/game/aim_visuals.gd").build(self, ARC_DOTS)
+	reticle = v[0]
+	arc_dots = v[1]
 
 func _draw_crosshair() -> void:
 	var c := crosshair.size * 0.5
@@ -1170,12 +1148,12 @@ func _unhandled_input(e: InputEvent) -> void:
 			or (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT)):
 		return   # the mouse is picking a play (the menu got the click): no aim, camera turn or throw
 	if e is InputEventMouseMotion and pov_active() and mouse_captured():
-		look(e.relative)   # passer: mouse X = direction, mouse Y = loft
+		look(e.relative * mouse_sens)   # passer: mouse X = direction, mouse Y = loft
 	elif e is InputEventMouseMotion and (mouse_captured()
 			or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)):
 		if Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
 			_mid_drag += e.relative.length()
-		orbit_aim(e.relative)
+		orbit_aim(e.relative * mouse_sens)
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if pov_active():
 			_set_charging(e.pressed)   # hold = power (distance), release = throw
@@ -1422,7 +1400,7 @@ func _framed_look(cam_pos: Vector3, look: Vector3, feet: Vector3, fov_deg: float
 
 ## Target FOV for the follow/POV camera: narrows with the charge while the passer winds up.
 func aim_zoom_fov() -> float:
-	return lerpf(CAMERA_FOV, AIM_ZOOM_FOV, charge) if charging and pov_active() else CAMERA_FOV
+	return lerpf(camera_fov, AIM_ZOOM_FOV * camera_fov / CAMERA_FOV, charge) if charging and pov_active() else camera_fov
 
 func _update_fov(delta: float) -> void:
 	var k := 1.0 if _replay_cam_cut else 1.0 - exp(-AIM_ZOOM_RATE * delta)   # cut out of replays
@@ -1567,7 +1545,7 @@ func _physics_process(delta: float) -> void:
 		_render_replay()
 		if replay_active and is_client() and not replay_viewer:
 			_apply_interpolation()
-			_record_replay()
+			replay_motion.record()
 		return
 	if is_client():
 		# Predict own athlete now; server stays authoritative and reconciles via acks.
@@ -1579,14 +1557,10 @@ func _physics_process(delta: float) -> void:
 			if world.ball.is_held_by(my_id):
 				world.ball.position = Vector3(me.position.x, me.position.y, T.BALL_CARRY_HEIGHT)
 		_apply_interpolation()
-		_record_replay()
+		replay_motion.record()
 	else:
 		_step_authoritative(delta, my_input)
 	_render()
-
-## One replay tick, with the view's push / catch bits on frame ticks (#374).
-func _record_replay() -> void:
-	replay.capture(world, ReplayBits.of(world) if replay.frame_due() else PackedInt32Array(), series if drill == null else null)
 
 func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 	whistle_t = whistle_t + delta if world.phase == World.Phase.DEAD else 0.0
@@ -1639,10 +1613,10 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 				inp[World.HUMAN] = true   # the host decides who is human, never the wire
 				inputs[aid] = inp
 	world.step(inputs, delta)
-	_record_replay()
+	replay_motion.record()
 	if is_server():
 		net_tick += 1
-		if net_tick % SNAPSHOT_EVERY == 0:
+		if snapshot_rate.due(net_tick, world.phase):
 			net.broadcast_snapshot(Protocol.encode_snapshot(series, net_tick))
 
 ## Play clock ran out: a bot offense snaps its own way (kickoff depth), a human one gets
@@ -1937,10 +1911,10 @@ func _process(delta: float) -> void:
 		clock_txt += " | PLAY %d" % series.play_clock_shown()
 	if series.is_final():
 		var w := series.winner()
-		phase_name = "FINAL: HOME %d - AWAY %d  %s\n%s" % [series.score[0], series.score[1], "TIE" if w < 0 else ("HOME WINS" if w == 0 else "AWAY WINS"),
+		hud.text = "FINAL: HOME %d - AWAY %d  %s\n%s" % [series.score[0], series.score[1], "TIE" if w < 0 else ("HOME WINS" if w == 0 else "AWAY WINS"),
 			"\n".join(summary_lines) if not summary_lines.is_empty() else "(no stats)"] + awards.final_text()
-	else:
-		phase_name = "HOME %d - AWAY %d | %s | %s | %s | %s" % [series.score[0], series.score[1], clock_txt, situation, side, phase_name]
+		return
+	phase_name = "HOME %d - AWAY %d | %s | %s | %s | %s" % [series.score[0], series.score[1], clock_txt, situation, side, phase_name]
 	hud.text = "%s   Yard: %.1f  Speed: %.1f yd/s  Stamina: %d%%%s" % [
 		phase_name, m.position.y, m.speed(), int(m.stamina * 100), "  (WINDED)" if m.sprint_locked else ""]
 
