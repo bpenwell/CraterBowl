@@ -40,8 +40,8 @@ if grep -E "SCRIPT ERROR|Parse Error|ERROR:|at: " .smoke-output.log | grep -q .;
   echo "SMOKE FAIL: errors during boot"; exit 1
 fi
 echo "SMOKE PASS ($FRAMES frames)"
-# Scripted gameplay flow through the real scene. Leave headroom for concurrent Godot jobs (#406).
-GAME_FLOW_TIMEOUT="${GAME_FLOW_TIMEOUT:-240}"
+# The full gameplay flow and its segments can take more than four minutes on WSL (#878).
+GAME_FLOW_TIMEOUT="${GAME_FLOW_TIMEOUT:-420}"
 timeout "$GAME_FLOW_TIMEOUT" "$GODOT" --headless --path . --fixed-fps "$TICK_RATE" -s res://tests/game_flow.gd > .flow-output.log 2>&1
 flow=$?
 if [ "$flow" -eq 124 ]; then

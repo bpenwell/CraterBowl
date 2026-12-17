@@ -8,6 +8,8 @@ extends RefCounted
 ## - 5v5 and 7v7 Slants against Cover 3 (#767, #755)
 ## - 7v7 Deep Shot against Cover 1 (#756)
 ## - 3v3 crossing routes against Cover 1 (#761)
+## - any forced throw into tight coverage checks the whole arc (#772)
+## - 7v7 Deep Shot against Cover 1 skips a receiver a defender beats to the landing spot (#785)
 
 const T := preload("res://src/sim/tuning.gd")
 const Passing := preload("res://src/sim/passing.gd")
@@ -30,6 +32,8 @@ static func decide(world, qb, profile: Dictionary, lead: Callable) -> void:
 	var small_cover_one: bool = small and built_in_defense and world.defensive_call == "cover_1" \
 		and profile["level"] == "normal"
 	var read_lane: bool = small or read_deep or read_slants
+	var deep_cover_one: bool = built_in_defense and world.athletes.size() == 14 and world.play_name == "Deep Shot" \
+		and world.defensive_call == "cover_1" and world.custom_play.is_empty()   # a custom play may reuse the name
 	var power: float = profile["pass_power"]
 	if read_slants:
 		power = T.AI_QB_SLANTS_COVER_3_POWER
@@ -40,8 +44,7 @@ static func decide(world, qb, profile: Dictionary, lead: Callable) -> void:
 		read_time -= T.AI_QB_SLANTS_COVER_3_ADVANCE
 	elif read_deep:
 		read_time -= T.AI_QB_DEEP_READ_ADVANCE
-	if built_in_defense and world.athletes.size() == 14 and world.play_name == "Deep Shot" \
-			and world.defensive_call == "cover_1" and profile["level"] == "normal":
+	if deep_cover_one:
 		read_time -= T.AI_QB_DEEP_COVER_1_ADVANCE
 	if small and world.play_name in CROSSING_PLAYS and world.defensive_call == "cover_2" \
 			and world.custom_defense.is_empty() and profile["read_delay"] <= 0.0:
@@ -66,12 +69,20 @@ static func decide(world, qb, profile: Dictionary, lead: Callable) -> void:
 		for d in world.athletes:
 			if d.team != qb.team:
 				sep = minf(sep, d.position.distance_to(r.position))
+		# #803: a receiver jammed this play is behind his route with the CB on him: let him run
+		# (through his stumble and AI_QB_JAM_DELAY past the read) while the QB can still wait
+		if r.jammed and (r.is_stumbling() or world.play_time < read_time + T.AI_QB_JAM_DELAY) \
+				and pressure > T.AI_QB_PRESSURE and world.play_time < T.AI_QB_MAX_HOLD + profile["read_delay"]:
+			continue
 		var read: float = sep + (r.position.y - world.los_y) * T.AI_QB_DEPTH_WEIGHT
 		var target := Vector2.ZERO
 		var clear := true
-		if read_lane:
+		if read_lane or deep_cover_one:
 			target = _target(world, from, r, profile, lead, power)
+		if read_lane:
 			clear = lane_clear(world, qb.team, from, target, power)
+		if deep_cover_one:
+			clear = not _beaten_to_spot(world, qb.team, r, target)
 		if (clear and not best_clear) or (clear == best_clear and read > best_read):
 			best = r
 			best_sep = sep
@@ -80,11 +91,38 @@ static func decide(world, qb, profile: Dictionary, lead: Callable) -> void:
 			best_clear = clear
 	if best == null:
 		return
+	var forced: bool = best_sep < T.AI_QB_MIN_SEPARATION
 	# Wait for separation unless pressured or out of time.
-	if best_sep < T.AI_QB_MIN_SEPARATION and pressure > T.AI_QB_PRESSURE and world.play_time < T.AI_QB_MAX_HOLD + profile["read_delay"]:
+	if forced and pressure > T.AI_QB_PRESSURE and world.play_time < T.AI_QB_MAX_HOLD + profile["read_delay"]:
 		return
-	var target := best_target if read_lane else _target(world, from, best, profile, lead, power)
+	var target := best_target if read_lane or deep_cover_one else _target(world, from, best, profile, lead, power)
+	# #772: a forced throw checks the whole flight. A man defender trailing on the receiver's
+	# back sits under the descent and picks the ball, so prefer any receiver with a clear arc.
+	if forced and not lane_clear(world, qb.team, from, target, power, 1.0):
+		target = _clear_arc_target(world, qb, from, profile, lead, power, target, deep_cover_one)
 	world.throw(qb.id, target, power, false, false)
+
+## Best separation + depth read among receivers whose whole flight is clear, else `fallback`.
+static func _clear_arc_target(world, qb, from: Vector3, profile: Dictionary, lead: Callable, power: float, fallback: Vector2, spot_check := false) -> Vector2:
+	var best_read := -INF
+	var out := fallback
+	for r in world.athletes:
+		if r.team != qb.team or r.id == qb.id or not world.is_eligible_receiver(r) or r.position.y <= world.los_y:
+			continue
+		var sep := INF
+		for d in world.athletes:
+			if d.team != qb.team:
+				sep = minf(sep, d.position.distance_to(r.position))
+		var read: float = sep + (r.position.y - world.los_y) * T.AI_QB_DEPTH_WEIGHT
+		if read <= best_read:
+			continue
+		var target := _target(world, from, r, profile, lead, power)
+		if spot_check and _beaten_to_spot(world, qb.team, r, target):
+			continue
+		if lane_clear(world, qb.team, from, target, power, 1.0):
+			best_read = read
+			out = target
+	return out
 
 static func _target(world, from: Vector3, receiver, profile: Dictionary, lead: Callable, power: float) -> Vector2:
 	var target: Vector2 = lead.call(world, from, receiver, power)
@@ -92,14 +130,23 @@ static func _target(world, from: Vector3, receiver, profile: Dictionary, lead: C
 	target.x = clampf(target.x, 1.5, world.field.width - 1.5)
 	return target
 
-## Find the closest point to each defender in the early flight, using their
+## #785: a defender already nearer the landing spot than the receiver (a deep safety sitting on a post)
+## breaks on the ball and gets there first, however open the receiver looks now.
+static func _beaten_to_spot(world, team: int, receiver, target: Vector2) -> bool:
+	var run: float = receiver.position.distance_to(target)
+	for d in world.athletes:
+		if d.team != team and d.position.distance_to(target) < run:
+			return true
+	return false
+
+## Find the closest point to each defender in the early flight (or `fraction` of it), using their
 ## current horizontal velocity. A reachable ball in that lane makes the receiver a worse read.
-static func lane_clear(world, team: int, from: Vector3, target: Vector2, power: float) -> bool:
+static func lane_clear(world, team: int, from: Vector3, target: Vector2, power: float, fraction: float = T.AI_QB_LANE_FRACTION) -> bool:
 	var gravity: float = world.gravity()
 	var v := Passing.solve_velocity(from, target, power, gravity)
 	var flat := Vector2(v.x, v.y)
 	var start := Vector2(from.x, from.y)
-	var last := Passing.time_to_height(v, from.z, T.CATCH_HEIGHT, gravity) * T.AI_QB_LANE_FRACTION
+	var last := Passing.time_to_height(v, from.z, T.CATCH_HEIGHT, gravity) * fraction
 	var first := T.MIN_PASS_TRAVEL / flat.length()
 	if first > last:
 		return true
