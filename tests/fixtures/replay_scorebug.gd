@@ -15,11 +15,11 @@ static func record(game) -> int:
 	set_situation(game, 0, 20.0, 26.0, 2, [3, 7])
 	game.replay.record_event("snap", {})
 	for i in game.Replay.FRAME_EVERY:
-		game._record_replay()
+		game.replay_motion.record()
 	var change: int = game.replay.frames.size()
 	set_situation(game, 1, 28.0, 38.0, 1, [3, 13])
 	for i in game.Replay.FRAME_EVERY:
-		game._record_replay()
+		game.replay_motion.record()
 	game.replay.record_event("out_of_bounds", {"spot": Vector2(10.0, 28.0), "team": 1})
 	set_situation(game, 0, 43.0, 47.0, 3, [10, 13])
 	game.series.clock.quarter = 4
