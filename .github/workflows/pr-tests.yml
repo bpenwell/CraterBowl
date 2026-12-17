@@ -28,9 +28,7 @@ jobs:
       - name: Install Godot 4.3 and software renderer
         run: |
           bash scripts/install_ci_renderer.sh
-          curl --fail --location --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
-          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
-          mv "$RUNNER_TEMP/Godot_v4.3-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          bash scripts/install_ci_godot.sh
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Run rendered integration tests
         env:
@@ -65,9 +63,7 @@ jobs:
       - name: Install Godot 4.3 and software renderer
         run: |
           bash scripts/install_ci_renderer.sh
-          curl --fail --location --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
-          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
-          mv "$RUNNER_TEMP/Godot_v4.3-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          bash scripts/install_ci_godot.sh
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Check comparison write errors
         env:
