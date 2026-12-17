@@ -33,7 +33,7 @@ static func decide(world, qb, profile: Dictionary, lead: Callable) -> void:
 		and profile["level"] == "normal"
 	var read_lane: bool = small or read_deep or read_slants
 	var deep_cover_one: bool = built_in_defense and world.athletes.size() == 14 and world.play_name == "Deep Shot" \
-		and world.defensive_call == "cover_1"
+		and world.defensive_call == "cover_1" and world.custom_play.is_empty()   # a custom play may reuse the name
 	var power: float = profile["pass_power"]
 	if read_slants:
 		power = T.AI_QB_SLANTS_COVER_3_POWER
