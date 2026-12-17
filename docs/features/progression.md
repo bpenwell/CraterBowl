@@ -15,6 +15,7 @@ Progress is stored in JSON files on each player's own machine. Ratings use a ran
 | Menu after a match ("overview") | result, score with both team logos (#235), players of the game, team box score, your line, XP/rating/ranks, Watch replay |
 | Top bar profile chip + home level ring | `LV n · <rating label>`, XP progress to next level |
 | Locker room tab | level, XP, equip cosmetics and jersey number |
+| Profile (click the top bar's profile chip, #751) | your career line per position (games, leaderboard rank, stat line), most games first; QB line adds QBR |
 | Leaderboard tab | your ranked label, per-position career table (top 20 shown, 100 kept) |
 | Home news card | `RANKED SEASON <year> · Q<n>` |
 
@@ -43,6 +44,11 @@ Progress is stored in JSON files on each player's own machine. Ratings use a ran
 
 - Ties rank the player with fewer games first. Linemen rank on block engagements so they get a real leaderboard.
 - Only the host (or the offline player) records the match. Online clients never update their own leaderboard file.
+
+### Profile (`src/ui/profile_page.gd`, #751)
+- Reads your `name|POS` career lines from the leaderboard file, so it follows the display name like the leaderboard does.
+- **QBR** is the NFL passer rating on the career QB line (attempts, completions, pass yds, pass TD, INT thrown): `a = clamp((comp/att - 0.3) * 5)`, `b = clamp((yds/att - 3) * 0.25)`, `c = clamp(td/att * 20)`, `d = clamp(2.375 - int/att * 25)`, each clamped to 0..2.375, then `QBR = (a+b+c+d) / 6 * 100` (0 to 158.3, 0 with no attempts). Chosen because it needs only fields we record and players know the scale.
+- **Casual and ranked are not shown separately.** The career store merges every match into one line per position and doesn't record which queue a match came from, so a split would need a format change that can't recover old matches. Your ranked tier and rating show in the profile header instead. Open: split careers by queue (needs a per-match record).
 
 ### Ranked (`src/sim/ranked.gd`)
 - Rated matches: competitive queue only (menu **Ranked**, any size, classic or Chaosball; one shared rating). Private, casual and co-op vs bots (#263) matches are unrated.
@@ -115,7 +121,7 @@ User data dir `crater-bowl` (see [out-of-game.md](out-of-game.md)). Tests pass t
 - `src/sim/leaderboard.gd`, `src/sim/ranked.gd`, `src/sim/cosmetics.gd`, `src/sim/achievements.gd`.
 - `src/game/components/match_awards.gd` (on "final": `_record_leaderboard`, `_record_ranked`, `_match_awards`, `_apply_award`; `final_text()` for the FINAL HUD).
 - `src/ui/main_menu.gd` (`_screen_locker`, `_screen_leaders`, profile chip), `src/ui/game_overview.gd`.
-- Tests: `tests/test_stats.gd`, `tests/test_leaderboard.gd`, `tests/test_ranked.gd`, `tests/test_cosmetics.gd`, `tests/test_achievements.gd`, `tests/test_potg.gd`, `tests/game_flow.gd` (final records files, HUD rank/rating/XP lines), `tests/net_client.gd` (looks, same-name awards and "Your game"), `tests/visual/same_name_overview_test.gd` (#200), `scripts/mm_test.sh` `MODE=competitive`.
+- Tests: `tests/test_stats.gd`, `tests/test_leaderboard.gd`, `tests/test_profile_page.gd`, `tests/visual/profile_career_test.gd`, `tests/test_ranked.gd`, `tests/test_cosmetics.gd`, `tests/test_achievements.gd`, `tests/test_potg.gd`, `tests/game_flow.gd` (final records files, HUD rank/rating/XP lines), `tests/net_client.gd` (looks, same-name awards and "Your game"), `tests/visual/same_name_overview_test.gd` (#200), `scripts/mm_test.sh` `MODE=competitive`.
 
 ## Open issues
 - #28 C22 Trustworthy progression
