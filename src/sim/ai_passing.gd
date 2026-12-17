@@ -28,7 +28,7 @@ static func decide(world, qb, profile: Dictionary, lead: Callable) -> void:
 	var read_deep: bool = built_in_defense and world.athletes.size() > 6 and world.play_name == "Deep Shot" \
 		and DefensivePlaybook.CALLS.get(world.defensive_call, {}).get("family") == DefensivePlaybook.Family.ZONE
 	var read_slants: bool = built_in_defense and world.athletes.size() > 6 and world.play_name == "Slants" \
-		and world.defensive_call == "cover_3" and profile["level"] != "easy"
+		and world.defensive_call == "cover_3" and profile["level"] != "easy" and world.custom_play.is_empty()
 	var small_cover_one: bool = small and built_in_defense and world.defensive_call == "cover_1" \
 		and profile["level"] == "normal"
 	var read_lane: bool = small or read_deep or read_slants
