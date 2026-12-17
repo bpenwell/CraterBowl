@@ -114,3 +114,5 @@ expect_boot_failure 124 "SMOKE FAIL: boot timed out after 60s"
 expect_boot_failure 7 "SMOKE FAIL: boot exited with status 7"
 expect_boot_failure 0 "SMOKE FAIL: errors during boot"
 echo "CI SETUP PASS: smoke stops before gameplay when Godot boot fails"
+
+python3 tests/ci_godot_download_test.py

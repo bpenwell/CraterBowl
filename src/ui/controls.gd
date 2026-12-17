@@ -48,7 +48,7 @@ const PAGE_KEYBOARD := [
 		["Zoom", ["@Wheel"], "Camera zoom: up = closer. Middle click resets. Not in QB aim"],
 	]],
 	["Line", [
-		["Grab", ["@R-Click"], "Hold to grab the rusher in front of you"],
+		["Grab", ["@R-Click"], "Hold to grab the rusher in front of you. Defense: press to jam a receiver at the line"],
 		["Low", ["low"], "Hold at contact: chop as a blocker, dip as a rusher"],
 	]],
 	["Game", [
@@ -94,7 +94,7 @@ const PAGE_GAMEPAD := [
 		["Hot route", ["pitch", "tackle"], "QB before the snap: pick a receiver, then change their route"],
 	]],
 	["Line and team", [
-		["Grab", ["grab"], "Hold to grab"], ["Low", ["low"], "Hold at contact: chop / dip"],
+		["Grab", ["grab"], "Hold to grab; defense: press to jam"], ["Low", ["low"], "Hold at contact: chop / dip"],
 		["Quick chat", ["quick_chat"], "Hold, pick a team callout, release"],
 	]],
 	["Game", [
