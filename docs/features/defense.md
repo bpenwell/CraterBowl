@@ -104,25 +104,31 @@ time against it. Rules in `src/sim/press.gd`, numbers in `tuning.gd` (`JAM_*`).
 - **Feedback:** the line HUD pops **JAM** (the defender's colour), **RELEASE** (the receiver's) or **WHIFF** over the
   pair, from the world's `jam` event (`{by, id, outcome}`), which the host broadcasts to every client.
 - **Bots** ([bots](bots.md#defense)): Hard CBs jam on 35 % of plays; Normal and Easy never jam, so an all-Normal bot game
-  is unchanged. Bot receivers dash through a windup on them 0.1 s in: Normal 50 %, Hard 75 %, Easy never.
+  is unchanged. 35 % keeps `test_bot_difficulty.test_win_rate_ordering` strict (2026-12-17: Hard beats Easy by +15,
+  Normal beats Easy by +12). Bot receivers dash through a windup on them 0.1 s in: Normal 50 %, Hard 75 %, Easy never.
 - **All-bot check** (`tools/bot_stats.gd`, 3v3 + 5v5 + 7v7, both kickoffs, 12 min each = 6 games per row; Windows
-  desktop, headless; 2026-12-10). No stalemate: yards/play holds within 8 % even with every CB jamming every snap.
+  desktop, headless; 2026-12-17 for the first three rows, after #803 was folded in; the worst cases are from 2026-12-10).
+  No stalemate: yards/play holds within 8 % even with every CB jamming every snap.
 
 | Run | Plays | Comp % | INT | Yd/play | Points | Jam / release / whiff |
 |---|---|---|---|---|---|---|
 | Normal (no bot jams: same as before) | 409 | 70.6 | 42 | 11.03 | 491 | 0 / 0 / 0 |
 | Hard, before (`--jam=0`) | 375 | 83.7 | 15 | 11.28 | 686 | 0 / 0 / 0 |
-| Hard, after | 417 | 77.5 | 34 | 10.58 | 576 | 111 / 205 / 15 |
+| Hard, after (with the #803 QB reads) | 407 | 77.3 | 35 | 10.69 | 585 | 98 / 194 / 17 |
 | Worst case: every CB jams every snap, Normal | 440 | 59.1 | 93 | 10.63 | 422 | 477 / 424 / 61 |
 | Every CB jams, receivers never release | 400 | 69.4 | 62 | 10.98 | 556 | 830 / 0 / 42 |
 
   What moves is interceptions: a jammed receiver is behind the bot QB's timing (and a pressing CB sits in his hip
   pocket), so forced throws get picked (#803). Yards per play barely move.
-  #803 (QB waits `AI_QB_JAM_DELAY` 0.3 s after a press, skips a stumbling receiver) moved Hard to 369 plays,
-  73.6 % comp, 35 INT, 10.41 yd/play, 619 pts (Normal bit-identical: 42 INT). Noise is about +-7 INT, so the 15 of the
-  no-jam run is not reached: the picked throws had 3 to 7 yd of separation, so tight coverage is not the whole story.
-  What didn't work: a lane check on every read (45 INT, and it broke the 7v7 Hard Slants sample), skipping receivers
-  within 1 yd of a defender (no change), a 0.8 s delay (43 INT, 68.8 % comp), a 0.4 s delay (32 to 34 INT, but 5 of 20 Hard Slants catches).
+  The bot QB's answer (#803, `ai_passing.gd`): he skips a receiver a jam landed on this play (`Athlete.jammed`) while
+  that receiver is stumbling and until `AI_QB_JAM_DELAY` (0.3 s) past the read, as long as he can still wait. A press
+  that whiffed or was released doesn't change his read. This leaves Hard at 35 INT (34 without it; noise is about
+  +-7), so the 15 of the no-jam run is not reached: the picked throws had 3 to 7 yd of separation, so tight coverage is
+  not the whole story (#803 stays open).
+  What didn't work: delaying the whole read 0.3 s once any defender pressed (`jam_used`, whiffs included: 5v5 Hard
+  Slants v Cover 2 fell to 10 of 20 catches; keyed on a landed jam, 14, under the test's 15), a lane check on every
+  read (45 INT, and it broke the 7v7 Hard Slants sample), skipping receivers within 1 yd of a defender (no change),
+  a 0.8 s delay (43 INT, 68.8 % comp), a 0.4 s delay (32 to 34 INT, but 5 of 20 Hard Slants catches).
 
 ### Assignment art (pre-snap, your team only)
 - Gold tether = man matchup; teal disc = underneath zone; blue disc = deep zone; red line = rush. Your own is thicker.
