@@ -28,6 +28,20 @@ of `71,0` on all seven runs.
 The experiment reproduced the 8 ms budget failure with the same executable workload.
 The original 8.134 ms failure and 6.638 ms standalone pass recorded wall-clock timing.
 A failed gate now includes workload counts and available host load to help compare runs.
+## 2026-12-10 — net-01: binary snapshots and a 15 Hz idle rate (#164 phase 1)
+Machine: Windows 11 desktop, Godot 4.3 headless (not the WSL box above). Bench: `tools/snapshot_bench.gd`
+(AI vs AI 7v7/5v5/3v3, classic rules, seed 1234, 2 simulated minutes each, 1 ack, + 1 raw byte).
+
+| 7v7 | before (protocol 34) | after (protocol 35) |
+|---|---|---|
+| avg snapshot | 1202 B | 395 B (397 B LIVE only) |
+| egress per client | 36.1 KB/s | 8.8 KB/s |
+| worst case (`test_protocol.gd`) | 1249 B | 457 B |
+
+5v5 1043 → 307 B, 3v3 881 → 212 B. How: `src/net/snapshot_codec.gd` (int16 cm positions, heading byte,
+varint bit-field ints) and `src/net/snapshot_rate.gd` (15 Hz outside LIVE, every phase change sent at once). Layout and error bounds:
+`docs/design/netcode.md` "Snapshot wire format". Guarded by `tests/test_snapshot_codec.gd` byte budgets
+(planted int32 positions: live 506 B > 420, red). Next: delta snapshots (follow-up issue).
 
 ## 2026-11-28 — perf-11: stumble ragdoll, upper body (#390)
 

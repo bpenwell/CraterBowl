@@ -169,14 +169,14 @@ func _build_top_bar() -> void:
 	avatar.name = "Avatar"
 	avatar.custom_minimum_size = Vector2(46, 46)
 	avatar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	avatar.tooltip_text = "Locker room"
+	avatar.tooltip_text = "Profile"
 	avatar.add_theme_font_size_override("font_size", 20)
 	for st in ["normal", "hover", "pressed", "focus"]:
 		var ring := UITheme.box(Color(UITheme.NAVY, 0.9) if st == "normal" else Color(UITheme.CYAN, 0.25), UITheme.CYAN, 2, 23)
 		ring.content_margin_left = 0
 		ring.content_margin_right = 0
 		avatar.add_theme_stylebox_override(st, ring)
-	avatar.pressed.connect(func(): show_screen("locker"))
+	avatar.pressed.connect(func(): show_screen("profile"))
 	h.add_child(avatar)
 	var who := VBoxContainer.new()
 	who.add_theme_constant_override("separation", -4)
@@ -502,8 +502,7 @@ func show_screen(id: String) -> void:
 	if not home:
 		content.add_theme_constant_override("separation", 8 if id == "online" else 12)
 		call("_screen_" + id)
-		content_scroll.scroll_vertical = 0
-		content_scroll.scroll_horizontal = 0
+		content_scroll.scroll_vertical = 0; content_scroll.scroll_horizontal = 0
 
 ## Last match: result, players of the game, team stats, your line (src/ui/game_overview.gd).
 func _screen_overview() -> void:
@@ -674,12 +673,12 @@ func _screen_locker() -> void:
 	sb.value_changed.connect(func(v): _equip("number", int(v)))
 	h2.add_child(sb)
 
+func _screen_profile() -> void: load("res://src/ui/profile_page.gd").build(self)
+
 func _screen_leaders() -> void:
 	content.add_child(UITheme.heading("Leaderboards"))
 	var lb := Leaderboard.new()
 	lb.load_file(leaderboard_path)
-	var rk := Ranked.new()
-	rk.load_file(ranked_path)
 	_text("Ranked: %s" % _rating_line())
 	var pos: Array = lb.positions()
 	if pos.is_empty():
@@ -730,30 +729,15 @@ func _screen_settings() -> void:
 	ne.text_submitted.connect(func(t): _set_name(t))
 	ne.focus_exited.connect(func(): _set_name(ne.text))
 	content.add_child(UITheme.heading("Video", 22, UITheme.CYAN))
-	var display_row := HBoxContainer.new()
-	content.add_child(display_row)
-	_text("Display mode", display_row).custom_minimum_size.x = 200
-	var mode := OptionButton.new()
-	mode.name = "DisplayMode"
 	var modes := Settings.DISPLAY_MODES.keys()
-	for id in modes:
-		mode.add_item(Settings.DISPLAY_MODES[id]["label"])
-	mode.select(modes.find(s.display_mode))
-	mode.item_selected.connect(func(i):
-		s.display_mode = modes[i]
-		launch.save_settings())
-	display_row.add_child(mode)
+	_option("Display mode", modes.map(func(id): return Settings.DISPLAY_MODES[id]["label"]), modes.find(s.display_mode), func(i): s.display_mode = modes[i]; launch.save_settings()).name = "DisplayMode"
 	_check("V-Sync", s.vsync, func(v): s.vsync = v; launch.save_settings())
 	_slider("3D resolution", s.render_scale, 0.5, 1.0, 0.05, func(v): s.render_scale = v; launch.save_settings())
-	var fh := HBoxContainer.new()
-	content.add_child(fh)
-	_text("Frame cap", fh).custom_minimum_size = Vector2(200, 0)
-	var fps := OptionButton.new()
-	for c in Settings.FPS_CAPS:
-		fps.add_item("Unlimited" if c == 0 else str(c))
-	fps.select(Settings.FPS_CAPS.find(s.max_fps))
-	fps.item_selected.connect(func(i): s.max_fps = Settings.FPS_CAPS[i]; launch.save_settings())
-	fh.add_child(fps)
+	_option("Frame cap", Settings.FPS_CAPS.map(func(c): return "Unlimited" if c == 0 else str(c)), Settings.FPS_CAPS.find(s.max_fps), func(i): s.max_fps = Settings.FPS_CAPS[i]; launch.save_settings())
+	content.add_child(UITheme.heading("Camera", 22, UITheme.CYAN))   # #25; the game reads these when a match loads
+	_slider("Field of view", s.camera_fov, Settings.FOV_MIN, Settings.FOV_MAX, 1.0, func(v): s.camera_fov = v; launch.save_settings(), "deg").name = "CameraFov"
+	_slider("Mouse sensitivity", s.mouse_sensitivity, Settings.SENS_MIN, Settings.SENS_MAX, 0.05, func(v): s.mouse_sensitivity = v; launch.save_settings(), "x").name = "MouseSensitivity"
+	_check("POV passer aiming (the QB aims over the shoulder)", s.pov_aim, func(v): s.pov_aim = v; launch.save_settings()).name = "PovAim"
 	content.add_child(UITheme.heading("Audio", 22, UITheme.CYAN))
 	_slider("Master volume", s.master_volume, 0.0, 1.0, 0.05, func(v): s.master_volume = v; launch.save_settings())
 	_slider("Menu music", s.music_volume, 0.0, 1.0, 0.05, func(v): s.music_volume = v; music.set_volume(v); launch.save_settings())
@@ -976,19 +960,31 @@ func _check(t: String, value: bool, cb: Callable) -> CheckButton:
 	content.add_child(c)
 	return c
 
-func _slider(t: String, value: float, lo: float, hi: float, step: float, cb: Callable) -> HSlider:
+func _option(t: String, items: Array, selected: int, cb: Callable) -> OptionButton:
+	var h := HBoxContainer.new()
+	content.add_child(h)
+	_text(t, h).custom_minimum_size.x = 200
+	var o := OptionButton.new()
+	for it in items:
+		o.add_item(it)
+	o.select(selected)
+	o.item_selected.connect(cb)
+	h.add_child(o)
+	return o
+
+func _slider(t: String, value: float, lo: float, hi: float, step: float, cb: Callable, kind: String = "pct") -> HSlider:
 	var h := HBoxContainer.new()
 	content.add_child(h)
 	_text(t, h).custom_minimum_size = Vector2(200, 0)
 	var s := HSlider.new()
-	s.min_value = lo
-	s.max_value = hi
+	s.min_value = lo; s.max_value = hi
 	s.step = step
 	s.value = value
 	s.custom_minimum_size = Vector2(260, 24)
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s.value_changed.connect(cb)
 	h.add_child(s)
+	SliderValue.attach(h, s, kind)
 	return s
 
 func _size_picker(include_label: bool) -> void:

@@ -12,6 +12,11 @@ static func clip(kind: String, remaining: float) -> String:
 		"flip": return "Idle" if remaining <= FLIP_LAND_BLEND else "Crouch_Idle"
 		_: return "Dance"
 
+## How far into its clip (clip()) a celebration `elapsed` s old is: the flip's landing clip starts late.
+## A replayed view seeks there, on the replay's clock (#561).
+static func clip_at(kind: String, elapsed: float) -> float:
+	return elapsed - (DURATION - FLIP_LAND_BLEND) if kind == "flip" and DURATION - elapsed <= FLIP_LAND_BLEND else elapsed
+
 static func apply(body: Node3D, kind: String, remaining: float) -> void:
 	var t := DURATION - remaining
 	match kind:
