@@ -30,7 +30,7 @@ const PROFILES := {
 		"jam": 0.0, "release": 0.5},
 	"hard": {"level": "hard", "read_delay": -0.3, "throw_miss": 0.0, "pass_power": 0.75,
 		"cover_reaction": 0.1, "cover_trail": 0.3, "zone_squeeze": 0.2, "chasers": 2, "moves": 1.5,
-		"jam": 0.35, "release": 0.75},
+		"jam": 0.15, "release": 0.75},
 }
 
 ## A known level name, else Normal (CLI and saved settings are untrusted strings).
