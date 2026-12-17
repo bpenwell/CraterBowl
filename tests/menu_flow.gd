@@ -207,7 +207,17 @@ func _setup() -> void:
 			check(rec.opts == {"size": "3", "mode": "chaosball"}, "vs bots launch %s" % str(rec.opts))
 			for s in ["locker", "leaders", "replays", "settings"]:
 				menu.show_screen(s)
-				check(menu.current == s and menu.content.get_child_count() > 1, "%s screen builds" % s)],
+				check(menu.current == s and menu.content.get_child_count() > 1, "%s screen builds" % s)
+			menu.show_screen("home")
+			menu.leaderboard_path = "user://test_menu_lb.json"
+			var lbp = menu.Leaderboard.new()
+			lbp.record_match({"Ace|QB": {"att": 10.0, "comp": 8.0, "pass_yds": 100.0, "pass_td": 1.0}})
+			lbp.save(menu.leaderboard_path)
+			menu.find_child("Avatar", true, false).pressed.emit()
+			check(menu.current == "profile", "profile chip opens the profile")
+			check(menu.content.find_child("Career_QB", true, false) != null, "profile lists the QB career line")
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(menu.leaderboard_path))
+			menu.show_screen("settings")],
 		[303, func():
 			menu.launch = launch
 			_btn(menu.content, "Snap / hike")

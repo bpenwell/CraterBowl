@@ -421,33 +421,9 @@ func _build_ball_view() -> void:
 	add_child(ball_view)
 
 func _build_aim_visuals() -> void:
-	reticle = MeshInstance3D.new()
-	reticle.name = "Reticle"
-	var q := QuadMesh.new()
-	q.size = Vector2(2.2, 2.2)
-	q.orientation = PlaneMesh.FACE_Y
-	reticle.mesh = q
-	var rm := ArtMats.shader("res://src/game/art/ring.gdshader")
-	rm.set_shader_parameter("color", Color(1.0, 1.0, 1.0, 0.9))
-	rm.set_shader_parameter("dashes", 4.0)
-	rm.set_shader_parameter("pulse", 1.0)
-	reticle.material_override = rm
-	reticle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(reticle)
-	for i in ARC_DOTS:
-		var d := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		var r := lerpf(0.05, 0.11, float(i) / ARC_DOTS)
-		sm.radius = r
-		sm.height = r * 2.0
-		sm.radial_segments = 8
-		sm.rings = 4
-		d.mesh = sm
-		d.material_override = ArtMats.emissive(Color(1.0, 0.9, 0.3).lerp(Color(1.0, 0.55, 0.15), float(i) / ARC_DOTS), 3.0)
-		d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		d.visible = false
-		add_child(d)
-		arc_dots.append(d)
+	var v: Array = preload("res://src/game/aim_visuals.gd").build(self, ARC_DOTS)
+	reticle = v[0]
+	arc_dots = v[1]
 
 func _draw_crosshair() -> void:
 	var c := crosshair.size * 0.5
@@ -1937,10 +1913,10 @@ func _process(delta: float) -> void:
 		clock_txt += " | PLAY %d" % series.play_clock_shown()
 	if series.is_final():
 		var w := series.winner()
-		phase_name = "FINAL: HOME %d - AWAY %d  %s\n%s" % [series.score[0], series.score[1], "TIE" if w < 0 else ("HOME WINS" if w == 0 else "AWAY WINS"),
+		hud.text = "FINAL: HOME %d - AWAY %d  %s\n%s" % [series.score[0], series.score[1], "TIE" if w < 0 else ("HOME WINS" if w == 0 else "AWAY WINS"),
 			"\n".join(summary_lines) if not summary_lines.is_empty() else "(no stats)"] + awards.final_text()
-	else:
-		phase_name = "HOME %d - AWAY %d | %s | %s | %s | %s" % [series.score[0], series.score[1], clock_txt, situation, side, phase_name]
+		return
+	phase_name = "HOME %d - AWAY %d | %s | %s | %s | %s" % [series.score[0], series.score[1], clock_txt, situation, side, phase_name]
 	hud.text = "%s   Yard: %.1f  Speed: %.1f yd/s  Stamina: %d%%%s" % [
 		phase_name, m.position.y, m.speed(), int(m.stamina * 100), "  (WINDED)" if m.sprint_locked else ""]
 
