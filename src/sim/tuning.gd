@@ -214,6 +214,7 @@ const AI_QB_SLANTS_COVER_3_ADVANCE := 0.75  # s: release before the 7v7 undernea
 const AI_QB_SLANTS_COVER_3_POWER := 0.95    # fast pass across the wider 7v7 field
 const AI_QB_MIN_SEPARATION := 1.5
 const AI_QB_MAX_HOLD := 3.2
+const AI_QB_JAM_DELAY := 0.3   # s: extra read time after a defender pressed (#803)
 
 # Chaosball
 const CHAOS_GRAVITY_SCALE := 0.45

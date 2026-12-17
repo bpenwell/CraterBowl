@@ -101,6 +101,8 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   his assignment. Only CBs: LB and S jams pulled them out of their zones for little gain. A bot receiver answers a
   windup on him `JAM_BOT_REACT` (0.1 s) in with a dash along his route, on the `release` share of windups. Rules and
   numbers: [defense](defense.md#press-and-jam-35).
+  The bot QB (#803, `ai_passing.gd`) skips a stumbling receiver while he can still wait and
+  adds `AI_QB_JAM_DELAY` (0.3 s) to his read time once a defender has pressed, so he throws after the receivers are back on route.
 - **Jumping a high pass (#435):** a bot defender jumps when a forward pass, `JUMP_TIME / 2` (0.3 s) from now, will be
   above a standing catch (`CATCH_MAX_HEIGHT` 2.6 yd) but under his jump's reach (+`JUMP_HEIGHT` 0.9 yd) and within
   `CATCH_RADIUS + CONTEST_MARGIN` of where his current velocity carries him, so he tops out as the ball arrives: a DL

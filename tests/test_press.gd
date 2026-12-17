@@ -204,3 +204,21 @@ func test_bot_jam_roll_varies_across_plays() -> void:
 		seen[Press.bot_input(w, cb, 0.5).is_empty()] = true
 		cb.jam_serial += 1
 	assert_eq(seen.size(), 2, "over 40 plays from one spot a 50% jam both fires and doesn't")
+
+## #803: the bot QB doesn't throw to a receiver who is still stumbling from a jam; he waits for a
+## clean one (and throws to the first clean receiver the same tick).
+func test_bot_qb_skips_a_jammed_receiver() -> void:
+	var PassingAI := preload("res://src/sim/ai_passing.gd")
+	var w := _world()
+	var wr := w.get_athlete(WR)
+	wr.position = Vector2(CX - 10.0, LOS + 3.0)
+	w.get_athlete(CB).position = Vector2(CX - 10.0, LOS + 40.0)   # nobody near: the read would throw
+	w.play_time = T.AI_QB_MAX_HOLD + BotDifficulty.profile("hard")["read_delay"] - 0.1
+	var lead := func(_w, _from, r, _p): return r.position
+	var profile := BotDifficulty.profile("hard")
+	wr.trip(S.STUMBLE)
+	PassingAI.decide(w, w.get_athlete(QB), profile, lead)
+	assert_true(w.ball.holder_id == QB, "no throw to a stumbling receiver")
+	wr.stumble_t = 0.0
+	PassingAI.decide(w, w.get_athlete(QB), profile, lead)
+	assert_true(w.ball.holder_id != QB, "throws to him once he is back on his feet")

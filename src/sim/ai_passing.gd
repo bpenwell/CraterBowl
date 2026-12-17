@@ -51,6 +51,10 @@ static func decide(world, qb, profile: Dictionary, lead: Callable) -> void:
 	if built_in_defense and world.athletes.size() == 10 and world.play_name == "Slants" \
 			and world.defensive_call == "cover_2" and profile["level"] != "easy":
 		read_time -= T.AI_QB_SLANTS_COVER_2_ADVANCE
+	for d in world.athletes:
+		if d.team != qb.team and d.jam_used:
+			read_time += T.AI_QB_JAM_DELAY   # #803: the press put his receivers behind the route's timing
+			break
 	if world.play_time < read_time and pressure > T.AI_QB_PRESSURE:
 		return
 	var from := Vector3(qb.position.x, qb.position.y, T.RELEASE_HEIGHT)
@@ -66,6 +70,10 @@ static func decide(world, qb, profile: Dictionary, lead: Callable) -> void:
 		for d in world.athletes:
 			if d.team != qb.team:
 				sep = minf(sep, d.position.distance_to(r.position))
+		# #803: a jammed receiver is behind his route with the CB on him: let him run
+		if r.is_stumbling() \
+				and pressure > T.AI_QB_PRESSURE and world.play_time < T.AI_QB_MAX_HOLD + profile["read_delay"]:
+			continue
 		var read: float = sep + (r.position.y - world.los_y) * T.AI_QB_DEPTH_WEIGHT
 		var target := Vector2.ZERO
 		var clear := true
