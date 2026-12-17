@@ -14,7 +14,7 @@ func _run() -> void:
 	var lb = menu.Leaderboard.new()
 	lb.record_match({"Ace|QB": {"att": 30.0, "comp": 20.0, "pass_yds": 250.0, "pass_td": 2.0, "int_thrown": 1.0, "rush_yds": 12.0},
 		"Ace|WR": {"rec": 4.0, "rec_yds": 61.0, "rec_td": 1.0}, "Ace|CB": {"tkl": 5.0, "int": 1.0, "pbu": 2.0}})
-	lb.record_match({"Ace|QB": {"att": 20.0, "comp": 15.0, "pass_yds": 180.0, "pass_td": 3.0}})
+	lb.record_match({"Ace|QB": {"att": 20.0, "comp": 15.0, "pass_yds": 180.0, "pass_td": 3.0}}, true)
 	lb.save(menu.leaderboard_path)
 	root.add_child(menu)
 	current_scene = menu
@@ -26,6 +26,13 @@ func _run() -> void:
 	check(qb != null and qb.text.contains("QBR 121."), "QB line shows QBR 121.x: " + str(qb.text if qb else ""))
 	check(menu.content.find_child("Career_WR", true, false) != null and menu.content.find_child("Career_CB", true, false) != null, "WR and CB lines")
 	await capture("profile-career")
+	var ob: OptionButton = menu.content.find_child("QueueFilter", true, false)
+	ob.select(2)
+	ob.item_selected.emit(2)
+	await _frames(3)
+	check(menu.content.find_child("Career_QB", true, false).text.contains("15/20"), "ranked view: only the ranked QB game")
+	check(menu.content.find_child("Career_CB", true, false) == null, "ranked view: no casual CB line")
+	await capture("profile-career-ranked")
 	finish()
 
 func _frames(n: int) -> void:
