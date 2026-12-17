@@ -51,12 +51,23 @@ or push `main` yourself, and never merge a PR (not even your own, not even when 
 - Add automated integration coverage for the specific behavior changed. The new test must
   generate a screenshot or video of the exercised state. Inspect the capture before sharing it.
 - In Testing, name the automated checks that produced the evidence. **Visual changes embed
-  before/after pairs** (same capture on `origin/main` and on the branch):
-  `./scripts/before_after.sh <menu|potg|shot NAME ...|visual CASE>`, look at the compare PNGs,
-  then `./scripts/pr_evidence.sh <PR#> <out>` and paste its Before | After table with captions
-  saying what to look at. Rules and examples: `docs/TESTING.md` "Before/after screenshots".
+  before/after pairs** (same capture on `origin/main` and on the branch). Rules and examples:
+  `docs/TESTING.md` "Before/after screenshots". The table needs the PR number, so it comes
+  **after** `gh pr create`, and agents keep stopping before it (#812–#814 shipped with no images, #816):
+  1. `./scripts/before_after.sh <menu|potg|shot NAME ...|visual CASE>`, look at `OUT/compare/*.png`,
+     write `OUT/captions.txt` (what to look at, plain words). `BEFORE/AFTER OK` is not the end.
+  2. `gh pr create`, then `./scripts/pr_evidence.sh <PR#> <OUT>` with the real number. It must print `EVIDENCE OK`.
+  3. Put its `| What changed | Before | After |` table under `### Testing` in the PR body
+     (`gh api -X PATCH repos/bpenwell/CraterBowl/pulls/<PR#> -F body=@body.md` when `gh pr edit` fails).
+  4. Check GitHub renders it: `gh api repos/bpenwell/CraterBowl/pulls/<PR#> -H 'Accept: application/vnd.github.html+json' -q .body_html | grep -o '<img' | wc -l`
+     must count every image in the table. Zero means the PR isn't done.
+  - Never publish an After without its Before. `_(new screen)_` is only for a screen that doesn't exist
+    on main. A new `tests/visual` case for an existing screen still gets a Before (`before_after.sh` carries it to the base).
+  - No Xvfb (Windows/macOS)? Run `before_after.sh` from WSL. Otherwise put same-named PNGs from the latest green
+    main run's and your PR run's `visual-test-evidence` artifacts into `OUT/before` and `OUT/after`, then step 2.
+    A capture new on your branch then has no Before: say so under Testing, never present it as a pair.
   For video evidence, embed the uploaded video where GitHub supports playback or embed a
-  test-generated screenshot and link to the video. Verify the media displays in the PR.
+  test-generated screenshot and link to the video.
   Include the Actions artifact link for the full set of captures and logs.
 - Use a topic branch based on `origin/main` and open the PR after verification. Preserve other
   sessions' work (see Shipping above).
@@ -84,8 +95,8 @@ Full guide: `docs/TESTING.md`.
 
 | Command | What | Time |
 |---|---|---|
-| `./scripts/check.sh` | **the gate**: lint + unit + perf + smoke, fail-fast | 3–4 min |
-| `./scripts/check.sh --fast` | lint + unit + perf (the pre-commit hook) | about 45 s |
+| `./scripts/check.sh` | **the gate**: lint + unit + perf + smoke, fail-fast | about 5–6 min (`docs/TESTING.md` "Gate runtimes") |
+| `./scripts/check.sh --fast` | lint + unit + perf (the pre-commit hook) | about 2–3 min |
 | `./scripts/test.sh` | unit tests `tests/test_*.gd` (incl. determinism) | about 10 s |
 | `./scripts/smoke.sh` | headless boot + `game_flow.gd` + `menu_flow.gd` + net + matchmaking | 2–3 min |
 | `./scripts/shot.sh --frames=60,200 --snap=100` | real-renderer PNGs via Xvfb. **View them.** | about 30 s |

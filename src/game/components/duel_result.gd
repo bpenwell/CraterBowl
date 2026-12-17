@@ -5,7 +5,9 @@ extends "res://src/game/component.gd"
 ## main's key handler sees them.
 ## Online (#698, private-lobby mode "duel"): the host runs the race and sends its state() as the
 ## `duel` event whenever it changes; a client applies it to its own copy, seen from the rival's
-## side. The host's REMATCH restarts the race for both; a client waits for it. No TRAINING GROUND.
+## side. Either side's REMATCH restarts the race for both, seats kept: the joiner's sends the
+## {"a": "rematch"} action, which the host takes as its own press while the result is up (#735,
+## components/rematch.gd vote_from). No TRAINING GROUND.
 
 const UITheme := preload("res://src/ui/ui_theme.gd")
 const PlayCallMenu := preload("res://src/game/play_call_menu.gd")
@@ -59,6 +61,8 @@ func _button(parent: Node, n: String, text: String, cb: Callable) -> Button:
 func _rematch() -> void:
 	if ctx.net == null:
 		ctx.start_practice("duel")
+	elif ctx.is_client():
+		ctx.do_action({"a": "rematch"})   # the host restarts; its next `duel` event clears this card
 	else:
 		ctx.drill.restart(ctx.world)   # host: both stay seated; the next `duel` event clears the client's card
 
@@ -72,7 +76,6 @@ func on_configure() -> void:
 	if d != null and ctx.net != null:   # online: a human has the other side
 		d.rival_name = "RIVAL"
 		d.you = 1 if ctx.is_client() else 0
-	rematch.visible = not ctx.is_client()
 	training.visible = ctx.net == null
 
 ## Client: the host's race state.
@@ -101,6 +104,5 @@ func on_render() -> void:
 		var r: Array = d.result()
 		headline.text = r[0]
 		headline.add_theme_color_override("font_color", Color(0.45, 1.0, 0.6) if d.winner == d.you else Color(1.0, 0.42, 0.36))
-		line.text = r[1] + ("\nTHE HOST CAN CALL A REMATCH" if ctx.is_client() else "")
-		if rematch.visible:
-			rematch.grab_focus()
+		line.text = r[1]
+		rematch.grab_focus()
