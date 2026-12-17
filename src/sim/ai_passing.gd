@@ -69,6 +69,11 @@ static func decide(world, qb, profile: Dictionary, lead: Callable) -> void:
 		for d in world.athletes:
 			if d.team != qb.team:
 				sep = minf(sep, d.position.distance_to(r.position))
+		# #803: a receiver jammed this play is behind his route with the CB on him: let him run
+		# (through his stumble and AI_QB_JAM_DELAY past the read) while the QB can still wait
+		if r.jammed and (r.is_stumbling() or world.play_time < read_time + T.AI_QB_JAM_DELAY) \
+				and pressure > T.AI_QB_PRESSURE and world.play_time < T.AI_QB_MAX_HOLD + profile["read_delay"]:
+			continue
 		var read: float = sep + (r.position.y - world.los_y) * T.AI_QB_DEPTH_WEIGHT
 		var target := Vector2.ZERO
 		var clear := true
