@@ -11,7 +11,7 @@ const Match := preload("res://src/sim/match.gd")
 const NEXT_PLAY_DELAY := 2.0
 const NetSession := preload("res://src/net/net_session.gd")
 const Protocol := preload("res://src/net/protocol.gd")
-const SNAPSHOT_EVERY := 2   # physics ticks (Tick.RATE 60 Hz -> 30 Hz snapshots); clients convert via Interp.TICK_RATE
+var snapshot_rate = preload("res://src/net/snapshot_rate.gd").new()   # 30 Hz LIVE, 15 Hz otherwise, every phase change (#164); clients convert via Interp.TICK_RATE
 const REMOTE_IDLE_INPUT := {World.HUMAN: true}
 const Predictor := preload("res://src/net/client_predictor.gd")
 const Interp := preload("res://src/net/interpolator.gd")
@@ -1617,7 +1617,7 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 	replay_motion.record()
 	if is_server():
 		net_tick += 1
-		if net_tick % SNAPSHOT_EVERY == 0:
+		if snapshot_rate.due(net_tick, world.phase):
 			net.broadcast_snapshot(Protocol.encode_snapshot(series, net_tick))
 
 ## Play clock ran out: a bot offense snaps its own way (kickoff depth), a human one gets
