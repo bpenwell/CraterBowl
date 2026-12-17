@@ -5,14 +5,13 @@ extends Node3D
 const World := preload("res://src/sim/world.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const PlayerNode := preload("res://src/game/player.gd")
-const ReplayBits := preload("res://src/game/replay_bits.gd")
 const Passing := preload("res://src/sim/passing.gd")
 const AI := preload("res://src/sim/ai.gd")
 const Match := preload("res://src/sim/match.gd")
 const NEXT_PLAY_DELAY := 2.0
 const NetSession := preload("res://src/net/net_session.gd")
 const Protocol := preload("res://src/net/protocol.gd")
-const SNAPSHOT_EVERY := 2   # physics ticks (Tick.RATE 60 Hz -> 30 Hz snapshots); clients convert via Interp.TICK_RATE
+var snapshot_rate = preload("res://src/net/snapshot_rate.gd").new()   # 30 Hz LIVE, 15 Hz otherwise, every phase change (#164); clients convert via Interp.TICK_RATE
 const REMOTE_IDLE_INPUT := {World.HUMAN: true}
 const Predictor := preload("res://src/net/client_predictor.gd")
 const Interp := preload("res://src/net/interpolator.gd")
@@ -135,7 +134,7 @@ var replay_dir := "user://replays"
 var saved_replay := ""
 ## B04 highlights: offline, big plays (TD, turnover, sack, 20+ yd) replay on their own
 ## shortly after the whistle. V/Enter skips. --auto-replay=0 turns it off.
-const AUTO_REPLAY_DELAY := 1.0
+const AUTO_REPLAY_DELAY := 1.96   # a tackled carrier is back on his feet (1.96 s, #561); before NEXT_PLAY_DELAY
 const REPLAY_CAMS := ["Broadcast", "End zone", "Sky", "Player"]
 var auto_replay := true
 var replay_auto := false        # the clip on screen is an automatic highlight
@@ -167,6 +166,7 @@ const HotRoute := preload("res://src/game/components/hot_route.gd")
 const PlaybookCaller := preload("res://src/game/components/playbook_caller.gd")
 const Sfx := preload("res://src/game/components/sfx.gd")
 const PlayPractice := preload("res://src/game/components/play_practice.gd")
+const ReplayMotion := preload("res://src/game/components/replay_motion.gd")
 const StickAim := preload("res://src/game/components/stick_aim.gd")
 const DuelResult := preload("res://src/game/components/duel_result.gd")
 const Rematch := preload("res://src/game/components/rematch.gd")
@@ -180,6 +180,7 @@ var playbooks: PlaybookCaller   # your custom playbooks in this match (the play-
 var sfx: Sfx   # in-match sound cues (#543)
 var play_practice: PlayPractice   # playbook practice (#544): yard line, reps, in-place editor
 var rematch: Rematch   # #26: the vote at the final whistle of an online match
+var replay_motion: ReplayMotion   # records each replay tick, plus falls and celebrations (#561)
 var awards: MatchAwards   # leaderboard, ranked and XP at the final whistle
 var route_mesh: ImmediateMesh:   # tests read the route art's mesh
 	get: return route_art.mesh
@@ -268,6 +269,7 @@ func _ready() -> void:
 	playbooks = add_component(PlaybookCaller.new())
 	sfx = add_component(Sfx.new())
 	play_practice = add_component(PlayPractice.new())
+	replay_motion = add_component(ReplayMotion.new())
 	add_component(StickAim.new())
 	add_component(DuelResult.new())   # 1v1 Catching's result screen (#23)
 	rematch = add_component(Rematch.new())
@@ -1544,7 +1546,7 @@ func _physics_process(delta: float) -> void:
 		_render_replay()
 		if replay_active and is_client() and not replay_viewer:
 			_apply_interpolation()
-			_record_replay()
+			replay_motion.record()
 		return
 	if is_client():
 		# Predict own athlete now; server stays authoritative and reconciles via acks.
@@ -1556,14 +1558,10 @@ func _physics_process(delta: float) -> void:
 			if world.ball.is_held_by(my_id):
 				world.ball.position = Vector3(me.position.x, me.position.y, T.BALL_CARRY_HEIGHT)
 		_apply_interpolation()
-		_record_replay()
+		replay_motion.record()
 	else:
 		_step_authoritative(delta, my_input)
 	_render()
-
-## One replay tick, with the view's push / catch bits on frame ticks (#374).
-func _record_replay() -> void:
-	replay.capture(world, ReplayBits.of(world) if replay.frame_due() else PackedInt32Array(), series if drill == null else null)
 
 func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 	whistle_t = whistle_t + delta if world.phase == World.Phase.DEAD else 0.0
@@ -1616,10 +1614,10 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 				inp[World.HUMAN] = true   # the host decides who is human, never the wire
 				inputs[aid] = inp
 	world.step(inputs, delta)
-	_record_replay()
+	replay_motion.record()
 	if is_server():
 		net_tick += 1
-		if net_tick % SNAPSHOT_EVERY == 0:
+		if snapshot_rate.due(net_tick, world.phase):
 			net.broadcast_snapshot(Protocol.encode_snapshot(series, net_tick))
 
 ## Play clock ran out: a bot offense snaps its own way (kickoff depth), a human one gets

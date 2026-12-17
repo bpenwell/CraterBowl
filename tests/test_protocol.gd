@@ -4,6 +4,7 @@ const World := preload("res://src/sim/world.gd")
 const Match := preload("res://src/sim/match.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const P := preload("res://src/net/protocol.gd")
+const Codec := preload("res://src/net/snapshot_codec.gd")
 const Routes := preload("res://src/sim/routes.gd")
 const DefensivePlaybook := preload("res://src/sim/defensive_playbook.gd")
 const T := preload("res://src/sim/tuning.gd")
@@ -12,7 +13,7 @@ const R := Athlete.Role
 ## #645: the most a snapshot may be. Godot 4.3's ENet (thirdparty/enet/peer.c, enet_peer_send) splits
 ## any packet longer than the MTU (ENET_HOST_DEFAULT_MTU, 1392) less its protocol header (4 bytes)
 ## and a fragment command (24 bytes), and one lost fragment loses the whole unreliable snapshot.
-## SceneMultiplayer.send_bytes adds 1 byte (NETWORK_COMMAND_RAW) in front of var_to_bytes.
+## SceneMultiplayer.send_bytes adds 1 byte (NETWORK_COMMAND_RAW) in front of the snapshot bytes (SnapshotCodec since protocol 35).
 const ENET_UNFRAGMENTED := 1392 - 4 - 24
 const RAW_HEADER := 1
 
@@ -93,12 +94,12 @@ func test_worst_case_snapshot_fits_one_enet_packet() -> void:
 		ath.dive_t = 5.0
 		ath.engaged_with = w.athletes.size() - 1 - ath.id
 	var snap := P.encode_snapshot(m, 1 << 30, {13: (1 << 31) - 1})
-	var size := var_to_bytes(snap).size() + RAW_HEADER
+	var size := Codec.encode(snap).size() + RAW_HEADER   # the wire format since protocol 35 (#164)
 	print("    worst-case 7v7 snapshot: %d of %d bytes" % [size, ENET_UNFRAGMENTED])
 	assert_true(size <= ENET_UNFRAGMENTED, "worst-case snapshot fits one ENet packet (%d > %d bytes)" % [size, ENET_UNFRAGMENTED])
 	var b := _match()
 	assert_true(P.valid_snapshot(snap, w.athletes.size()), "and it is a valid snapshot")
-	P.apply_snapshot(b, bytes_to_var(var_to_bytes(snap)))
+	P.apply_snapshot(b, Codec.decode(Codec.encode(snap)))
 	assert_eq(b.world.route_of.get(5), Routes.ROUTE_NAMES[-1], "route in the role int")
 	assert_eq(b.world.hot_route_id, 2, "hot tag in the role int")
 	assert_eq(b.world.athletes[4].role, w.athletes[4].role, "role beside them")
