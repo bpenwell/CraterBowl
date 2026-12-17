@@ -33,7 +33,8 @@ defenders. Line play is in [line-play.md](line-play.md); scoring, tries and turn
   has no pitch button, so `main.gd` reads Y (spin right, which only acts live) as H outside live play, and the
   pill names the pad buttons (`L WR: IN · B route · Y next`). A pill at the top of the screen reads
   `HOT L WR: CURL` for the QB and `QB HOT ROUTE: CURL` for the receiver (other teammates see the slot too).
-  The team's route art draws the hot route in red and wider. There is one hot route per play: hot-routing
+  The team's route art draws the hot route in red and wider. At FINAL the pill and all route art are hidden and H
+  picks nobody (#788). There is one hot route per play: hot-routing
   another receiver puts the first back on their previous route. While hot-routed, a receiver can't override
   their own route. Flip play moves the hot tag with its route, a formation change keeps it, and calling or
   recalling a play clears it, as does the next down (and the H pick itself, #743). It locks at the snap. Not on runs, kicks, Chaosball or custom playbook plays (their routes are drawn by hand).
@@ -83,7 +84,7 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
   `THROW_CHARGE_TIME` (0.9 s). Release throws. Keys and numbers: [CONTROLS.md "QB POV aiming"](../CONTROLS.md#qb-pov-aiming).
 - **Aim-zoom (#109):** while you hold the throw the camera FOV narrows with the charge, from 65° to 45° at full power,
   so the longest throws zoom in furthest. It eases (`1 - exp(-8·dt)`) and returns to 65° on release
-  (`main.gd aim_zoom_fov`, `AIM_ZOOM_FOV`).
+  (`main.gd aim_zoom_fov`, `AIM_ZOOM_FOV`). A Settings FOV (#25) scales both ends by the same ratio.
 - A ground reticle and a 24-dot arc preview show where the ball will come down while you can throw.
 - Once a pass is in flight, eligible receivers and defenders see a ground marker at the predicted landing point
   (#108). The thrower sees the pre-throw preview. A private-lobby host can toggle the in-flight pass marker.
