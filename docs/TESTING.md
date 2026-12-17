@@ -64,6 +64,12 @@ Gameplay flow has a 240-second hang guard to leave room for concurrent Godot job
 A timeout prints the last 20 lines of `.flow-output.log` and its own failure message.
 Set `GAME_FLOW_TIMEOUT` in seconds to exercise the timeout path.
 
+`lint.sh` and `test.sh` have hang guards too (#780): `LINT_TIMEOUT` (default 300 s, measured about 16 s) and
+`UNIT_TIMEOUT` (default 900 s, measured about 141 s for the suite), each applied per Godot process (`--import`,
+`tools/lint.gd`, `tests/run_tests.gd`). A timeout prints `LINT FAIL:` or `UNIT FAIL:` naming the step, with the
+log (`.lint-output.log`, `.test-output.log`), and `check.sh` fails that step instead of hanging. To exercise it,
+plant a test that never returns and run `UNIT_TIMEOUT=20 ./scripts/test.sh`.
+
 **User data is isolated.** `check.sh` points `XDG_DATA_HOME` (Linux) and `APPDATA` (Windows, where
 Godot's `user://` is `%APPDATA%\crater-bowl`) at a fresh temp dir, so `user://` for every test
 process is throwaway (#580; `tests/test_harness.gd` fails if it isn't). Running a single Godot test
