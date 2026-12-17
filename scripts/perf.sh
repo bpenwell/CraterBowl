@@ -9,7 +9,8 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 . scripts/tick_rate.sh   # TICK_RATE for --fixed-fps (#301)
 GODOT="${GODOT:-godot}"
-# Medians (p50): robust to other processes on the box. See docs/optimization/README.md#budgets.
+# Medians (p50) shrug off one-off spikes, but they are wall-clock and include CPU-wait time, so a
+# sustained competitor on the same CPU can still push them over (#879). See docs/optimization/README.md#budgets.
 SIM_TICK_P50_US="${SIM_TICK_P50_US:-800}"       # measured ~130 us (7v7, all bots, idle box)
 SCENE_FRAME_P50_US="${SCENE_FRAME_P50_US:-8000}" # measured ~2.5-4 ms with rigged athletes (anim ~1.6 ms); half a 60 Hz frame
 # Godot resolves user:// inside this temporary directory (XDG_DATA_HOME on Linux, APPDATA on Windows, #580).
