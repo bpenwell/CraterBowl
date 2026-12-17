@@ -161,6 +161,7 @@ func setup_formation(los: float) -> void:
 	var cx := field.width / 2.0
 	for a in athletes:
 		a.reset_state()
+		a.jam_serial += 1   # once a play, not per reset (drills reset mid-play)
 		a.set_lock = true   # everyone lines up set (#142): offense until the snap, defense non-DL until break_stance
 		var depth: float = FORMATION_DEPTH.get(a.role, 1.0)
 		var y := los - depth if a.team == offense_team else los + depth

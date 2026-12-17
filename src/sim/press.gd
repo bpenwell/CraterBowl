@@ -65,7 +65,8 @@ static func step(w, inputs: Dictionary, _dt: float) -> void:
 static func _land(w, a) -> void:
 	var r = target(w, a)
 	if r == null:
-		a.trip(Athlete.Stumble.BOBBLE)
+		if not a.is_stumbling():   # a whiff never downgrades a stumble he is already in
+			a.trip(Athlete.Stumble.BOBBLE)
 		w.event.emit("jam", {"by": a.id, "id": -1, "outcome": "whiff"})
 	elif r.move_t > 0.0:   # dashing or spinning: he released through it
 		a.trip(Athlete.Stumble.STUMBLE)
@@ -73,6 +74,7 @@ static func _land(w, a) -> void:
 	else:
 		r.trip(Athlete.Stumble.STUMBLE)
 		r.velocity *= T.JAM_KNOCK
+		r.jammed = true
 		w.event.emit("jam", {"by": a.id, "id": r.id, "outcome": "jam"})
 
 ## Bot defender `a` in coverage: on `chance` of plays (hashed with the play serial: same play, same answer; a repeat from the same spot rolls again) he takes
@@ -99,6 +101,7 @@ static func bot_input(w, a, chance: float) -> Dictionary:
 
 ## Bot receiver `r`: answer a windup within a yard of reach with a dash along `dir` (his route),
 ## JAM_BOT_REACT into it, on `chance` of windups (hashed). True when he started the release.
+## Called from the bot's think(), which runs once per tick before World.step, on the host only.
 static func release(w, r, chance: float, dir: Vector2) -> bool:
 	if chance <= 0.0 or r.move_charge < 1.0:
 		return false
