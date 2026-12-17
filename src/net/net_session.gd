@@ -17,6 +17,7 @@ signal host_recovered()        # client: the host was heard from again before DR
 
 const P := preload("res://src/net/protocol.gd")
 const SeatResume := preload("res://src/net/seat_resume.gd")
+const SnapshotCodec := preload("res://src/net/snapshot_codec.gd")   # snapshots go binary (#164)
 const DEFAULT_PORT := 24565
 const MAX_PEERS := 13
 const INPUT_BUFFER_LIMIT := 6  # 100 ms at the 60 Hz sim rate
@@ -193,7 +194,8 @@ func _send(target: int, msg: Dictionary, reliable: bool) -> void:
 	if target > 1 and not _peers().has(target):
 		return
 	var m := MultiplayerPeer.TRANSFER_MODE_RELIABLE if reliable else MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED
-	api.send_bytes(var_to_bytes(msg), target, m, 0 if reliable else 1)
+	var bytes := SnapshotCodec.encode(msg) if msg.get("k") == "snap" else var_to_bytes(msg)
+	api.send_bytes(bytes, target, m, 0 if reliable else 1)
 
 ## Client: the first message on a new connection announces our protocol version (#165).
 func _say_hello() -> void:
@@ -417,7 +419,9 @@ func _host_version_ok(msg: Dictionary) -> bool:
 
 # ---- both ----
 func _on_packet(from: int, bytes: PackedByteArray) -> void:
-	var msg = bytes_to_var(bytes)   # never decodes objects
+	# A binary snapshot starts with its format byte; everything else is a var_to_bytes Dictionary.
+	var msg = SnapshotCodec.decode(bytes) if not bytes.is_empty() and bytes[0] == SnapshotCodec.FORMAT \
+		else bytes_to_var(bytes)   # never decodes objects
 	if not (msg is Dictionary):
 		return
 	if mode == Mode.CLIENT and refused_reason != "":

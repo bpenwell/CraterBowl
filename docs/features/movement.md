@@ -20,7 +20,7 @@ Defaults from `src/ui/controls.gd`; every keyboard action can be rebound in Sett
 | Dash (needs a charge) | R | D-pad down |
 | Spin left / right | Q / E | X / Y |
 | Dive tackle | F | B |
-| Grab (block; "shield" before #517) | hold right mouse | LT |
+| Grab (block; "shield" before #517); on defense, press to jam a receiver at the line ([defense](defense.md#press-and-jam-35)) | hold right mouse | LT |
 | Snap / break stance (defense: double-tap) / fair catch (returner, kick in the air: see [kicking](kicking.md)) / **jump** (live play) | Space | A |
 | Look / aim | mouse (middle drag pre-snap) | none (#33) |
 

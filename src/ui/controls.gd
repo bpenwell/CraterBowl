@@ -46,7 +46,7 @@ const PAGE_KEYBOARD := [
 		["Pitch", ["pitch"], "QB: toss it back to the runner, up to 7 yd, never forward"],
 	]],
 	["Line", [
-		["Grab", ["@R-Click"], "Hold to grab the rusher in front of you"],
+		["Grab", ["@R-Click"], "Hold to grab the rusher in front of you. Defense: press to jam a receiver at the line"],
 		["Low", ["low"], "Hold at contact: chop as a blocker, dip as a rusher"],
 	]],
 	["Game", [
@@ -92,7 +92,7 @@ const PAGE_GAMEPAD := [
 		["Hot route", ["pitch", "tackle"], "QB before the snap: pick a receiver, then change their route"],
 	]],
 	["Line", [
-		["Grab", ["grab"], "Hold to grab"], ["Low", ["low"], "Hold at contact: chop / dip"],
+		["Grab", ["grab"], "Hold to grab; defense: press to jam"], ["Low", ["low"], "Hold at contact: chop / dip"],
 	]],
 	["Game", [
 		["Timeout", ["timeout"], "Outside live play"], ["Taunt", ["taunt"], "Hold; tap repeats your last one"],
