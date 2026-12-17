@@ -4,19 +4,38 @@
 real window on the user's desktop, and several sessions doing it at once is disruptive. Use the tools
 below instead. Every check here runs offscreen and in parallel with other sessions.
 
-**The one command:** `./scripts/check.sh` (full, about 3–4 min) or `./scripts/check.sh --fast` (about 45 s).
+**The one command:** `./scripts/check.sh` (full, about 5–6 min) or `./scripts/check.sh --fast` (about 2–3 min).
 Run the full one before every commit that touches code. The pre-commit hook runs `--fast`.
+Measured numbers and when to call a run hung: "Gate runtimes" below. This is the one home for them.
 
 | What you want to know | Command | Time |
 |---|---|---|
-| Everything below in order, fail-fast | `./scripts/check.sh [--fast]` | 45s / 3–4 min |
-| Every script compiles + perf/purity lint rules | `./scripts/lint.sh` | ~5s |
-| Rules/sim logic is right | `./scripts/test.sh` | ~10s |
-| Nothing got slower (render budget + CPU medians) | `./scripts/perf.sh` | ~30s |
-| Scene boots clean + scripted play works | `./scripts/smoke.sh` (also runs net + mm) | ~2–3 min |
+| Everything below in order, fail-fast | `./scripts/check.sh [--fast]` | 2–3 min / 5–6 min |
+| Every script compiles + perf/purity lint rules | `./scripts/lint.sh` | ~15s |
+| Rules/sim logic is right | `./scripts/test.sh` | ~1.5 min |
+| Nothing got slower (render budget + CPU medians) | `./scripts/perf.sh` | ~15s |
+| Scene boots clean + scripted play works | `./scripts/smoke.sh` (also runs net + mm) | ~3.5–4 min |
 | Networked behavior | `./scripts/net_test.sh` (host + client flow, then host-loss phases that SIGKILL a host with the client in the match, #56, and in a quiet lobby, #175, then a client forced to `--protocol-version=0` that must be refused with the version reason, #165, then `tests/net_late_join.gd`: one process, a bare client joins after the host called a custom play and defense and must resolve both, #513), `./scripts/mm_test.sh`, `./scripts/mm_coop_test.sh` (co-op vs bots host + matched client, #263); lobby seat cap: `godot --headless --path . -s res://tests/net_capacity.gd` (one process, host + 8 joiners; run by smoke.sh) | ~15s each |
 | **What it looks like** (visuals, HUD, camera, art) | `./scripts/shot.sh ...` then view the PNGs | ~30s |
 | **What changed visually** (PR evidence) | `./scripts/before_after.sh ...` then `./scripts/pr_evidence.sh <PR#> <out>` | ~1–4 min |
+
+### Gate runtimes (#758)
+
+The Time column above and the numbers in `AGENTS.md` come from this table. The suite has grown (891
+unit tests passed in `test.sh` on 2026-12-06, 97 `tests/test_*.gd` files), so re-measure and update it when a run
+is clearly off, not on every PR. Wall clock; the stages are fail-fast, so a red stage hides the later ones.
+
+| Where / when | Full `check.sh` | lint / unit / perf / smoke | `--fast` |
+|---|---|---|---|
+| GitHub CI, `ubuntu-24.04`, `main` @ `0113b31`, 2026-12-06 | 371 s | 15 / 99 / 15 / 239 s | about 129 s |
+| GitHub CI, `ubuntu-24.04`, `main` @ `da59d38`, 2026-12-05 | 303 s | 11 / 73 / 11 / 204 s | about 95 s |
+| Windows 11, native Godot console exe, `main` @ `a1a3506`, 2026-12-06 (lint + unit 103 s with 1 known failure, #757; stages then run by hand) | about 450 s | about 103 (lint + unit) / 15 / 326 s | about 120 s |
+| Linux checkout on the owner's machine, 2026-12-05 (from #758, #752, #753) | 473–506 s | not split out | 187 s |
+
+CI numbers are the `==`/`ok` timestamps in the `Run full check` log of the `check` job
+(`gh run view <id> --log`). The owner's Linux runs were slower than CI, probably because several
+sessions share that machine. So **a full run under about 10 min and a fast run under about 4 min is
+normal. Well past that, look for a hang.** `tests/smoke_flow_timeout_test.sh` guards the hang case.
 
 **Windows checkouts and WSL.** `.gitattributes` pins LF for every text file (`* text=auto eol=lf`;
 images, audio, fonts and models are `binary`), so a checkout or worktree made on Windows with Git's
@@ -63,6 +82,12 @@ it on fixture diffs in a temp git repo. Rule and opt-out: `docs/design/netcode.m
 Gameplay flow has a 240-second hang guard to leave room for concurrent Godot jobs (#406).
 A timeout prints the last 20 lines of `.flow-output.log` and its own failure message.
 Set `GAME_FLOW_TIMEOUT` in seconds to exercise the timeout path.
+
+`lint.sh` and `test.sh` have hang guards too (#780): `LINT_TIMEOUT` (default 300 s, measured about 16 s) and
+`UNIT_TIMEOUT` (default 900 s, measured about 141 s for the suite), each applied per Godot process (`--import`,
+`tools/lint.gd`, `tests/run_tests.gd`). A timeout prints `LINT FAIL:` or `UNIT FAIL:` naming the step, with the
+log (`.lint-output.log`, `.test-output.log`), and `check.sh` fails that step instead of hanging. To exercise it,
+plant a test that never returns and run `UNIT_TIMEOUT=20 ./scripts/test.sh`.
 
 **User data is isolated.** `check.sh` points `XDG_DATA_HOME` (Linux) and `APPDATA` (Windows, where
 Godot's `user://` is `%APPDATA%\crater-bowl`) at a fresh temp dir, so `user://` for every test
@@ -353,10 +378,13 @@ Input rule (from LOOP.md): player-facing input must be exercised through the rea
 In game_flow that's `_key()`; in shot.sh that's `--press`. Mouse motion goes through `_mouse(rel)`
 (`main._unhandled_input`). Headless can't capture the mouse, so a step that needs mouse-look sets
 `main.mouse_captured_override = true` and clears it after (the #139 taunt-wheel step does).
-Mouse clicks on GUI controls are another exception: a headless viewport doesn't hit-test
-`root.push_input` mouse events (#251), so game_flow emits the control's own `gui_input` (the #129
-toss cards, `_click()`), and the hit-tested click lives in a `tests/visual` test under Xvfb
-(`coin_toss_test.gd`).
+Mouse clicks on GUI controls go through the real hit test headless too (#251): use
+`root.push_input(ev, true)` (second arg `in_local_coords`), as `game_flow._click(ctrl)` does for the
+#129 toss cards. Plain `root.push_input(ev)` and `Input.parse_input_event` never reach a Control in
+a headless run (`gui_get_hovered_control()` stays null, even after warping the mouse or a
+`WM_MOUSE_ENTER`); the local-coords form does, so z-order and `mouse_filter` apply and a covering
+Control eats the click (asserted in game_flow's toss step). Needs no motion event first. `tests/visual`
+tests under Xvfb can keep the plain `push_input`.
 
 Holding bots still: `main.ai.offense_enabled = false` / `defense_enabled = false` stop that side's
 off-ball bots, including breaking on a pass in the air (#353), so placed athletes stay put while the

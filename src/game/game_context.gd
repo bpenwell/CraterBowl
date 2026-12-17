@@ -5,6 +5,7 @@ extends RefCounted
 ## components `main` itself (that's how coin_toss.gd ended up touching 40+ of main's fields).
 
 const Ranked := preload("res://src/sim/ranked.gd")
+const World := preload("res://src/sim/world.gd")
 
 var _main
 
@@ -38,6 +39,10 @@ var fd_marker: MeshInstance3D:
 
 func in_lobby() -> bool:
 	return _main.in_lobby()
+
+## A snap is coming: pre-snap, and the match isn't over. Pre-snap prompts and art gate on this (#788).
+func awaiting_snap() -> bool:
+	return _main.world != null and _main.world.phase == World.Phase.PRESNAP and not _main.series.is_final()
 
 func pov_active() -> bool:
 	return _main.pov_active()
