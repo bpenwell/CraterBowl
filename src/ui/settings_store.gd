@@ -8,6 +8,11 @@ const CameraZoom := preload("res://src/game/camera_zoom.gd")
 const DEFAULT_PATH := "user://settings.cfg"
 const DEFAULT_MM := "127.0.0.1:24600"   # matchmaker; point at the hosted one once deployed
 const FPS_CAPS := [0, 30, 60, 120, 144, 240]
+const DEFAULT_FOV := 65.0        # = main.gd CAMERA_FOV (tests/test_out_of_game.gd checks)
+const FOV_MIN := 50.0
+const FOV_MAX := 90.0
+const SENS_MIN := 0.25
+const SENS_MAX := 3.0
 const DEFAULT_DISPLAY_MODE := "borderless"
 const DISPLAY_MODES := {
 	"borderless": {"label": "Borderless fullscreen", "mode": Window.MODE_FULLSCREEN},
@@ -28,6 +33,9 @@ var matchmaker := DEFAULT_MM     # host[:port]
 var upnp := true                 # try to open the port on the router when hosting
 var bindings := {}               # action -> keycode overrides (see controls.gd)
 var camera_zoom := CameraZoom.DEFAULT   # mouse-wheel follow-camera zoom (#140), MIN..MAX
+var camera_fov := DEFAULT_FOV    # #25: match camera vertical FOV (deg), FOV_MIN..FOV_MAX
+var mouse_sensitivity := 1.0     # #25: mouse-look multiplier (POV aim + follow-camera turn), SENS_MIN..SENS_MAX
+var pov_aim := true              # #25: the QB aims a pass from the over-the-shoulder POV (off = follow camera + reticle)
 var playbook_pick := {}         # "offense7" -> custom playbook id (src/ui/playbook_store.gd); missing = Default
 
 func load_file(path: String = DEFAULT_PATH) -> void:
@@ -54,6 +62,9 @@ func load_file(path: String = DEFAULT_PATH) -> void:
 		matchmaker = DEFAULT_MM
 	upnp = bool(cf.get_value("online", "upnp", upnp))
 	camera_zoom = CameraZoom.clamp_zoom(float(cf.get_value("camera", "zoom", camera_zoom)))
+	camera_fov = clampf(float(cf.get_value("camera", "fov", camera_fov)), FOV_MIN, FOV_MAX)
+	mouse_sensitivity = clampf(float(cf.get_value("camera", "mouse_sensitivity", mouse_sensitivity)), SENS_MIN, SENS_MAX)
+	pov_aim = bool(cf.get_value("camera", "pov_aim", pov_aim))
 	var pick = cf.get_value("playbooks", "pick", {})
 	playbook_pick = {}
 	if pick is Dictionary:
@@ -79,6 +90,9 @@ func save(path: String = DEFAULT_PATH) -> bool:
 	cf.set_value("online", "matchmaker", matchmaker)
 	cf.set_value("online", "upnp", upnp)
 	cf.set_value("camera", "zoom", camera_zoom)
+	cf.set_value("camera", "fov", camera_fov)
+	cf.set_value("camera", "mouse_sensitivity", mouse_sensitivity)
+	cf.set_value("camera", "pov_aim", pov_aim)
 	cf.set_value("playbooks", "pick", playbook_pick)
 	cf.set_value("controls", "bindings", bindings)
 	cf.set_value("controls", "bindings_version", Controls.BINDINGS_VERSION)
@@ -102,6 +116,14 @@ static func split_address(addr: String, default_port: int) -> Array:
 	if i > 0 and addr.substr(i + 1).is_valid_int():
 		return [addr.substr(0, i), int(addr.substr(i + 1))]
 	return [addr, default_port]
+
+## Pushes the camera settings into a match scene (src/game/main.gd) when it loads.
+func apply_camera(game) -> void:
+	game.cam_zoom = CameraZoom.clamp_zoom(camera_zoom)
+	game.cam_zoom_shown = game.cam_zoom
+	game.camera_fov = clampf(camera_fov, FOV_MIN, FOV_MAX)
+	game.mouse_sens = clampf(mouse_sensitivity, SENS_MIN, SENS_MAX)
+	game.pov_enabled = pov_aim
 
 func apply(window: Window) -> void:
 	if DisplayServer.get_name() != "headless" and window != null:

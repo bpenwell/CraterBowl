@@ -2,7 +2,7 @@
 # File-size ratchet for src/**/*.gd (see scripts/size_budget.txt). No Godot needed.
 # New files over MAX_LINES fail. A budgeted file past its budget fails if it grew since the merge
 # base with SIZE_BASE (default origin/main, #704), else only warns; SIZE_STRICT=1 always fails it.
-# ponytail: no base ref (CI's shallow checkout) = warn only; CI needs the base fetched to enforce it.
+# ponytail: no base ref (a shallow checkout) = warn only; CI's check job fetches full history (#719).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 MAX_LINES="${MAX_LINES:-500}"
