@@ -64,6 +64,12 @@ Gameplay flow has a 240-second hang guard to leave room for concurrent Godot job
 A timeout prints the last 20 lines of `.flow-output.log` and its own failure message.
 Set `GAME_FLOW_TIMEOUT` in seconds to exercise the timeout path.
 
+`lint.sh` and `test.sh` have hang guards too (#780): `LINT_TIMEOUT` (default 300 s, measured about 16 s) and
+`UNIT_TIMEOUT` (default 900 s, measured about 141 s for the suite), each applied per Godot process (`--import`,
+`tools/lint.gd`, `tests/run_tests.gd`). A timeout prints `LINT FAIL:` or `UNIT FAIL:` naming the step, with the
+log (`.lint-output.log`, `.test-output.log`), and `check.sh` fails that step instead of hanging. To exercise it,
+plant a test that never returns and run `UNIT_TIMEOUT=20 ./scripts/test.sh`.
+
 **User data is isolated.** `check.sh` points `XDG_DATA_HOME` (Linux) and `APPDATA` (Windows, where
 Godot's `user://` is `%APPDATA%\crater-bowl`) at a fresh temp dir, so `user://` for every test
 process is throwaway (#580; `tests/test_harness.gd` fails if it isn't). Running a single Godot test
@@ -353,10 +359,13 @@ Input rule (from LOOP.md): player-facing input must be exercised through the rea
 In game_flow that's `_key()`; in shot.sh that's `--press`. Mouse motion goes through `_mouse(rel)`
 (`main._unhandled_input`). Headless can't capture the mouse, so a step that needs mouse-look sets
 `main.mouse_captured_override = true` and clears it after (the #139 taunt-wheel step does).
-Mouse clicks on GUI controls are another exception: a headless viewport doesn't hit-test
-`root.push_input` mouse events (#251), so game_flow emits the control's own `gui_input` (the #129
-toss cards, `_click()`), and the hit-tested click lives in a `tests/visual` test under Xvfb
-(`coin_toss_test.gd`).
+Mouse clicks on GUI controls go through the real hit test headless too (#251): use
+`root.push_input(ev, true)` (second arg `in_local_coords`), as `game_flow._click(ctrl)` does for the
+#129 toss cards. Plain `root.push_input(ev)` and `Input.parse_input_event` never reach a Control in
+a headless run (`gui_get_hovered_control()` stays null, even after warping the mouse or a
+`WM_MOUSE_ENTER`); the local-coords form does, so z-order and `mouse_filter` apply and a covering
+Control eats the click (asserted in game_flow's toss step). Needs no motion event first. `tests/visual`
+tests under Xvfb can keep the plain `push_input`.
 
 Holding bots still: `main.ai.offense_enabled = false` / `defense_enabled = false` stop that side's
 off-ball bots, including breaking on a pass in the air (#353), so placed athletes stay put while the
