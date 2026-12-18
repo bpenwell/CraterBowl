@@ -104,8 +104,11 @@ gate fails it prints both windows and the node classes that grew in each.
 The render budgets are counts, not timings. They're identical on every machine, so they never
 flake. That holds only for a fixed scene: `tests/render_budget.gd` pins the coin toss
 (`toss_seed = 1`), as `tools/bench.gd` does, because the two outcomes differ by one instance and
-one material (#180). The CPU budgets use medians at about 3–5x the measured cost, so a busy machine doesn't
-fail them but an order-of-magnitude regression does.
+one material (#180). The CPU budgets use wall-clock medians, which include time spent waiting for CPU
+scheduling. A sustained competitor on the same CPU can push an identical scene over budget even when the
+whole-machine load average is low (#879). A failed gate prints the sim tick count, scene node count,
+object windows, and host load where available. Compare them with standalone runs of `./scripts/perf.sh`
+and record the machine load alongside the timing. See [the controlled WSL measurements](LOG.md).
 
 **Ratchet rule:** when you make something cheaper, lower the budget to about 1.25x the new
 number in the same commit. Raise a budget only with a LOG.md entry saying what got more

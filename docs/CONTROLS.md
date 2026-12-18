@@ -20,7 +20,7 @@
 | **K** | Kicking team: cycle the kick call (punt, field goal, none). Rebindable since #207 | |
 | G | | Handoff |
 | Hold Tab | Scoreboard | Scoreboard |
-| Enter / V | Next play (after the whistle) / instant replay | |
+| Enter / V | Next play (after the whistle) / instant replay | In the football lobby: ready / [preferred position](features/online.md#team-and-position-online) |
 
 Spins and dashes spend **move charges** (2 max, refilled as you run, about 20 yards per charge). The two
 circles by the stamina bar are the meter: R dashes when a circle is full. A spin is angled 35° left (Q) or
@@ -118,7 +118,7 @@ that moment. Keyboard rebinds don't move pad buttons, and the pad itself isn't r
 | D-pad down | R | Dash (live play, needs a charge) |
 | D-pad left | 1 | Try, before the snap: extra point kick. Coin toss winner: receive |
 | D-pad right | 2 | Try, before the snap: two-point try. Coin toss winner: kick |
-| Back | V | Instant replay outside a live play. At FINAL: highlight reel. Again: exit |
+| Back | V | Football lobby: [preferred position](features/online.md#team-and-position-online). Instant replay outside a live play. At FINAL: highlight reel. Again: exit |
 | LB + Back | U | Team quick chat. Hold, aim with the right stick, release |
 | Start | Esc | Pause / match menu |
 | RB + D-pad up | T | Team timeout, outside live play (#207) |
