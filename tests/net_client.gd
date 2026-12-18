@@ -25,6 +25,7 @@ var replay_start_frame := -1
 var replay_frame_count := 0
 var replay_input_seq := 0
 var got_snap_event := false
+var got_forfeit_tally := false
 var saw_snap_hike := false
 var got_opening_tip := false
 var opening_dead_snapshots := 0
@@ -184,6 +185,8 @@ func _on_welcome(id: int) -> void:
 func _on_event(n: String, _d: Dictionary) -> void:
 	if n == "snap":
 		got_snap_event = true
+	if n == "forfeit_tally":
+		got_forfeit_tally = true
 	if got_snap_event and bad_snap_sent_at < 0:
 		if n == "incomplete" and _d.get("reason") == "breakup":
 			got_opening_tip = true
@@ -252,6 +255,8 @@ func _physics_process(_dt: float) -> bool:
 		var x: float = main.world.get_athlete(aid).position.x
 		if start_x == INF:
 			start_x = x
+			check(main.series.clock.half == 1, "forfeit rejection is exercised in the first half")
+			main.net.send_action({"a": "forfeit", "yes": true})
 			main.do_action({"a": "defense", "p": "edge_blitz"})
 			var me = main.world.get_athlete(aid)
 			was_locked = me.set_lock or me.role == main.Athlete.Role.DL
@@ -389,6 +394,7 @@ func _physics_process(_dt: float) -> bool:
 		_vote_rematch()
 	if rematch_voted_at >= 0 and (f == rematch_voted_at + 600 or (rematch_frame >= 0 and f == rematch_frame + 60)):
 		_check_rematch()
+		check(not got_forfeit_tally, "the host ignores a first-half forfeit request")
 		print("NET FLOW " + ("PASS" if ok else "FAIL"))
 		_quit_quietly(0 if ok else 1)
 	return false

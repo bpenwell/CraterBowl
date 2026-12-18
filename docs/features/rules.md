@@ -154,6 +154,10 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
   it defends this period (HELIOS defends the HELIOS end in odd periods), and a **SWITCH ENDS** banner shows at each
   period change. The paint also follows possession within a period (#93).
 
+### Forfeits (#844)
+
+An [online team forfeit](online.md#team-forfeit-844) from Q3 onward ends the current down and awards the match to the other team. The final score preserves the points scored on the field. Postgame, XP and ranked records use the forfeit winner even when the conceding team scored more points.
+
 ### Overtime (#16)
 - A game tied at the end of Q4 plays **one sudden-death overtime period** (`Clock.OVERTIME_QUARTER`, quarter 5),
   the same length as a quarter. Teams switch ends for it (it is played in the Q1 orientation) and each gets a fresh

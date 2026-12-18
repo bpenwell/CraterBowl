@@ -5,6 +5,7 @@ extends RefCounted
 ## components `main` itself (that's how coin_toss.gd ended up touching 40+ of main's fields).
 
 const Ranked := preload("res://src/sim/ranked.gd")
+const Cosmetics := preload("res://src/sim/cosmetics.gd")
 const World := preload("res://src/sim/world.gd")
 
 var _main
@@ -143,6 +144,10 @@ var leaderboard_path: String:
 	get: return _main.leaderboard_path
 var ranked_path: String:
 	get: return _main.ranked_path
+
+func set_peer_look(peer_id: int, look) -> void:
+	_main.peer_looks[peer_id] = Cosmetics.sanitize_look(look)
+	_main._sync_looks()
 
 ## Display name of whoever controls athlete `aid` ("Bot" for AI).
 func owner_name(aid: int) -> String:
