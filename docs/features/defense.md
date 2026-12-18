@@ -190,7 +190,8 @@ time against it. Rules in `src/sim/press.gd`, numbers in `tuning.gd` (`JAM_*`).
 - `src/game/art/los_barrier.gd` + `los_barrier.gdshader` — barrier view. `src/net/protocol.gd` — `defense`, `recall_call`, `snap` routing.
 - Tests: `tests/test_press.gd` (windup, jam, release, whiff, one try, who and when, bounded cost, bots),
   `tests/flow/segments/press_jam.gd` (Grab jams, R releases, through the real input),
-  `tests/visual/press_jam_test.gd` (`press-jam-windup`, `press-jam`), `tests/test_defensive_playbook.gd` (incl. the blitz look), `tests/visual/blitz_look_test.gd` (`blitz-look-edge`),
+  `tests/visual/press_jam_test.gd` (real Grab input on separate snaps for JAM, RELEASE, and WHIFF, #809),
+  `tests/test_defensive_playbook.gd` (incl. the blitz look), `tests/visual/blitz_look_test.gd` (`blitz-look-edge`),
   `tests/test_presnap_roam.gd` (offense lock, double-tap),
   `tests/visual/presnap_locks_test.gd`, `tests/visual/presnap_roam_hint_test.gd` (roam hint, stance pill), `tests/test_bots.gd` (man coverage, break on
   ball, press), `tests/test_turnovers.gd`, `tests/game_flow.gd` (Space on defense), `tests/net_client.gd`.
