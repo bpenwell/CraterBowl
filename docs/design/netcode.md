@@ -91,7 +91,12 @@ A peer still in `_awaiting_hello` or being refused hears neither.
 and to live viewers with an empty `ack`.
 Live viewers receive the same match events through the admitted-peer path.
 The host re-broadcasts every world event from `main.gd:_on_world_event`, plus match-level `looks`,
-`ranked`, `awards`, `summary`, and the rematch vote's `rematch_vote` / `rematch` (below).
+`ranked`, `awards`, `summary`, `play_feed`, and the rematch vote's `rematch_vote` / `rematch` (below).
+
+**Live play result (#873, protocol 42).** After the replay recorder closes a play, the host formats its
+result and sends `play_feed` with `{text: String}` through the existing reliable event channel.
+Clients use the host's line so named results match the roster and authoritative ruling. The HUD
+accepts only a string, bounds it to 160 characters, and clears it on the next snap.
 
 **1v1 Catching (#698, protocol 34).** Lobby mode `duel` (2 seats): the host and every client build
 `src/sim/catch_duel.gd` (`configure()` turns mode `duel` into the duel drill, so both get its open-catch
