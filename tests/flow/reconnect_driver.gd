@@ -48,6 +48,7 @@ func run(scene_tree: SceneTree, port: int, report: Callable, before_disconnect :
 		return false
 	check.call(aid not in host.roster.humans() and aid not in host.net.human_athletes(),
 		"the disconnected athlete is available to bot AI while away")
+	check.call(host.ctx.player_on_athlete(aid) == player, "plays during the gap book to the disconnected player")
 
 	var regular := NetSession.new()
 	_side.add_child(regular)

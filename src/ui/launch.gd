@@ -21,6 +21,7 @@ enum PadSource { STICK = 1, BUTTON = 2, TRIGGER = 4 }
 
 var options := {}                 # menu launch options (merged into main._cli_args)
 var resume_tickets := {}          # host address and port -> private match ticket, kept in memory
+var _install_id := ""             # minted, not yet saved install id (#102): a rejoin's new scene reuses it (#843)
 var settings := SettingsStore.new()
 var settings_path := SettingsStore.DEFAULT_PATH
 var menu_visited := false        # the boot-time "skip menu" rule applies only once
@@ -329,3 +330,10 @@ func _btn(parent: Node, text: String, cb: Callable) -> Button:
 	b.pressed.connect(cb)
 	parent.add_child(b)
 	return b
+
+## The install id main.gd mints for a profile without one (#102). One per running app, so a rejoin's
+## fresh scene sends the id its seat reservation is bound to (#843) before the profile saves it.
+func app_install_id() -> String:
+	if _install_id == "":
+		_install_id = Crypto.new().generate_random_bytes(8).hex_encode()
+	return _install_id

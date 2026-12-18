@@ -2,6 +2,9 @@ extends RefCounted
 ## Host-side reconnect state for a football match. Active connections own tickets, and only
 ## disconnected ones can redeem them. A reservation holds an athlete while the AI plays it.
 
+const Roster := preload("res://src/sim/roster.gd")
+const Cosmetics := preload("res://src/sim/cosmetics.gd")
+
 const WINDOW_SECONDS := 120.0
 const TOKEN_BYTES := 16
 # Keep stat identities separate from ENet's positive 32-bit peer IDs. Delayed stats can
@@ -24,8 +27,16 @@ func issue(peer_id: int) -> String:
 		_next_player += 1
 	return _active[peer_id]["token"]
 
-func stat_player(peer_id: int) -> int:
-	return _active[peer_id]["player"] if _active.has(peer_id) else peer_id
+## Stat identity for seat owner `peer_id` on athlete `aid`. A reserved seat keeps booking to the
+## disconnected player, so plays the bot makes during the gap come back with them on restore.
+func stat_player(peer_id: int, aid := -1) -> int:
+	if _active.has(peer_id):
+		return _active[peer_id]["player"]
+	if peer_id == Roster.RESERVED_OWNER:
+		for entry in _reserved.values():
+			if entry["aid"] == aid:
+				return entry["player"]
+	return peer_id
 
 func drop(peer_id: int, aid: int, now: float) -> void:
 	if not _active.has(peer_id):
@@ -33,7 +44,7 @@ func drop(peer_id: int, aid: int, now: float) -> void:
 	var entry: Dictionary = _active[peer_id]
 	_active.erase(peer_id)
 	var display_name: String = _ctx.owner_name(aid)
-	if _ctx.net.lobby == null:
+	if _ctx.net.lobby == null:   # no-lobby host: NetSession won't remove the name restore() added
 		_ctx.lobby.remove(peer_id)
 	var look: Dictionary = _ctx.peer_looks.get(peer_id, {})
 	var install: String = _ctx.peer_installs.get(peer_id, "")
@@ -52,11 +63,19 @@ func in_use(token) -> bool:
 			return true
 	return false
 
-func restore(peer_id: int, token, now: float) -> int:
+## `install` is the joiner's install id from its hello. The ticket travels in hello and welcome,
+## so a reservation that knows the dropped player's install id only opens for that same id.
+func restore(peer_id: int, token, now: float, install = "") -> int:
 	expire(now)
 	if not valid_token(token) or not _reserved.has(token) or _ctx.series.is_final():
 		return -1
 	var entry: Dictionary = _reserved[token]
+	if not Cosmetics.valid_install_id(install):
+		install = ""
+	if entry["install"] != "" and install != entry["install"]:
+		return -1
+	if entry["install"] == "":
+		entry["install"] = install   # host never learned it (joined mid-match): adopt the returning one
 	var aid: int = entry["aid"]
 	if not _ctx.roster.restore(peer_id, aid):
 		return -1

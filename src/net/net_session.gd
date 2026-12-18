@@ -49,6 +49,7 @@ var seat_resume: SeatResume
 var resumed := false          # client: our welcome restored a disconnected seat
 var _resume_tickets := {}     # client app's in-memory ticket cache
 var _resume_endpoint := ""
+var _resume_install := ""      # client: install id sent with a ticket; the host binds seats to it
 var _input_queues := {}        # server: athlete_id -> pending movement commands
 var _input_acks := {}          # server: athlete_id -> last consumed sequence
 var actions: Array = []        # server: [[peer_id, athlete_id, action], ...] pending
@@ -97,8 +98,9 @@ func host(port: int, assign: Callable, release: Callable) -> Error:
 	mode = Mode.SERVER
 	return OK
 
-func join(address: String, port: int, tickets = null) -> Error:
+func join(address: String, port: int, tickets = null, install := "") -> Error:
 	_resume_tickets = tickets if tickets is Dictionary else {}
+	_resume_install = install
 	_resume_endpoint = "%s:%d" % [address, port]
 	peer = ENetMultiplayerPeer.new()
 	var err := peer.create_client(address, port)
@@ -185,8 +187,8 @@ func _heard_host() -> void:
 func human_athletes() -> Array:
 	return peer_athlete.values()
 
-func stat_player(peer_id: int) -> int:
-	return seat_resume.stat_player(peer_id) if seat_resume != null else peer_id
+func stat_player(peer_id: int, aid := -1) -> int:
+	return seat_resume.stat_player(peer_id, aid) if seat_resume != null else peer_id
 
 func _send(target: int, msg: Dictionary, reliable: bool) -> void:
 	# A peer only our bookkeeping knows (gone this frame, or a test's stand-in seat) gets nothing:
@@ -203,6 +205,7 @@ func _say_hello() -> void:
 		var msg := P.hello(protocol_version)
 		if _resume_tickets.has(_resume_endpoint):
 			msg["resume"] = _resume_tickets[_resume_endpoint]
+			msg["install"] = _resume_install
 		_send(1, msg, true)
 
 # ---- server ----
@@ -224,9 +227,9 @@ func _on_hello(id: int, msg: Dictionary) -> void:
 		print("NET peer %d build %s: protocol v%s, need v%d" % [id, str(msg.get("build", "?")).left(32), str(msg.get("v", "?")).left(8), protocol_version])
 		refuse(id, why, true)
 		return
-	_admit(id, msg.get("resume"))
+	_admit(id, msg.get("resume"), msg.get("install", ""))
 
-func _admit(id: int, token = null) -> void:
+func _admit(id: int, token = null, install = "") -> void:
 	if lobby_mode and lobby != null and lobby.phase == lobby.Phase.LOBBY:
 		if lobby.is_full():
 			refuse(id, lobby.full_reason())
@@ -237,7 +240,7 @@ func _admit(id: int, token = null) -> void:
 	if seat_resume != null and seat_resume.in_use(token):
 		refuse(id, "Previous connection is still closing. Try again in a moment.", false, true)
 		return
-	var restored_aid := seat_resume.restore(id, token, _now()) if seat_resume != null else -1
+	var restored_aid := seat_resume.restore(id, token, _now(), install) if seat_resume != null else -1
 	var aid: int = restored_aid if restored_aid >= 0 else assign_fn.call(id)
 	if aid < 0:
 		refuse(id, FULL_MATCH_REASON)

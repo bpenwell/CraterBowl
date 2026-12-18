@@ -113,6 +113,7 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 - **Shuffle moves seats without a `welcome` too (#695).** The host computes the moves (old athlete -> new) from its roster before rebuilding, moves each peer in `NetSession.move_athletes` (the peer's input ack goes with it; every athlete involved drops its queue, so nobody inherits another peer's higher `seq`), and sends the moves in the `rematch` event, where each client finds its own. Rejected: `set_assignment` per mover, which sends a `welcome` and has the #26 stale-seq problem above. The draft reuses `Matchmaker.unit_teams` (one unit per human) so a Shuffle balances the same way a queue match does. Rejected: Shuffle as a plurality where the most votes wins outright, because a 1 to 1 split then needs a tie-break anyway; "Shuffle only when it outnumbers Rematch" keeps the teams by default, the change nobody can be surprised by.
 - **Reconnect follows the match ticket (#843).** A bot stays eligible to play a reserved athlete during the gap.
   The host uses a private ticket to identify the returning player even when lobby names match.
+  The ticket only works from the same install that dropped, and plays the bot makes meanwhile count toward that player's stats.
   The running client remembers the ticket for the original host address and port. The host clears
   disconnected reservations at a rematch. See [peer assignment](../design/netcode.md#peer--athlete-assignment).
 - **Remote movement inputs are buffered.** The host preserves short bursts of commands so rapid cuts

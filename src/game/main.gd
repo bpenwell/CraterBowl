@@ -602,7 +602,8 @@ func _print_leaderboards(pos: String) -> void:
 ## This install's stable id (#102): minted once, saved with the profile when a ranked result lands.
 func install_id() -> String:
 	if profile.install_id == "":
-		profile.install_id = Crypto.new().generate_random_bytes(8).hex_encode()
+		var launch = get_node_or_null("/root/Launch")   # one id per running app, saved or not (#843)
+		profile.install_id = launch.app_install_id() if launch else Crypto.new().generate_random_bytes(8).hex_encode()
 		install_id_unsaved = true
 	return profile.install_id
 
@@ -841,7 +842,7 @@ func _join_game(target: String, port: int, opts: Dictionary) -> void:
 		var d := InviteCode.decode(target)
 		target = d["ip"]
 		port = d["port"]
-	var err := net.join(target, port, get_node("/root/Launch").resume_tickets)
+	var err := net.join(target, port, get_node("/root/Launch").resume_tickets, install_id())
 	print("NET join %s:%d: %s" % [target, port, error_string(err)])
 	if err != OK:
 		_show_connection_failure.call_deferred(HOST_UNREACHABLE_STATUS)

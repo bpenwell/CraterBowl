@@ -147,7 +147,7 @@ func owner_name(aid: int) -> String:
 ## Match-stat identity for the human currently seated on athlete `aid`.
 func player_on_athlete(aid: int) -> int:
 	var peer_id: int = _main._player_on_athlete(aid)
-	return _main.net.stat_player(peer_id) if _main.is_server() else peer_id
+	return _main.net.stat_player(peer_id, aid) if _main.is_server() else peer_id
 
 ## This install's stable id (#102), minted on first use; persist_install_id() saves it with the profile.
 func install_id() -> String:

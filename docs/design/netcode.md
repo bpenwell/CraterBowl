@@ -48,6 +48,13 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
   seat before ordinary auto-assignment. A ticket held by a connected peer gets a `refused` message
   with `rejoin_wait`, which tells the player to retry once the previous connection has closed.
   Expired or unknown tickets follow ordinary auto-assignment.
+- The ticket rides in `hello` and `welcome`, so it alone doesn't open a seat: the reservation keeps the
+  dropped player's install id (the lobby `id` action, #102), and the returning `hello` must carry the same
+  `install`. A different or missing id is treated like an unknown ticket. A seat whose install id the
+  host never learned (a mid-match joiner) opens on the ticket alone and adopts the returning id. An
+  install id minted but not yet saved lives in the `Launch` autoload, so the rebuilt scene of a rejoin sends the same one.
+- While a seat is reserved, the bot's plays on that athlete book to the dropped player's stat identity
+  (`SeatResume.stat_player(owner, aid)` resolves the shared `RESERVED_OWNER`), so they return with the player.
 - A successful restore rotates the ticket and preserves the athlete, name, cosmetics, install ID,
   and match-stat identity. The new ENet peer starts a fresh input sequence. Stable stat identities
   are host-only so delayed play results and new stats credit the same player after reconnect.
@@ -74,7 +81,7 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
 
 | `k` | Direction | Delivery | Payload | Receiver checks |
 |---|---|---|---|---|
-| `hello` | C→S | reliable, ch 0, first message | `v` (protocol version, int), `build` (VERSION file, informational), optional `resume` ticket (#843) | from a peer in `_awaiting_hello`, once; `P.version_refusal(v)` must be `""`, else `refuse(id, why, true)`. See [Version handshake](#version-handshake-165) |
+| `hello` | C→S | reliable, ch 0, first message | `v` (protocol version, int), `build` (VERSION file, informational), optional `resume` ticket and the `install` id it is bound to (#843) | from a peer in `_awaiting_hello`, once; `P.version_refusal(v)` must be `""`, else `refuse(id, why, true)`. See [Version handshake](#version-handshake-165) |
 | `in` | C→S | unreliable-ordered, ch 1, every tick | `dir`, `spr`, `seq`, `block` (Grab), `low` (Low, #517; built by `P.input_packet`) | sender has an athlete; `P.sanitize_input`; `seq` must exceed the last queued or consumed sequence |
 | `act` | C→S | reliable, ch 0 | `act` (action dict) | sender has an athlete; `P.is_action(act)` (Dictionary with a String `a`, else dropped); queued as `[peer, aid, act]`, fields validated when applied; ≤ 30/s per peer with `lact` (#55) |
 | `lact` | C→S | reliable, ch 0 | `act` = `{"a":"ready"}` / `{"a":"name","n":…}` / `{"a":"seat","s":…}` (queue matches, #59) / `{"a":"id","i":…}` (install id, 16–32 hex chars, #102) | sender is in `lobby.players` and the lobby is open; `act` is a Dictionary; ≤ 30/s per peer with `act` (#55) |
