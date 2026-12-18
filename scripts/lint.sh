@@ -3,8 +3,16 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 GODOT="${GODOT:-godot}"
-"$GODOT" --headless --path . --import >/dev/null 2>&1 || true
-out=$("$GODOT" --headless --path . -s res://tools/lint.gd 2>&1)
+# Hang guards (#780): measured 16 s total, so the caps are generous. Override with LINT_TIMEOUT (seconds).
+LINT_TIMEOUT="${LINT_TIMEOUT:-300}"
+timeout -k 30 "$LINT_TIMEOUT" "$GODOT" --headless --path . --import >/dev/null 2>&1
+rc=$?; { [ $rc -eq 124 ] || [ $rc -eq 137 ]; } && { echo "LINT FAIL: import timed out after ${LINT_TIMEOUT}s (godot --import hung)"; exit 1; }
+out=$(timeout -k 30 "$LINT_TIMEOUT" "$GODOT" --headless --path . -s res://tools/lint.gd 2>&1)
+rc=$?
+if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then   # 137: -k killed a Godot that ignored TERM
+  echo "$out" > .lint-output.log
+  echo "LINT FAIL: tools/lint.gd timed out after ${LINT_TIMEOUT}s (log: .lint-output.log)"; exit 1
+fi
 echo "$out" | grep -E "^LINT|SCRIPT ERROR|Parse Error"
 fail=0
 echo "$out" | grep -q "^LINT PASS" || fail=1

@@ -3,6 +3,7 @@ extends "res://tests/test_case.gd"
 ## Rule and numbers: docs/features/movement.md "Stumbles".
 
 const World := preload("res://src/sim/world.gd")
+const Tackling := preload("res://src/sim/tackling.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const Replay := preload("res://src/sim/replay.gd")
 const Match := preload("res://src/sim/match.gd")
@@ -65,11 +66,11 @@ func _ticks_to_full(w: World, inputs: Dictionary, full: float) -> int:
 	return ticks
 
 func test_tiers_and_speed_curve() -> void:
-	assert_eq(World.trip_tier(0.24), S.NONE, "light contact: nothing")
-	assert_eq(World.trip_tier(T.BOBBLE_SEVERITY), S.BOBBLE, "bobble from 0.25")
-	assert_eq(World.trip_tier(0.59), S.BOBBLE, "bobble below 0.6")
-	assert_eq(World.trip_tier(T.STUMBLE_SEVERITY), S.STUMBLE, "stumble from 0.6")
-	assert_eq(World.trip_tier(1.4), S.STUMBLE, "TRIP (falls) waits for phase 3 (#391): still a stumble")
+	assert_eq(Tackling.trip_tier(0.24), S.NONE, "light contact: nothing")
+	assert_eq(Tackling.trip_tier(T.BOBBLE_SEVERITY), S.BOBBLE, "bobble from 0.25")
+	assert_eq(Tackling.trip_tier(0.59), S.BOBBLE, "bobble below 0.6")
+	assert_eq(Tackling.trip_tier(T.STUMBLE_SEVERITY), S.STUMBLE, "stumble from 0.6")
+	assert_eq(Tackling.trip_tier(1.4), S.STUMBLE, "TRIP (falls) waits for phase 3 (#391): still a stumble")
 	var a := Athlete.new()
 	assert_eq(a.stumble_mult(), 1.0, "no stumble: full speed")
 	a.trip(S.STUMBLE)

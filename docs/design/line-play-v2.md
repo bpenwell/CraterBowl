@@ -87,10 +87,12 @@ An engaged pair has `leverage` in [-1, +1]: -1 = rusher sheds, +1 = blocker panc
 | Bar bias | +0.15 /s (toward pancake) | 0 |
 
 ## Phase 5: Bots
-- Bot blocker and rusher pick height and side at engage time from a deterministic hash of (play seed, athlete id,
-  rep count) weighted by what the opponent did on its last reads (`LinePlay.Memory`, per match).
-- Bot rusher jukes at `AI_JUKE_RATE`; bot blocker mirrors after `AI_MIRROR_DELAY` (0.12 s normal, 0.08 hard,
-  0.18 easy) with a miss chance. These are the hooks bot difficulty (#264) tunes.
+- `ai_line.gd` attaches the team's mirror profile to bot C/OL input on scrimmage plays (#838). At each pending
+  juke, `LinePlay.struggle` uses that profile to settle the same window that human blockers play through.
+  The window's opening tick is derived from engagement time and time remaining. Together with the blocker,
+  rusher and snap spot, it gives one deterministic miss roll across the full window. This input stays on the host.
+- The planned opening-read memory (#840) weights each bot's deterministic height and side choice by the
+  opponent's recent reads. Purposeful bot rusher jukes and their cadence are tracked in #839.
 
 ## Phase 6: Feedback
 - Leverage bar above the engaged pair (team-coloured fill toward the winner) for the local player's engagement, and

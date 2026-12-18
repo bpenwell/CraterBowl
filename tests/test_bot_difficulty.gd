@@ -10,11 +10,11 @@ const AI := preload("res://src/sim/ai.gd")
 const BotDifficulty := preload("res://src/sim/bot_difficulty.gd")
 const T := preload("res://src/sim/tuning.gd")
 const DT := Tick.DT
-## Same conditions for every matchup: a 7v7 drive from each of these spots (midfield to the
-## opponent's 20, where drives end in points often enough to separate the levels) for each side.
-## Every 2 yd (#208): with 8 spots every 4 yd one changed drive flipped a margin. 16 spots hold every
-## ordering with and without #208's carrier moves.
+## Same 7v7 situations for every matchup (midfield to the opponent's 20, every 2 yd, #208).
+## Play each spot twice: once with the default opening and once with a different point in the
+## usual bot play rotation (#720). Both sides drive from each spot with the same opening.
 const SPOTS := [50.0, 52.0, 54.0, 56.0, 58.0, 60.0, 62.0, 64.0, 66.0, 68.0, 70.0, 72.0, 74.0, 76.0, 78.0, 80.0]
+const OPENING_VARIANTS := [1, 2, 3, 4, 5]
 const DRIVE_SECONDS := 90.0
 ## Drives skip most of the huddle (play calls happen on the first presnap tick) to keep the run short.
 const QUICK_SNAP := 0.2
@@ -63,13 +63,13 @@ func test_explicit_normal_is_bit_identical() -> void:
 	assert_eq(b["trace"], a["trace"], "same ball path")
 	assert_eq(b["score"], a["score"], "same score")
 
-## Repeated deterministic bot games under the same conditions: every matchup plays the same spots.
+## Repeated deterministic bot games under the same conditions for every matchup.
 func test_win_rate_ordering() -> void:
 	var hard_easy := _series("hard", "easy")
 	var hard_normal := _series("hard", "normal")
 	var normal_easy := _series("normal", "easy")
-	print("    difficulty series (wins-losses, margin): hard v easy %s, hard v normal %s, normal v easy %s" % [
-		str(hard_easy), str(hard_normal), str(normal_easy)])
+	print("    difficulty series (%d shootouts per matchup): Hard v Easy %s, Hard v Normal %s, Normal v Easy %s" % [
+		SPOTS.size() * 2, str(hard_easy), str(hard_normal), str(normal_easy)])
 	assert_true(hard_easy["wins"] > hard_easy["losses"], "Hard beats Easy more often %s" % str(hard_easy))
 	assert_true(hard_normal["wins"] > hard_normal["losses"], "Hard beats Normal more often %s" % str(hard_normal))
 	assert_true(normal_easy["wins"] > normal_easy["losses"], "Normal beats Easy more often %s" % str(normal_easy))
@@ -78,22 +78,21 @@ func test_win_rate_ordering() -> void:
 	# Easy +9 there. Keep the stable part: Hard does more to Easy than Normal does.
 	assert_true(hard_easy["margin"] > normal_easy["margin"], "Hard beats Easy by more than Normal does")
 
-## `a` vs `b`: one shootout game per spot. Each side gets a drive from that spot against the
-## other's defense; the side that scores more wins. a's wins, losses and total point margin.
+## Each side drives against the other's defense. The side that scores more wins.
 func _series(a: String, b: String) -> Dictionary:
 	var out := {"wins": 0, "losses": 0, "margin": 0}
-	for los in SPOTS:
-		var d: int = _drive(a, b, los) - _drive(b, a, los)
-		out["margin"] += d
-		if d > 0:
-			out["wins"] += 1
-		elif d < 0:
-			out["losses"] += 1
+	for i in SPOTS.size():
+		var los: float = SPOTS[i]
+		for opening in [0, OPENING_VARIANTS[i % OPENING_VARIANTS.size()]]:
+			var margin := _drive(a, b, los, opening) - _drive(b, a, los, opening)
+			out["margin"] += margin
+			out["wins"] += int(margin > 0)
+			out["losses"] += int(margin < 0)
 	return out
 
 ## Points one deterministic all-bot drive scores: team 0 (`off`) from `los` against team 1
 ## (`def`) until a score, a punt or a turnover (a safety counts against the offense).
-func _drive(off: String, def: String, los: float) -> int:
+func _drive(off: String, def: String, los: float, opening: int) -> int:
 	var w := World.new()
 	Roster.new().build(w)
 	var m := Match.new(w)
@@ -101,6 +100,7 @@ func _drive(off: String, def: String, los: float) -> int:
 	var ai := AI.new()
 	ai.set_difficulty(off, 0)
 	ai.set_difficulty(def, 1)
+	ai._calls = opening   # begin partway through the normal deterministic play rotation
 	var dead_t := 0.0
 	for i in int(DRIVE_SECONDS / DT):
 		m.tick(DT)

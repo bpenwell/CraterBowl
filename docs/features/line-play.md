@@ -101,8 +101,10 @@ An engaged pair carries `leverage` in [-1, +1] on the defender (`LinePlay.strugg
   to be tuned in playtest for ~100 ms RTT. The bar rides the snapshot quantised to 5 bits of the team int
   (`LinePlay.quantize_leverage`, 30 even steps so 0 and +0.4 are exact) for the HUD (#523); the juke and window state
   stay on the host. `Protocol.VERSION` 19.
-- Bots don't juke or mirror on purpose yet (#521). In a 72 000-tick all-bot 7v7 (classic, 2026-11-29) 358 grabs gave
-  7 pancakes (bot blockers that happened to follow a rusher's cut) and no bar sheds.
+- **Bot mirrors (#838).** On scrimmage plays a bot C or OL can mirror a pending juke after its reaction delay.
+  Easy waits 0.18 s and misses 40% of jukes, Normal waits 0.12 s and misses 25%, and Hard waits 0.08 s and
+  misses 10%. The juke can still beat the bot if the rusher switches sides before it reacts. Purposeful bot
+  rusher jukes are tracked in #839.
 
 ### Run / pass block modes (#520)
 `World.block_mode()` reads the play call: `DRIVE` on a run call (`is_run_play()`), `ANCHOR` on a pass call and on
@@ -152,7 +154,7 @@ and the pair's movement; the numbers live in `LinePlay` (`hold`, `drive`, `bar_b
   `last_read`, or a fresh jump of the burst / knockdown timer with a partner holding the same read nearby, is
   CHOP/FLIP/HURDLE/BEAT (so the same outcome twice in a row still cues). The first look after a configure or a
   replay only records. `tests/test_line_hud.gd` runs every outcome on a host World and on a joiner World fed only
-  snapshots (every 2 ticks, as `main.SNAPSHOT_EVERY`) and asserts the same cues.
+  snapshots (every 2 ticks, `SnapshotRate.EVERY_LIVE`, through the binary codec) and asserts the same cues.
 - Hidden during replays and the lobby. Captures: `tests/visual/line_hud_test.gd` (`line-hud-bar`, `line-hud-cue`).
 - Training: the blocking station drills the read and the mirror with the outcome shown ([training.md](training.md)).
 
@@ -280,6 +282,9 @@ pipeline (#388).
 - Receivers don't auto-block during a pass play, so they run routes instead of locking onto the nearest defender.
 - Bot linemen hold the zone edge in `AI.think` after every other decision (`_respect_blocking_zone`) rather than inside
   `protect`/`approach_block`, so one clamp covers pass protection, run blocking and holding a block.
+- Bot C/OL mirroring uses a reaction policy on the existing leverage window (#838). Keeping the response in
+  the bar calculation allows the bot to contest a juke while it continues to protect the pocket or drive its
+  assigned run lane. The snap spot, athlete pair and opening tick supply one repeatable miss roll per juke.
 - Human Grab (then "shield") and spin/dash shedding came with the live-controls rework (commit `ec09b1e`); before that blocking was
   automatic for everyone.
 

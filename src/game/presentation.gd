@@ -19,6 +19,7 @@ const TRAIL_LEN := 22
 
 var main: Node3D
 var stadium: RefCounted
+var _jumbotron_t := 0.0
 var overlay: Overlay
 var ring: MeshInstance3D
 var carrier_glow: MeshInstance3D
@@ -77,6 +78,7 @@ func _ready() -> void:
 func rebuild(field_root: Node3D) -> void:
 	_pass_thrower = -1
 	stadium = Stadium.build(field_root, main.field, main.TEAM_COLORS)
+	_jumbotron_t = 0.0
 	chains = Chains.new()
 	field_root.add_child(chains)
 	if barrier and is_instance_valid(barrier):
@@ -246,12 +248,9 @@ func _process(delta: float) -> void:
 		stadium.set_excitement(excite)
 		var s = main.series
 		if s:
-			if (main.is_server() or main.is_client()) and main.in_lobby():
-				stadium.set_scoreboard("PRIVATE MATCH LOBBY")
-			elif main.drill != null:   # #147: practice has no match score or clock to show
-				stadium.set_scoreboard(main.drill.title())
-			else:
-				stadium.set_scoreboard("HELIOS %d   NEBULA %d\n%s" % [s.score[0], s.score[1], s.clock.label()])
+			_jumbotron_t -= delta
+			if _jumbotron_t <= 0.0:
+				_update_jumbotron(s)
 			_update_ends(s, w)
 	# Camera shake (main already placed the camera this frame).
 	if shake > 0.0 and main.camera:
@@ -259,6 +258,16 @@ func _process(delta: float) -> void:
 		var a := shake * shake * 1.2
 		main.camera.position += Vector3(randf_range(-a, a), randf_range(-a, a), 0)
 	overlay.refresh(main, delta)
+
+func _update_jumbotron(series) -> void:
+	_jumbotron_t = 1.0 / Overlay.TEXT_HZ
+	if (main.is_server() or main.is_client()) and main.in_lobby():
+		stadium.jumbotron.show_message("PRIVATE MATCH LOBBY")
+	elif main.drill != null:
+		stadium.jumbotron.show_message(main.drill.title())
+	else:
+		var clock: String = "FINAL" if series.is_final() else series.clock.label()
+		stadium.jumbotron.show_match(overlay.team_ids, series.score, clock, overlay._down_text(main, true))
 
 ## #89: switch ends each period; the end zones re-orient whenever the offense or
 ## the period changes (change-driven, no per-frame shader pushes).
@@ -301,7 +310,7 @@ func _update_ball(delta: float, w, rec := {}) -> void:
 	if live and not unheld_dead_ball:
 		_dead_ball_start_y = -1.0
 	var held_view = main.views[b.holder_id] if st in [0, 3] and b.holder_id >= 0 and b.holder_id < main.views.size() else null
-	if live and held_view != null and held_view.is_celebrating():
+	if held_view != null and held_view.is_celebrating():
 		held_view = null
 	if held_view != null and (KickArt.ball_on_tee(w) if live else rec.on_tee):
 		held_view = null   # so the kicker's arm lets go of it below

@@ -41,12 +41,12 @@ const PAGE_KEYBOARD := [
 	["Ball", [
 		["Aim / look", ["@Mouse"], "Passer: look higher to throw higher"],
 		["Snap", ["snap"], "Starts the play (offense)"],
-		["Throw", ["@L-Click", "throw"], "Passer: hold to charge distance, release to throw"],
+		["Throw", ["@L-Click", "throw"], "Passer: hold to charge, release to throw. Offline Classic: hold to reach for a pass"],
 		["Handoff", ["handoff"], "QB: hand it to the back beside you. On a pitch call it pitches"],
 		["Pitch", ["pitch"], "QB: toss it back to the runner, up to 7 yd, never forward"],
 	]],
 	["Line", [
-		["Grab", ["@R-Click"], "Hold to grab the rusher in front of you"],
+		["Grab", ["@R-Click"], "Hold to grab the rusher in front of you. Defense: press to jam a receiver at the line"],
 		["Low", ["low"], "Hold at contact: chop as a blocker, dip as a rusher"],
 	]],
 	["Game", [
@@ -87,12 +87,12 @@ const PAGE_GAMEPAD := [
 		["Dash", ["dash"], ""], ["Dive / tackle", ["tackle"], ""], ["Jump", ["snap"], "Live play"],
 	]],
 	["Ball", [
-		["Aim", ["@R-Stick"], "Passer aim; otherwise camera and aim range (kicks, other carriers)"], ["Snap", ["snap"], ""], ["Throw", ["throw"], ""],
+		["Aim", ["@R-Stick"], "Passer aim; otherwise camera and aim range (kicks, other carriers)"], ["Snap", ["snap"], ""], ["Throw", ["throw"], "Throw as the passer. Offline Classic: hold to reach for a pass"],
 		["Lob", ["lob"], ""], ["Handoff", ["handoff"], "On a pitch call it pitches"],
 		["Hot route", ["pitch", "tackle"], "QB before the snap: pick a receiver, then change their route"],
 	]],
 	["Line", [
-		["Grab", ["grab"], "Hold to grab"], ["Low", ["low"], "Hold at contact: chop / dip"],
+		["Grab", ["grab"], "Hold to grab; defense: press to jam"], ["Low", ["low"], "Hold at contact: chop / dip"],
 	]],
 	["Game", [
 		["Timeout", ["timeout"], "Outside live play"], ["Taunt", ["taunt"], "Hold; tap repeats your last one"],

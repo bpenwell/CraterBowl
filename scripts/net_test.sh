@@ -75,7 +75,11 @@ host_loss() {
   if [ $status -ne 0 ]; then
     show_logs "$clog" "$hlog"; echo "NET TEST FAIL ($label)"; exit 1
   fi
-  if ! grep -q "NET host lost (silent" "$clog"; then
+  # #800: the watchdog clock skips the part of a frame past SILENCE_STEP_MAX, so a starved client
+  # (parallel check.sh) legitimately lets ENet's own timeout win. Accept that only when the client
+  # reports >= 0.5 s of its own hitches; otherwise the watchdog must have fired.
+  hitch=$(grep -oE "[0-9.]+s of it our own hitches" "$clog" | head -1 | cut -d's' -f1)
+  if ! grep -q "NET host lost (silent" "$clog" && ! awk -v h="${hitch:-0}" 'BEGIN{exit !(h>=0.5)}'; then
     echo "NET TEST FAIL ($label): the silence watchdog didn't fire ($(grep 'NET host lost' "$clog"))"; exit 1
   fi
 }
@@ -106,6 +110,13 @@ grep -E "NET (FAIL|LATE)" .net-late-join.log
 if [ $status -ne 0 ]; then
   show_logs .net-late-join.log; echo "NET TEST FAIL (late join)"; exit 1
 fi
+# #842: an actual client disconnects while carrying the ball; the bot finishes the same down.
+timeout $((30 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_carrier_drop.gd -- --no-kickoff --profile-file="$host_profile" > .net-carrier-drop.log 2>&1
+status=$?
+grep -E "NET (FAIL|CARRIER DROP)" .net-carrier-drop.log
+if [ $status -ne 0 ]; then
+  show_logs .net-carrier-drop.log; echo "NET TEST FAIL (carrier disconnect)"; exit 1
+fi
 # #698: 1v1 Catching in a private lobby (--mode=duel): the joiner plays the rival, its catches
 # score on both sides, and its winning catch puts the result card up on both (host + client checks).
 PORT5=$((PORT + 5000))
@@ -125,12 +136,12 @@ if [ $status -ne 0 ] || ! grep -q "NET DUEL HOST PASS" .net-host5.log; then
 fi
 # Any engine ERROR: fails, script errors included. Hosts end by kill_tree (no engine teardown, #622);
 # Clients quit normally; net_client.gd drains its sounds first, or one still playing leaks at exit (#659).
-for log in .net-client.log .net-hostloss.log .net-lobbyloss.log .net-version.log .net-late-join.log .net-duel.log \
+for log in .net-client.log .net-hostloss.log .net-lobbyloss.log .net-version.log .net-late-join.log .net-carrier-drop.log .net-duel.log \
     .net-host.log .net-host2.log .net-host3.log .net-host4.log .net-host5.log; do
   engine_errors "$log" && { echo "NET TEST FAIL: engine errors in $log"; exit 1; }
 done
 # #645: Godot warns when an unreliable packet (a snapshot) passes ENet's MTU and gets fragmented.
-if grep -n "above the MTU" .net-host.log .net-host2.log .net-host3.log .net-host4.log .net-host5.log; then
+if grep -n "above the MTU" .net-host.log .net-host2.log .net-host3.log .net-host4.log .net-host5.log .net-carrier-drop.log; then
   echo "NET TEST FAIL: a host sent an unreliable packet over ENet's MTU"; exit 1
 fi
 echo "NET TEST PASS"

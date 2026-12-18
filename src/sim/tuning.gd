@@ -1,6 +1,8 @@
 extends RefCounted
 ## All gameplay feel numbers. Units: yards, seconds.
 
+const MERCY_MARGIN := 28    # lead required to end a match with the private-host setting
+
 # Movement
 const RUN_SPEED := 7.0
 const SPRINT_SPEED := 9.5
@@ -72,6 +74,8 @@ const TWINS_RIGHT_OUTER_X := 0.84
 
 # Catching
 const CATCH_RADIUS := 1.2
+const CATCH_REACH_BONUS := 0.5      # extra yards with the reach control held
+const CATCH_REACH_SPEED_SCALE := 0.8
 const CATCH_MIN_HEIGHT := 0.3
 const CATCH_MAX_HEIGHT := 2.6
 const CONTEST_MARGIN := 0.35
@@ -107,6 +111,15 @@ const STUMBLE_FLOOR := 0.45
 const STUMBLE_TIME := 0.6         # no sprint for the whole stumble
 const STUMBLE_LOCK := 0.2         # s after a STUMBLE starts with no spin/dash/dive/jump
 const TRIP_IMMUNE := 0.5          # s after a trip with no new one: one pile, one stumble
+# Press / jam (#35, src/sim/press.gd; docs/features/defense.md "Press and jam"). A landed jam is a STUMBLE.
+const JAM_WINDUP := 0.25          # s from the Grab press to the hit; the receiver's dash or spin in this beats it
+const JAM_REACH := 1.4            # yd: the nearest receiver this close when the windup ends takes the jam
+const JAM_DEPTH := 5.0            # yd past the LOS: deeper receivers can't be jammed (the 5-yard contact zone)
+const JAM_KNOCK := 0.4            # a jammed receiver's velocity is cut to this fraction on the hit
+const JAM_BOT_REACT := 0.1        # s into a windup before a bot receiver can answer it
+const JAM_ENGAGE := 4.0           # yd: a bot defender takes on a receiver this close to jam him...
+const JAM_BOT_WINDOW := 1.0       # ...in this many s after the snap (bots wait for the snap's catch), then plays his assignment
+const JAM_BOT_LEAD := 0.6         # yd past JAM_REACH at which a bot defender presses: the windup closes it
 
 # Q / E spin: the evade spin (SPIN_TIME/SPIN_SPEED above) angled this far off facing
 const SPIN_ANGLE := 35.0        # degrees
@@ -145,6 +158,8 @@ const JUKE_MIN := 0.6              # stick across the blocker axis at least this
 const MIRROR_WINDOW := 0.2         # s the blocker has to match a juke (tune for ~100 ms RTT)
 const MIRROR_GAIN := 0.25          # leverage toward the blocker for a mirrored juke
 const JUKE_GAIN := 0.3             # leverage toward the rusher for a juke the window let through
+const AI_MIRROR_DELAYS := [0.18, 0.12, 0.08]   # Easy, Normal, Hard reaction seconds (#838)
+const AI_MIRROR_MISS := [40, 25, 10]           # Easy, Normal, Hard miss percentage per juke (#838)
 const PANCAKE_DOWN_MIN := 0.75     # s down for a pancake that took the whole hold to fill
 const PANCAKE_DOWN_MAX := 2.25     # s down for one filled in PANCAKE_FAST_FILL or less
 const PANCAKE_FAST_FILL := 0.5     # s engaged: a pancake this fast gets the full PANCAKE_DOWN_MAX
@@ -199,12 +214,13 @@ const AI_DEEP_ZONE := 14.0
 const AI_PROTECT_BALL_RANGE := 4.0 # don't sprint with a defender this close
 const AI_SPY_BLITZ_TIME := 3.5     # QB still holding it: the spy attacks
 const AI_QB_DEEP_READ_ADVANCE := 0.2  # read larger Classic Deep Shot before coverage settles
-const AI_QB_DEEP_COVER_1_ADVANCE := 0.75  # s: 7v7 Normal reads before the man defender recovers
+const AI_QB_DEEP_COVER_1_ADVANCE := 0.75  # s: 7v7 Deep Shot v Cover 1 reads before the man defender recovers (#756, all levels #785)
 const AI_QB_LANE_FRACTION := 0.67     # early flight, before the receiver contest
-const AI_QB_SLANTS_COVER_3_ADVANCE := 0.75  # s: release before the 7v7 underneath zones close
-const AI_QB_SLANTS_COVER_3_POWER := 0.95    # fast pass across the wider 7v7 field
+const AI_QB_SLANTS_COVER_3_ADVANCE := 0.75  # s: release before the underneath zones close in 5v5 and 7v7
+const AI_QB_SLANTS_COVER_3_POWER := 0.95    # fast pass across the larger Classic fields
 const AI_QB_MIN_SEPARATION := 1.5
 const AI_QB_MAX_HOLD := 3.2
+const AI_QB_JAM_DELAY := 0.3   # s past the read the bot QB lets a receiver jammed this play run (#803)
 
 # Chaosball
 const CHAOS_GRAVITY_SCALE := 0.45

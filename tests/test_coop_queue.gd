@@ -49,6 +49,7 @@ func test_ratings_never_gate_coop() -> void:
 	var ms := mm.tick(MM.COOP_WAIT + 0.1)
 	assert_eq(ms.size(), 1, "no rating window in coop")
 	assert_eq(ms[0]["players"].size(), 2)
+	assert_true(not MM.is_ranked(ms[0]["mode"]), "the formed match stays unrated (#265)")
 
 func test_party_stays_together_with_a_stranger() -> void:
 	var mm := MM.new()

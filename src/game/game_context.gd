@@ -5,6 +5,7 @@ extends RefCounted
 ## components `main` itself (that's how coin_toss.gd ended up touching 40+ of main's fields).
 
 const Ranked := preload("res://src/sim/ranked.gd")
+const World := preload("res://src/sim/world.gd")
 
 var _main
 
@@ -32,7 +33,7 @@ var team_colors: Array:
 	get: return _main.TEAM_COLORS
 var replay_active: bool:
 	get: return _main.replay_active
-var replay:
+var replay:   # src/sim/replay.gd
 	get: return _main.replay
 var los_marker: MeshInstance3D:
 	get: return _main.los_marker
@@ -41,6 +42,11 @@ var fd_marker: MeshInstance3D:
 
 func in_lobby() -> bool:
 	return _main.in_lobby()
+
+## A snap is coming: pre-snap, and the match isn't over. Pre-snap prompts and art gate on this (#788).
+func awaiting_snap() -> bool:
+	return _main.world != null and _main.world.phase == World.Phase.PRESNAP \
+		and (_main.series == null or not _main.series.is_final())
 
 func pov_active() -> bool:
 	return _main.pov_active()
@@ -77,6 +83,11 @@ var playbooks:   # components/playbook_caller.gd
 func picking_play() -> bool:
 	return _main.picking_play()
 
+## The visible play picker's bounds in viewport coordinates, or an empty rectangle.
+func play_picker_rect() -> Rect2:
+	var picker: Control = _main.pres.overlay.picker
+	return picker.get_global_rect() if picker.is_visible_in_tree() else Rect2()
+
 ## A launch option: a CLI flag or the menu's pick (main._cli_args), "" when missing.
 func arg(key: String) -> String:
 	return str(_main._cli_args().get(key, ""))
@@ -104,6 +115,12 @@ var net:   # NetSession online, null offline (components/rematch.gd)
 	get: return _main.net
 var ranked: bool:
 	get: return _main.ranked_match
+var postgame_active: bool:
+	get: return _main.postgame != null
+
+func scorebug_rect() -> Rect2:
+	var bug: Control = _main.pres.overlay.bug
+	return bug.get_global_rect() if bug.is_visible_in_tree() else Rect2()
 
 ## #26: a new match in this session, every human on the same athlete unless a Shuffle (#695)
 ## `moves` them, old athlete -> new (main.start_rematch).

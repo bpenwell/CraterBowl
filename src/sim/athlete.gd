@@ -20,6 +20,7 @@ var engaged_with := -1   # id of blocker (on defender) or defender (on blocker)
 var engage_t := 0.0
 var immune_t := 0.0
 var blocking := false
+var reaching := false
 var move_charge := 2.0
 var move_t := 0.0
 var spin_move := false
@@ -38,6 +39,12 @@ var burst_t := 0.0         # s left of the SHED_BURST speed after beating a bloc
 var juke_side := -1        # #519, on the defender, host-only: his stick side last tick (-1 = not read yet)
 var mirror_t := 0.0        # s left of the open mirror window (0 = none)
 var mirror_side := 0       # LinePlay.Side the open window wants the blocker on
+# Press / jam (#35, src/sim/press.gd), host-only
+var jam_ticks := 0         # ticks left of a jam windup (0 = none)
+var jam_used := false      # one jam try a play
+var jam_serial := 0        # formations set so far (World.setup_formation bumps it): mixes into the bots' hashed jam/release rolls
+var jammed := false        # a jam landed on him this play (host-only): the bot QB reads around it (#803)
+var jam_held := false      # Grab held last tick: a jam starts on the press, not the hold
 
 func _init(p_id: int = 0, p_team: int = 0, p_role: Role = Role.WR, start: Vector2 = Vector2.ZERO, f = null) -> void:
 	super(start, f)
@@ -151,6 +158,7 @@ func reset_state() -> void:
 	engage_t = 0.0
 	immune_t = 0.0
 	blocking = false
+	reaching = false
 	move_t = 0.0
 	jump_t = 0.0
 	jump_chain_t = 0.0
@@ -162,6 +170,9 @@ func reset_state() -> void:
 	burst_t = 0.0
 	juke_side = -1
 	mirror_t = 0.0
+	jam_ticks = 0
+	jam_used = false
+	jammed = false
 	velocity = Vector2.ZERO
 
 ## A dive and the time down after it run out without moving him (the dead ball's holder,
@@ -220,4 +231,5 @@ func step(input: Vector2, wants_sprint: bool, dt: float, wants_block := false, s
 		move_t = maxf(0.0, move_t - dt)
 		last_sprinting = false
 		return
-	super.step(input, wants_sprint, dt, blocking, speed_scale * stumble_scale * burst)
+	var reach_scale := T.CATCH_REACH_SPEED_SCALE if reaching else 1.0
+	super.step(input, wants_sprint, dt, blocking, speed_scale * stumble_scale * burst * reach_scale)
