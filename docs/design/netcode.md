@@ -14,10 +14,13 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
   keeps bandwidth explicit and testable. Lockstep was rejected as too fragile over the internet with 14 athletes.
 - Game port `NetSession.DEFAULT_PORT = 24565`, `MAX_PEERS = 13` (7v7 minus the host). Queue hosts use
   `main_menu.gd:QUEUE_HOST_PORT = 24566` from the menu, or a random 25000–29999 if `--host-port` isn't given.
-- **Rates:** sim 60 Hz (physics tick); client input sent every tick (60 Hz); snapshots every
-  `main.gd:SNAPSHOT_EVERY = 2` ticks (30 Hz); clients render others `INTERP_DELAY = 0.1` s in the past.
+- **Rates:** sim 60 Hz (physics tick); client input sent every tick (60 Hz); snapshots at 30 Hz in LIVE and
+  15 Hz in PRESNAP and DEAD, plus always on the tick the phase changes (`src/net/snapshot_rate.gd`, #164); clients render others `INTERP_DELAY = 0.1` s
+  in the past, so even the 15 Hz stream (67 ms apart) has a snapshot on each side of the drawn time.
 - Encoding: every message is a `Dictionary` → `var_to_bytes`; receivers use `bytes_to_var` (never
-  decodes objects) and drop anything that isn't a Dictionary. Routing key is `msg.k`.
+  decodes objects) and drop anything that isn't a Dictionary. Routing key is `msg.k`. The exception is
+  the snapshot: since protocol 35 it travels in a binary format ([Snapshot wire format](#snapshot-wire-format-164)),
+  told apart by its first byte.
 - Channels (`NetSession._send`): reliable → `TRANSFER_MODE_RELIABLE` on channel 0; unreliable →
   `TRANSFER_MODE_UNRELIABLE_ORDERED` on channel 1.
 
@@ -79,7 +82,7 @@ entry (`NetSession.broadcast_snapshot`, #645).
 The host re-broadcasts every world event from `main.gd:_on_world_event`, plus match-level `looks`,
 `ranked`, `awards`, `summary`, `play_feed`, and the rematch vote's `rematch_vote` / `rematch` (below).
 
-**Live play result (#873, protocol 35).** After the replay recorder closes a play, the host formats its
+**Live play result (#873, protocol 44).** After the replay recorder closes a play, the host formats its
 result and sends `play_feed` with `{text: String}` through the existing reliable event channel.
 Clients use the host's line so named results match the roster and authoritative ruling. The HUD
 accepts only a string, bounds it to 160 characters, and clears it on the next snap.
@@ -91,6 +94,9 @@ no drill. `components/duel_result.gd` sends the host's `CatchDuel.state()` as th
 `{s: [host catches, rival catches], w: winner -1/0/1, o: rep over, th: thrown, t: race clock}` whenever
 anything but `t` changes (about three per rep). The client checks `s` (two ints, else the whole event is
 dropped), clamps the rest (`CatchDuel.apply_state`) and shows it from the rival's side.
+The joiner's REMATCH (#735, protocol 36) sends the existing action `{"a": "rematch"}`; in a duel
+`Rematch.vote_from` restarts the race (`CatchDuel.restart`, seats kept) only while a result is up, so a late
+repeat can't wipe a fresh race, and the next `duel` event clears the joiner's card. Older hosts ignored it.
 
 **Rematch (#26, protocol 30; Shuffle #695, protocol 33).** At `final` (not ranked) the host opens a vote to its own player and every
 seated peer (`components/rematch.gd`, tally `src/net/rematch_vote.gd`) and sends `rematch_vote`
@@ -294,7 +300,7 @@ only that workflow. When unsure, bump.
 |---|---|
 | `t` | server tick (`main.gd:net_tick`) |
 | `a` | `PackedFloat32Array`, 7 per athlete: pos x/y, vel x/y, facing x/y, stamina |
-| `r` | `PackedInt32Array`, 3 per athlete: role (bits 0-3; bits 4-7: called route index + 1, 0 = none or a drawn route; bit 8: `HOT_ROUTE_FLAG`, the QB's hot-routed receiver, #347; bits 9-18: dash/spin time left in ms (`move_t`); bits 19-29: `move_charge` in thousandths. The route, hot tag and moves were the `rt` and `moves` keys until protocol 24, #645), flags (DIVE 1, GROUND 2, LOCK 4, BLOCK 8, SPIN 16, SPIN_LEFT 32; bits 6-7: stumble tier, #389; bits 8-17: jump time left in ms, #379; bits 18-23: ground time left in ticks, at most 63; bits 24-28: dive time left in ticks, at most 31, #397; bits 29-31: `LinePlay.Outcome` of the last contact read, #518), team (bits 0-7; bits 8-13: stumble ticks left, exact so the client's prediction slows the way the host's does, #389; bits 16-19: block partner id + 1, 0 = unengaged, #432; bits 20-24: leverage bar, `LinePlay.quantize_leverage` (0..30 over [-1, 1]), #519; bits 25-29: `SHED_BURST` ticks left, at most 31, #518). `trip_immune_t` stays host-only: trips are decided by the host, the client only predicts the slowdown. Adding the stumble rule and bits bumped `Protocol.VERSION` 13 to 14. The block-partner field is in version 16 (#432); the `low` input field is 17 (#517); the read outcome, the shed burst and the contact-read rule are 18 (#518); the leverage bar (team int bits 20-24) is 19 (#519) |
+| `r` | `PackedInt32Array`, 3 per athlete: role (bits 0-3; bits 4-7: called route index + 1, 0 = none or a drawn route; bit 8: `HOT_ROUTE_FLAG`, the QB's hot-routed receiver, #347; bits 9-18: dash/spin time left in ms (`move_t`); bits 19-29: `move_charge` in thousandths. The route, hot tag and moves were the `rt` and `moves` keys until protocol 24, #645), flags (DIVE 1, GROUND 2, LOCK 4, BLOCK 8 (Grab held; also a defender's jam windup, #35, protocol 37), SPIN 16, SPIN_LEFT 32; bits 6-7: stumble tier, #389; bits 8-17: jump time left in ms, #379; bits 18-23: ground time left in ticks, at most 63; bits 24-28: dive time left in ticks, at most 31, #397; bits 29-31: `LinePlay.Outcome` of the last contact read, #518), team (bits 0-7; bits 8-13: stumble ticks left, exact so the client's prediction slows the way the host's does, #389; bits 16-19: block partner id + 1, 0 = unengaged, #432; bits 20-24: leverage bar, `LinePlay.quantize_leverage` (0..30 over [-1, 1]), #519; bits 25-29: `SHED_BURST` ticks left, at most 31, #518). `trip_immune_t` stays host-only: trips are decided by the host, the client only predicts the slowdown. Adding the stumble rule and bits bumped `Protocol.VERSION` 13 to 14. The block-partner field is in version 16 (#432); the `low` input field is 17 (#517); the read outcome, the shed burst and the contact-read rule are 18 (#518); the leverage bar (team int bits 20-24) is 19 (#519) |
 | `b` | ball: state, holder, pos xyz, vel xyz |
 | `d`, `s`, `c`, `to` | downs (offense, down, los, first-down y), score, clock (half, remaining, play clock, final, quarter, quarter length in seconds), timeouts |
 | `ph`, `off`, `los`, `pt`, `ms`, `tp` | world phase, offense team, LOS, last possession, match state, try points |
@@ -338,8 +344,62 @@ Protocol 24 freed the bytes by folding the per-athlete `rt` (76 bytes) and `move
 spare bits of the role int and by sending each peer only its own ack (it was 16 bytes per client in
 everyone's snapshot). That leaves 115 bytes of headroom on the worst case. Each 1-4 letter key costs
 12 bytes plus its value (an int or a float that fits in 32 bits: 8), so add fields as bits of an existing
-int where they fit. Not done yet: built-in call names as small ints (#510's idea), scalar keys packed
-into one array (#193's), or a binary codec (#164).
+int where they fit. Since protocol 35 the wire carries the binary format below instead of
+`var_to_bytes`, so the limit now applies to `SnapshotCodec.encode(snapshot).size() + 1`: the same worst
+case is 457 bytes. The Dictionary stays the in-memory shape that `valid_snapshot` and `apply_snapshot` read.
+
+### Snapshot wire format (#164)
+
+`src/net/snapshot_codec.gd` packs the Dictionary from `Protocol.encode_snapshot` into a `StreamPeerBuffer`
+(little-endian) in a fixed order, and `decode` rebuilds the same Dictionary, which then goes through
+`valid_snapshot` as before. `NetSession._send` encodes every `k == "snap"` message this way;
+`_on_packet` decodes a packet whose first byte is `SnapshotCodec.FORMAT` (0xB1) and hands everything
+else to `bytes_to_var`. `var_to_bytes` output starts with a Variant type id (a Dictionary is 27), so the
+two can't be confused. A layout change takes a new `FORMAT` byte and a `Protocol.VERSION` bump.
+
+| Field | Encoding | Error on the client |
+|---|---|---|
+| format, tick `t` | u8 0xB1, u32 | exact |
+| athlete count | u8 (decode rejects > 32) | exact |
+| `ph` `off` `ms` `pt` `rf` `kk` | one byte of bits | exact |
+| `tw`+1, clock final, has `fc`, has `to` | one byte of bits | exact |
+| `pf`, `tp` | u8 each | exact |
+| `los` | float32 | float32 (the dict held a double) |
+| per athlete: position, velocity | 4 × int16 cm, cm/s (±327.67) | ≤ 0.5 cm, ≤ 0.5 cm/s |
+| per athlete: facing | u8 angle, 256 steps | ≤ 0.7° |
+| per athlete: stamina | u16, 0..1 (a sliver above 0 never rounds to 0) | ≤ 1/131070 |
+| per athlete: role, flags, team ints | 3 × unsigned LEB128 varint of the 32-bit value | exact (bit 31 comes back negative, as in the `PackedInt32Array`) |
+| ball state, holder+1 | u8, u8 | exact |
+| ball position, velocity | 6 × int16 cm, cm/s | ≤ 0.5 cm |
+| downs team, down, los, first-down y | u8, u8, float32, float32 | exact |
+| clock half, remaining, play clock, quarter, quarter length | u8, float32, float32, u8, float32 | exact |
+| timeouts | 2 × u8, when present | exact |
+| `pl` `dc` `kp` | u8 length + printable ASCII (decode rejects anything else) | exact |
+| score, score, Chaosball streak | 3 × varint | exact |
+| `hc`, hold time | float32 each | float32 |
+| `fc` | u8, when present | exact |
+| acks | u8 count, then (u8 athlete id, varint seq) | exact |
+
+`decode` returns `{}` for a wrong first byte, a buffer that ends early (every read is length-checked
+first, so a short buffer never reaches StreamPeer's own error path), trailing bytes, a varint longer than
+32 bits, more than 32 athletes, or a name byte outside printable ASCII. Ranges (phase, holder, down…)
+stay `valid_snapshot`'s job. Tests: `tests/test_snapshot_codec.gd` (round trip per field, applied
+positions within 1 cm, every truncation, fuzz, byte budgets `LIVE_7V7_BUDGET` = 420 and
+`WORST_7V7_BUDGET` = 480).
+
+Sizes (`tools/snapshot_bench.gd`: AI vs AI, classic rules, seed 1234, 2 simulated minutes per size,
+one ack, + 1 raw byte; Windows 11, Godot 4.3 headless, 2026-12-10):
+
+| Size | protocol 34 (`var_to_bytes`) | protocol 35 (binary), all phases | protocol 35, LIVE only | egress per client: 34 (30 Hz) → 35 (phase rate) |
+|---|---|---|---|---|
+| 7v7 | 1202 B | 395 B | 397 B | 36.1 → 8.8 KB/s |
+| 5v5 | 1043 B | 307 B | 311 B | 31.3 → 6.8 KB/s |
+| 3v3 | 881 B | 212 B | 212 B | 26.4 → 4.4 KB/s |
+
+That bench's phase split is PRESNAP 31% / LIVE 46% / DEAD 21% for 7v7 (it runs without huddles; a real
+match with huddles spends longer pre-snap, so the 15 Hz rate saves more there). A 7v7 listen host with
+13 clients goes from about 3.8 Mbps up to under 1 Mbps. Not done yet (follow-up issue): delta snapshots
+against the client's last acked one, and built-in call names as small ints.
 
 ## Client prediction (`client_predictor.gd`)
 

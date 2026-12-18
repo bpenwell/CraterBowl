@@ -360,10 +360,10 @@ func _initialize() -> void:
 		[8000, func(): check(auto_replay_default, "auto replay on by default"); main.auto_replay = true; main.configure(7); main.ai.defense_enabled = false],
 		[8001, func(): _key(KEY_SPACE)],
 		# No TD celebration here: the replay now waits for one (#450, tests/visual/td_celebration_test.gd),
-		# and these steps are timed to the plain 1 s delay.
-		[8100, func(): main.looks.erase(main.world.carrier().id); main.world.carrier().position = Vector2(26, 101.0)],
-		[8105, func(): check(main.world.phase == main.World.Phase.DEAD and not main.replay_active, "TD: no replay before the delay"); check(main.replay.last_play().get("highlight", false), "TD tagged as highlight (%s)" % main.replay.last_play().get("label", ""))],
-		[8170, func(): check(main.replay_active and main.replay_auto, "TD replays itself after the whistle"); check(main.hud.text.find("HIGHLIGHT") >= 0 and main.hud.text.find("TOUCHDOWN") >= 0, "HUD: HIGHLIGHT + play label"); check(main.replay_overlay.root.visible and main.replay_overlay.badge_l.text == "HIGHLIGHT" and main.replay_overlay.summary_l.text.begins_with("TOUCHDOWN"), "replay overlay shows HIGHLIGHT + summary (%s)" % main.replay_overlay.summary_l.text); frozen_y = main.world.athletes[0].position.y; _key(KEY_C); check(main.hud.text.find("cam: End zone") >= 0 or main.replay_cam == 1, "C cycles replay camera")],
+		# and these steps are timed to the plain 1.96 s delay (#561): it starts about frame 8170.
+		[8050, func(): main.looks.erase(main.world.carrier().id); main.world.carrier().position = Vector2(26, 101.0)],
+		[8155, func(): check(main.world.phase == main.World.Phase.DEAD and not main.replay_active, "TD: no replay before the delay"); check(main.replay.last_play().get("highlight", false), "TD tagged as highlight (%s)" % main.replay.last_play().get("label", ""))],
+		[8180, func(): check(main.replay_active and main.replay_auto, "TD replays itself after the whistle"); check(main.hud.text.find("HIGHLIGHT") >= 0 and main.hud.text.find("TOUCHDOWN") >= 0, "HUD: HIGHLIGHT + play label"); check(main.replay_overlay.root.visible and main.replay_overlay.badge_l.text == "HIGHLIGHT" and main.replay_overlay.summary_l.text.begins_with("TOUCHDOWN"), "replay overlay shows HIGHLIGHT + summary (%s)" % main.replay_overlay.summary_l.text); frozen_y = main.world.athletes[0].position.y; _key(KEY_C); check(main.hud.text.find("cam: End zone") >= 0 or main.replay_cam == 1, "C cycles replay camera")],
 		[8200, func(): var pose = main.replay_camera_pose(); check(main.camera.global_position.distance_to(pose[0]) < 1.5, "camera follows the end-zone replay pose (%.1f m off)" % main.camera.global_position.distance_to(pose[0])); check(absf(main.world.athletes[0].position.y - frozen_y) < 0.001, "sim frozen during auto replay")],
 		[8201, func(): var t0 = main.replay.time; _key(KEY_PERIOD); check(main.replay.paused and absf(main.replay.time - (floor(t0) + 1.0)) < 0.001, ". pauses and steps one frame")],
 		[8210, func(): var t0 = main.replay.time; _key(KEY_COMMA); check(absf(main.replay.time - (t0 - 1.0)) < 0.001 and main.hud.text.find("(paused)") >= 0, ", steps back while paused"); _key(KEY_SPACE); check(not main.replay.paused, "Space resumes")],
@@ -651,6 +651,12 @@ func _initialize() -> void:
 			check(ct != null and _no_key_hints(ct.all_text()), "no key hints in the toss UI (%s)" % (ct.all_text() if ct else ""))
 			check(main.series.play_clock_shown() == -1 and absf(main.series.clock.play_clock - main.series.clock.PLAY_CLOCK) < 0.001, "the play clock doesn't run during the toss")
 			check(main.pres.excite > 0.5, "the crowd roars on the reveal (%.2f)" % main.pres.excite)
+			var cover := Control.new()   # a full-screen eater on top: the click must not reach the card
+			cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+			ct.root.add_child(cover)
+			_click(ct.cards[1])
+			check(main.series.state == main.Match.State.TOSS, "a covering Control eats the click meant for KICK (hit-tested, #251)")
+			cover.free()
 			_click(ct.cards[1])
 			check(main.series.state == main.Match.State.KICKOFF and main.world.offense_team == _my_team(), "clicking KICK: you kick off")],
 		[14222, func(): check(main.coin_toss != null and main.coin_toss.sub.text == "HELIOS WILL KICK", "the pick holds on screen (%s)" % (main.coin_toss.sub.text if main.coin_toss else "gone"))],
@@ -1026,17 +1032,18 @@ func _no_key_hints(text: String) -> bool:
 			return false
 	return true
 
-## A left click on a toss card, delivered to the card's own gui_input handler. Headless
-## viewports don't hit-test pushed mouse events, so the hit-tested click on the rendered
-## screen is covered by tests/visual/coin_toss_test.gd.
-func _click(card: Control) -> void:
+## A left click on a control through the real GUI hit test (#251): the event goes through
+## `root.push_input(ev, true)`. in_local_coords=true is the part headless needs; without it the
+## viewport never hit-tests the mouse. So z-order and mouse_filter apply: a Control on top eats it.
+func _click(ctrl: Control) -> void:
+	var at: Vector2 = ctrl.get_global_transform_with_canvas() * (ctrl.size * 0.5)
 	for pressed in [true, false]:
 		var ev := InputEventMouseButton.new()
 		ev.button_index = MOUSE_BUTTON_LEFT
 		ev.pressed = pressed
-		ev.position = card.size * 0.5
-		ev.global_position = card.get_global_rect().get_center()
-		card.gui_input.emit(ev)
+		ev.position = at
+		ev.global_position = at
+		root.push_input(ev, true)
 
 func _setup_ranked_rival() -> void:
 	main.ranked_match = true
