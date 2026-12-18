@@ -472,16 +472,13 @@ func reset_aim() -> void:
 
 ## Sim velocity the ball would leave with right now (POV aim, current charge).
 func _pov_velocity(qb) -> Vector3:
-	return Passing.velocity_for(aim_dir(), launch_angle(), charge) + Vector3(qb.velocity.x, qb.velocity.y, 0) * T.THROW_INHERIT
+	return Passing.velocity_for(aim_dir(), launch_angle(), charge, qb.velocity)
 
 ## Aim point: POV = predicted landing spot; otherwise camera heading + mouse-set range.
 func _update_aim() -> void:
 	if pov_active():
 		var qb = world.get_athlete(controlled_id)
-		var from := Vector3(qb.position.x, qb.position.y, T.RELEASE_HEIGHT)
-		var v := _pov_velocity(qb)
-		var tf := Passing.time_to_height(v, from.z, T.CATCH_HEIGHT, world.gravity())
-		aim_point = Vector2(from.x + v.x * tf, from.y + v.y * tf)
+		aim_point = Passing.catch_landing(Passing.release_point(qb.position), _pov_velocity(qb), world.gravity())
 		return
 	if camera == null or not is_inside_tree() or DisplayServer.get_name() == "headless":
 		return
@@ -489,29 +486,24 @@ func _update_aim() -> void:
 	aim_point = player.athlete.position + forward * aim_distance
 
 func _update_arc() -> void:
-	var qb = world.get_athlete(controlled_id)
-	var show := can_pass() or can_kick()
-	reticle.visible = show
-	reticle.position = Vector3(aim_point.x, 0.05, -aim_point.y)
-	if not show:
+	var kick := can_kick()
+	reticle.visible = can_pass() or kick
+	if not reticle.visible:
 		for d in arc_dots:
 			d.visible = false
 		return
-	var from := Vector3(qb.position.x, qb.position.y, T.RELEASE_HEIGHT)
+	var qb = world.get_athlete(controlled_id)
+	var from := Passing.release_point(qb.position)
+	var gravity: float = world.gravity()
+	var spot := aim_point
 	var v: Vector3
-	if pov_active():
-		v = _pov_velocity(qb)
-	else:
-		v = Passing.solve_velocity(from, aim_point, T.PLAYER_PASS_POWER, world.gravity(), lob_held())
-	if can_kick():
-		from = Vector3(qb.position.x, qb.position.y, T.KICK_HEIGHT)
+	if kick:
+		from.z = T.KICK_HEIGHT
 		v = World.kick_velocity(world.kick_play, qb.position, aim_point, kick_power())
-	var tf := Passing.time_to_height(v, from.z, 0.0, world.gravity())
-	for i in ARC_DOTS:
-		var t := tf * float(i + 1) / ARC_DOTS
-		var p := from + v * t + Vector3(0, 0, -0.5 * world.gravity() * t * t)
-		arc_dots[i].position = Vector3(p.x, p.z, -p.y)
-		arc_dots[i].visible = true
+	else:
+		v = _pov_velocity(qb) if pov_active() else Passing.solve_velocity(from, aim_point, T.PLAYER_PASS_POWER, gravity, lob_held())
+		spot = Passing.catch_landing(from, v, gravity)
+	preload("res://src/game/aim_arc.gd").draw(reticle, arc_dots, from, v, gravity, spot)
 
 func _set_charging(on: bool) -> void:
 	if on and can_kick():
