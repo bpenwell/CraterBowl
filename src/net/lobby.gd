@@ -19,7 +19,7 @@ var phase: Phase = Phase.LOBBY
 var host_id := 1
 var code := ""
 var settings := {"size": 7, "mode": "classic", "quarters": true, "quarter_minutes": DEFAULT_QUARTER_MINUTES,
-	"pass_marker": true, "opponent_names": true}
+	"pass_marker": true, "opponent_names": true, "mercy": false}
 var players := {}   # id -> {"name": String, "ready": bool, "role_preference": String}
 var expected := 0   # queue matches: auto-start only once this many players are present
 var notice := ""    # host-facing: why the last settings change was refused ("" = none)
@@ -116,6 +116,9 @@ func set_setting(by: int, key: String, value) -> bool:
 		"pass_marker", "opponent_names":
 			if not (value is bool):
 				return false
+		"mercy":
+			if not value is bool or expected > 0 or new_mode == "duel":
+				return false
 		"mode":
 			if not (value is String and value in MODES):
 				return false
@@ -167,11 +170,12 @@ func from_dict(d: Dictionary) -> void:
 		var qmin = s.get("quarter_minutes", DEFAULT_QUARTER_MINUTES)
 		var marker = s.get("pass_marker", true)
 		var opp_names = s.get("opponent_names", true)
+		var mercy = s.get("mercy", false)
 		settings = {"size": int(s.get("size", 7)),
 			"mode": s["mode"] if s.get("mode") is String and s["mode"] in MODES else "classic", "quarters": true,
 			"quarter_minutes": float(qmin) if valid_quarter_minutes(qmin) else DEFAULT_QUARTER_MINUTES,
 			"pass_marker": marker if marker is bool else true,
-			"opponent_names": opp_names if opp_names is bool else true}
+			"opponent_names": opp_names if opp_names is bool else true, "mercy": mercy if mercy is bool else false}
 	var p = d.get("players", {})
 	players = p.duplicate(true) if p is Dictionary else {}
 	_clear_unavailable_roles()
@@ -190,9 +194,10 @@ func summary(show_roles := false) -> String:
 			rows.append(", ".join(names.slice(start, start + 4)))
 		roster = "\n" + "\n".join(rows)
 	var mode_txt: String = MODE_NAMES[settings["mode"]]
-	return "%s%dv%d, %s-min quarters | Pass marker %s | Opponent names %s | %d/%d players%s" % [mode_txt, settings["size"],
+	return "%s%dv%d, %s-min quarters | Pass marker %s | Opponent names %s | Mercy rule %s | %d/%d players%s" % [mode_txt, settings["size"],
 		settings["size"], String.num(settings["quarter_minutes"]), "on" if settings["pass_marker"] else "off",
-		"on" if settings["opponent_names"] else "off", players.size(), capacity(), roster]
+		"on" if settings["opponent_names"] else "off", "on" if settings["mercy"] else "off",
+		players.size(), capacity(), roster]
 
 ## A supported quarter length in minutes (int or float: 2 and 2.0 both count).
 static func valid_quarter_minutes(value) -> bool:

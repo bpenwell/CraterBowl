@@ -16,7 +16,9 @@ func _run() -> void:
 	check(game.lobby.settings["quarters"], "lobby plays quarters by default (#130)")
 	check(game.lobby.set_setting(game.LOCAL_PLAYER, "quarter_minutes", 3), "host selects three-minute quarters")
 	await _refresh()
-	_check_screens(game, "PRIVATE MATCH LOBBY")
+	var board = game.pres.stadium.jumbotron
+	check(board.message.is_visible_in_tree() and board.message.text == "PRIVATE MATCH LOBBY"
+		and not board.match_rows.visible, "stadium screens show only the lobby title")
 	await capture("stadium-screen-private-lobby")
 
 	var client := NetSession.new()
@@ -35,15 +37,13 @@ func _run() -> void:
 	game._start_from_lobby()
 	await _refresh()
 	check(not game.in_lobby(), "host started the match")
-	_check_screens(game, "HELIOS 0   NEBULA 0\nQ1 3:00")
+	board = game.pres.stadium.jumbotron
+	check(board.match_rows.is_visible_in_tree() and not board.message.visible, "stadium screens switch to the match")
+	check(board.team_codes[0].text == "HEL" and board.team_codes[1].text == "NEB"
+		and board.scores[0].text == "0" and board.scores[1].text == "0", "stadium screens show both teams at zero")
+	check(board.clock.text == "Q1 3:00", "stadium screens show the selected quarter length")
 	await capture("stadium-screen-quarter-clock")
 	finish()
-
-func _check_screens(game, expected: String) -> void:
-	var screens: Array = game.pres.stadium.jumbo_labels
-	check(not screens.is_empty(), "stadium has screens")
-	for screen in screens:
-		check(screen.text == expected, "stadium screen displays " + expected.replace("\n", " / "))
 
 func _refresh() -> void:
 	for frame in 5:

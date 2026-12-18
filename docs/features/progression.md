@@ -62,6 +62,10 @@ Progress is stored in JSON files on each player's own machine. Ratings use a ran
 - Per match: 100 + 50 for a win + 25 per TD + 1 per 10 yards (pass + rec + rush) + 10/tackle + 30/INT + 20/sack, plus achievement bonus XP.
 - 500 XP per level; you start at level 0. Offline vs-bots matches count; practice and training don't.
 - The host sends XP and achievement context for each occupied seat. Two players with the same display name earn awards based on their own plays and team result (#156).
+- Co-op vs bots uses the regular match awards for every human seat (#265). The host computes each player's XP
+  at the final whistle, and the host and joiners save their own awards and game count locally. Ranked history
+  and season rewards are reserved for competitive matches. The `coop_progression` rendered test checks both
+  profiles and ranked files after a match made through the co-op queue.
 
 ### Cosmetics (Locker room)
 | Slot | Unlocks (level) |

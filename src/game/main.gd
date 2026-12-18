@@ -22,6 +22,7 @@ const Routes := preload("res://src/sim/routes.gd")
 const Controls := preload("res://src/ui/controls.gd")
 const MatchConfig := preload("res://src/sim/match_config.gd")
 const Lobby := preload("res://src/net/lobby.gd")
+const LobbyControls := preload("res://src/game/lobby_controls.gd")
 const Drills := preload("res://src/sim/drills.gd")
 const CatchDuel := preload("res://src/sim/catch_duel.gd")   # 1v1 Catching (#23), practice kind "duel"
 const Stats := preload("res://src/sim/stats.gd")
@@ -284,9 +285,8 @@ func _ready() -> void:
 	if zl != null: zl.settings.apply_camera(self)   # saved zoom (#140), FOV, mouse sensitivity, POV aim (#25)
 	camera.fov = camera_fov
 	camera.make_current()
-	hud = Label.new()
+	hud = preload("res://src/game/match_status_label.gd").new()
 	hud.name = "HUD"
-	hud.position = Vector2(16, 16)
 	var layer := CanvasLayer.new()
 	layer.add_child(hud)
 	crosshair = Control.new()
@@ -719,8 +719,10 @@ func start_rematch(moves: Dictionary = {}) -> void:
 		seats.merge(net.peer_athlete)
 		net.broadcast_event("rematch", {"moves": moves})   # first: configure() sends the new match's looks
 	var quarter := series.clock.quarter_length
+	var mercy := series.mercy_enabled
 	var seq := predictor.seq
 	configure(match_size, "", match_mode)
+	series.mercy_enabled = mercy
 	series.clock.quarter_length = quarter
 	series.clock.reset()
 	predictor.seq = seq
@@ -1028,7 +1030,14 @@ func in_lobby() -> bool:
 	return false
 
 func lobby_key(keycode: int) -> void:
-	preload("res://src/game/lobby_input.gd").handle(lobby, net, LOCAL_PLAYER, keycode)
+	if is_client():
+		if keycode == KEY_ENTER:
+			net.send_lobby_action({"a": "ready"})
+		elif keycode == KEY_V and lobby.has_position_roles():
+			net.send_lobby_action({"a": "role_next"})
+		return
+	if LobbyControls.apply(lobby, LOCAL_PLAYER, keycode):
+		net.broadcast_lobby(lobby.to_dict())
 
 ## Server: lobby tick — apply client lobby actions, start when everyone is ready.
 func _step_lobby() -> void:
@@ -1051,6 +1060,7 @@ func _start_from_lobby() -> void:
 	if not lobby.start():
 		return
 	configure(lobby.settings["size"], "", lobby.settings.get("mode", "classic"))
+	series.mercy_enabled = lobby.settings["mercy"] and drill == null
 	series.clock.quarter_length = lobby.settings["quarter_minutes"] * 60.0
 	series.clock.reset()
 	net.match_size = match_size
@@ -1864,6 +1874,7 @@ func _process(delta: float) -> void:
 		for b in drill.banners:
 			pres.overlay.show_drill_banner(b)
 		drill.banners.clear()
+	hud.set_lobby_layout(in_lobby() and not searching() and not replay_active)
 	if searching() and drill == null:
 		hud.text = queue_text() + "..."
 		return
@@ -1874,7 +1885,7 @@ func _process(delta: float) -> void:
 		if is_client() and net.refused_reason != "":
 			hud.text = "COULDN'T JOIN THE MATCH\n%s%s" % [net.refused_reason, "" if net.version_refused else "\n\nAsk the host for a bigger match, or try again later."]
 			return
-		var host_keys := ("\nHost: [3/5/7] size   [M] mode   [%s] quarter length   [I] pass marker   [O] opponent names" % Controls.hint("pitch")) if is_server() else ""
+		var host_keys := LobbyControls.hint(lobby) if is_server() else ""
 		var role_key := "   [%s] preferred position" % Controls.hint("replay") if lobby.has_position_roles() else ""
 		var lobby_text := "PRIVATE MATCH LOBBY   Invite code: %s\n%s\n[%s] ready. Starts when everyone is ready.%s%s" % [
 			lobby.code, lobby.summary(true), Controls.hint("next"), role_key, host_keys]
@@ -1882,7 +1893,7 @@ func _process(delta: float) -> void:
 			lobby_text += "\n" + lobby.notice
 		if is_server() and port_mapping_notice != "":
 			lobby_text += "\n\n" + port_mapping_notice
-		hud.text = lobby_text
+		hud.show_lobby(lobby_text)
 		return
 	var clock_txt: String = "%s%dv%d %s" % ["CHAOSBALL " if match_mode == "chaosball" else "", match_size, match_size, series.clock.label()]
 	if world.is_chaos():
@@ -1893,7 +1904,9 @@ func _process(delta: float) -> void:
 		clock_txt += " | PLAY %d" % series.play_clock_shown()
 	if series.is_final():
 		var w := series.winner()
-		hud.text = "FINAL: HOME %d - AWAY %d  %s\n%s" % [series.score[0], series.score[1], "TIE" if w < 0 else ("HOME WINS" if w == 0 else "AWAY WINS"),
+		hud.text = "FINAL%s: HOME %d - AWAY %d  %s
+%s" % [" · MERCY RULE" if series.mercy_ended else "",
+			series.score[0], series.score[1], "TIE" if w < 0 else ("HOME WINS" if w == 0 else "AWAY WINS"),
 			"\n".join(summary_lines) if not summary_lines.is_empty() else "(no stats)"] + awards.final_text()
 		return
 	phase_name = "HOME %d - AWAY %d | %s | %s | %s | %s" % [series.score[0], series.score[1], clock_txt, situation, side, phase_name]

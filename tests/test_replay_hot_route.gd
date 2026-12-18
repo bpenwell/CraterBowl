@@ -13,6 +13,9 @@ class TestContext extends RefCounted:
 	func in_lobby() -> bool:
 		return false
 
+	func play_picker_rect() -> Rect2:
+		return Rect2()
+
 	func awaiting_snap() -> bool:
 		return world.phase == World.Phase.PRESNAP
 

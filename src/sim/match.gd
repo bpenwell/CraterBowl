@@ -33,6 +33,8 @@ var huddles := false       # the offense huddles before each scrimmage down (mai
 var clock := Clock.new()
 var opening_receiver := 0
 var score := [0, 0]
+var mercy_enabled := false
+var mercy_ended := false
 var max_deficit := [0, 0]   # worst trailing margin each team faced
 var state: State = State.SCRIMMAGE
 var try_points := 1
@@ -66,6 +68,7 @@ func start(offense: int = 0, los: float = -1.0) -> void:
 		los = kickoff_los()
 	state = State.SCRIMMAGE
 	opening_receiver = offense
+	mercy_ended = false
 	_toss_hold = 0.0
 	clock.timeout_limit = Clock.SMALL_MATCH_TIMEOUTS if world.athletes.size() == 6 else Clock.TIMEOUTS_PER_HALF
 	clock.reset()
@@ -393,6 +396,10 @@ func next_play() -> Dictionary:
 	if clock.overtime() and score[0] != score[1]:
 		_finish()
 		return last_outcome
+	if mercy_enabled and state != State.TRY and absi(score[0] - score[1]) >= T.MERCY_MARGIN:
+		mercy_ended = true
+		_finish()
+		return last_outcome
 	# The period ends once the clock is out and no try is pending.
 	if clock.expired() and state != State.TRY and _advance_expired_period():
 		return last_outcome
@@ -443,6 +450,8 @@ func _finish() -> void:
 	last_outcome = {"outcome": "final", "score": score.duplicate(), "winner": winner()}
 	if clock.overtime():
 		last_outcome["overtime"] = true
+	if mercy_ended:
+		last_outcome["mercy"] = true
 	match_event.emit("final", last_outcome)
 
 func _line_up_next_play() -> void:
