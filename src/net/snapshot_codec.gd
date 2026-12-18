@@ -29,7 +29,7 @@ static func encode(s: Dictionary) -> PackedByteArray:
 	var c: PackedFloat32Array = s["c"]
 	p.put_u8(s["ph"] | s["off"] << 2 | s["ms"] << 3 | s.get("pt", s["off"]) << 5 | int(s.get("rf", false)) << 6
 		| int(s.get("kk", false)) << 7)
-	p.put_u8((s.get("tw", -1) + 1) | int(c[3] > 0.5) << 2 | int(s.has("fc")) << 3 | int(s.has("to")) << 4)
+	p.put_u8((s.get("tw", -1) + 1) | (clampi(int(c[3]), 0, 3) << 5) | int(s.has("fc")) << 3 | int(s.has("to")) << 4)
 	p.put_u8(s["pf"])
 	p.put_u8(s["tp"])
 	p.put_float(s["los"])
@@ -131,7 +131,7 @@ static func decode(bytes: PackedByteArray) -> Dictionary:
 		b.append(p.get_16() / CM)
 	s["b"] = b
 	s["d"] = PackedFloat32Array([p.get_u8(), p.get_u8(), p.get_float(), p.get_float()])
-	var c := PackedFloat32Array([p.get_u8(), p.get_float(), p.get_float(), 1.0 if bits2 & 4 else 0.0])
+	var c := PackedFloat32Array([p.get_u8(), p.get_float(), p.get_float(), float((bits2 >> 5) & 3)])
 	c.append(p.get_u8())
 	c.append(p.get_float())
 	s["c"] = c

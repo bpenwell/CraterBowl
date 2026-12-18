@@ -11,6 +11,7 @@ const P := preload("res://src/net/protocol.gd")
 const Codec := preload("res://src/net/snapshot_codec.gd")
 const Routes := preload("res://src/sim/routes.gd")
 const T := preload("res://src/sim/tuning.gd")
+const Clock := preload("res://src/sim/clock.gd")
 
 ## Byte budgets (encoded + SceneMultiplayer's 1 raw byte). Protocol 35 on 2026-12-10: a 7v7 live
 ## snapshot mid-play is ~400, the worst case below 465. Raise only with a reason in
@@ -158,3 +159,24 @@ func test_snapshot_size_budget() -> void:
 	print("    7v7 snapshot bytes: live %d (budget %d), worst %d (budget %d)" % [live, LIVE_7V7_BUDGET, worst, WORST_7V7_BUDGET])
 	assert_true(live <= LIVE_7V7_BUDGET, "live 7v7 snapshot %d B > budget %d" % [live, LIVE_7V7_BUDGET])
 	assert_true(worst <= WORST_7V7_BUDGET, "worst-case 7v7 snapshot %d B > budget %d" % [worst, WORST_7V7_BUDGET])
+
+## #844: the clock's finish field is 0 playing, 1 final, 2/3 a forfeit by team 0/1. It must survive
+## the wire, or clients lose the FORFEITED banner and winner() falls back to the score.
+func test_forfeit_finish_round_trips() -> void:
+	var m := _live_match()
+	for finish in [0, 1, 2, 3]:
+		var snap := P.encode_snapshot(m, 1234, {})
+		snap["c"][3] = float(finish)
+		var got := Codec.decode(Codec.encode(snap))
+		assert_eq(int(got["c"][3]), finish, "finish %d exact" % finish)
+	m.clock.half = Clock.HALVES
+	m.score = [30, 0]
+	assert_true(m.forfeit(0), "team 0 concedes")
+	var got := Codec.decode(Codec.encode(P.encode_snapshot(m, 1234, {})))
+	var client := Match.new(World.new())
+	client.world.set_ruleset("classic")
+	Roster.new().build(client.world, 7)
+	client.start_match(1234)
+	P.apply_snapshot(client, got)
+	assert_eq(client.forfeited_team, 0, "client sees who forfeited")
+	assert_eq(client.winner(), 1, "forfeit decides the winner, not the score")

@@ -136,8 +136,8 @@ func _place_banner() -> void:
 
 func _refresh_banner() -> void:
 	if _conceded >= 0:
-		var team: int = ctx.world.get_athlete(ctx.my_id).team
-		_label.text = "YOUR TEAM FORFEITED" if team == _conceded else "OPPONENT FORFEITED"
+		var me = ctx.world.get_athlete(ctx.my_id)   # null for a spectator
+		_label.text = "FORFEITED" if me == null else ("YOUR TEAM FORFEITED" if me.team == _conceded else "OPPONENT FORFEITED")
 	elif not _final and _yes > 0:
 		_label.text = "FORFEIT VOTE %d/%d  ·  OPEN MATCH MENU" % [_yes, _total]
 	_panel.visible = _conceded >= 0 or (not _final and _yes > 0)

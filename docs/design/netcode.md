@@ -359,7 +359,7 @@ two can't be confused. A layout change takes a new `FORMAT` byte and a `Protocol
 | format, tick `t` | u8 0xB1, u32 | exact |
 | athlete count | u8 (decode rejects > 32) | exact |
 | `ph` `off` `ms` `pt` `rf` `kk` | one byte of bits | exact |
-| `tw`+1, clock final, has `fc`, has `to` | one byte of bits | exact |
+| `tw`+1 (bits 0-1), has `fc` (bit 3), has `to` (bit 4), clock finish field `c[3]` 0..3 (bits 5-6: 0 playing, 1 final, 2+team forfeit, #844; it was one "final" bit at bit 2 before) | one byte of bits | exact |
 | `pf`, `tp` | u8 each | exact |
 | `los` | float32 | float32 (the dict held a double) |
 | per athlete: position, velocity | 4 × int16 cm, cm/s (±327.67) | ≤ 0.5 cm, ≤ 0.5 cm/s |
