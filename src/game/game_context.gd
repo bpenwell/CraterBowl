@@ -112,6 +112,12 @@ var net:   # NetSession online, null offline (components/rematch.gd)
 	get: return _main.net
 var ranked: bool:
 	get: return _main.ranked_match
+var postgame_active: bool:
+	get: return _main.postgame != null
+
+func scorebug_rect() -> Rect2:
+	var bug: Control = _main.pres.overlay.bug
+	return bug.get_global_rect() if bug.is_visible_in_tree() else Rect2()
 
 ## #26: a new match in this session, every human on the same athlete unless a Shuffle (#695)
 ## `moves` them, old athlete -> new (main.start_rematch).
