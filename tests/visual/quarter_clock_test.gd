@@ -22,8 +22,9 @@ func _run() -> void:
 	check(overlay.clock_l.text == "Q1 2:30", "scorebug shows Q1 2:30 (%s)" % overlay.clock_l.text)
 	check(overlay.scoreboard.visible and overlay.scoreboard_label.text.contains("Q1 2:30"), "Tab scoreboard shows Q1 2:30")
 	check(game.hud.text.contains("Q1 2:30") and not game.hud.text.contains("H1"), "HUD clock line shows Q1, never H1")
-	for screen in game.pres.stadium.jumbo_labels:
-		check(screen.text.ends_with("\nQ1 2:30"), "stadium screen shows Q1 2:30 (%s)" % screen.text.replace("\n", " / "))
+	var board = game.pres.stadium.jumbotron
+	check(board.match_rows.is_visible_in_tree() and board.clock.text == "Q1 2:30",
+		"stadium screen shows Q1 2:30 (%s)" % board.clock.text)
 	await capture("quarter-clock-q1-tab-board")
 	_tab(game, false)
 	finish()

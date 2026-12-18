@@ -73,18 +73,19 @@ func _run() -> void:
 	for t in 2:
 		check(overlay.team_score[t].is_visible_in_tree() and overlay.timeout_meters[t].is_visible_in_tree(), "match: team %d score cell is back" % t)
 	check(overlay.clock_l.is_visible_in_tree() and overlay.clock_l.text == game.series.clock.label(), "match: game clock is back (%s)" % overlay.clock_l.text)
-	for screen in game.pres.stadium.jumbo_labels:
-		check(screen.text.begins_with("HELIOS 0   NEBULA 0\n"), "match: jumbotron shows the score (%s)" % screen.text.replace("\n", " / "))
+	var jumbo = game.pres.stadium.jumbotron
+	check(jumbo.match_rows.is_visible_in_tree() and not jumbo.message.visible, "match: jumbotron shows match rows")
+	check(jumbo.team_codes[0].text == "HEL" and jumbo.team_codes[1].text == "NEB"
+		and jumbo.scores[0].text == "0" and jumbo.scores[1].text == "0", "match: jumbotron shows both teams at zero")
 	finish()
 
 ## Jumbotron: the drill title. Scorebug: only the drill line on its top row, centered, at the
 ## fixed width, with the movement meters still on screen to its left.
 func _check_drill(game, overlay) -> void:
 	var kind: String = game.drill.kind
-	var screens: Array = game.pres.stadium.jumbo_labels
-	check(not screens.is_empty(), "stadium has screens")
-	for screen in screens:
-		check(screen.text == game.drill.title(), "%s: jumbotron shows %s, no match score or clock (%s)" % [kind, game.drill.title(), screen.text.replace("\n", " / ")])
+	var jumbo = game.pres.stadium.jumbotron
+	check(jumbo.message.is_visible_in_tree() and jumbo.message.text == game.drill.title()
+		and not jumbo.match_rows.visible, "%s: jumbotron shows only %s" % [kind, game.drill.title()])
 	for t in 2:
 		check(not overlay.team_score[t].is_visible_in_tree() and not overlay._abbr_l[t].is_visible_in_tree(), "%s: team %d score cell hidden" % [kind, t])
 	check(not overlay.clock_l.is_visible_in_tree(), "%s: no game clock cell" % kind)

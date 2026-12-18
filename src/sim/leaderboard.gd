@@ -5,20 +5,27 @@ const DEFAULT_PATH := "user://leaderboard.json"
 const MAX_ROWS := 100
 const Stats := preload("res://src/sim/stats.gd")
 
-var careers := {}   # "player|POS" -> {"games": n, field: sum, ...}
+var careers := {}   # "player|POS" -> {"games": n, field: sum, ...}; every match
+var ranked := {}    # same shape, ranked-queue matches only (#791)
+var casual := {}    # same shape, everything else. A file saved before #791 has no split: its matches load as casual.
 
-## Merge one match's Stats.lines (bots skipped).
-func record_match(lines: Dictionary) -> void:
+## Merge one match's Stats.lines (bots skipped). `is_ranked` picks the ranked or casual split too.
+func record_match(lines: Dictionary, is_ranked: bool = false) -> void:
 	for k in lines:
 		var player: String = k.get_slice("|", 0)
 		if player == "Bot" or player == "":
 			continue
-		if not careers.has(k):
-			careers[k] = {"games": 0}
-		careers[k]["games"] += 1
-		for f in lines[k]:
-			var v := float(lines[k][f])
-			careers[k][f] = maxf(careers[k].get(f, 0.0), v) if f in Stats.MAX_FIELDS else careers[k].get(f, 0.0) + v
+		for c in [careers, ranked if is_ranked else casual]:
+			if not c.has(k):
+				c[k] = {"games": 0}
+			c[k]["games"] += 1
+			for f in lines[k]:
+				var v := float(lines[k][f])
+				c[k][f] = maxf(c[k].get(f, 0.0), v) if f in Stats.MAX_FIELDS else c[k].get(f, 0.0) + v
+
+## The careers for a profile filter: "all", "casual" or "ranked".
+func view(queue: String) -> Dictionary:
+	return ranked if queue == "ranked" else (casual if queue == "casual" else careers)
 
 static func score(pos: String, l: Dictionary) -> float:
 	var g := func(f): return float(l.get(f, 0.0))
@@ -64,16 +71,20 @@ func save(path: String = DEFAULT_PATH) -> bool:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_string(JSON.stringify({"version": 1, "careers": careers}))
+	f.store_string(JSON.stringify({"version": 1, "careers": careers, "ranked": ranked, "casual": casual}))
 	return true
 
 func load_file(path: String = DEFAULT_PATH) -> void:
 	careers = {}
+	ranked = {}
+	casual = {}
 	if not FileAccess.file_exists(path):
 		return
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if parsed is Dictionary and parsed.get("careers") is Dictionary:
 		careers = parsed["careers"]
+		ranked = parsed["ranked"] if parsed.get("ranked") is Dictionary else {}
+		casual = parsed["casual"] if parsed.get("casual") is Dictionary else careers.duplicate(true)
 
 func table_text(pos: String, n: int = 10) -> String:
 	var out := ["%s leaderboard" % pos]
