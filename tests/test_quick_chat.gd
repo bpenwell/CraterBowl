@@ -6,12 +6,15 @@ const Athlete := preload("res://src/sim/athlete.gd")
 const Chat := preload("res://src/game/components/quick_chat.gd")
 const Presets := preload("res://src/net/quick_chat_presets.gd")
 
-class Network:
-	var peer_athlete := {}
+class Lines:
 	var delivered := []
 
-	func send_quick_chat_line(peer: int, athlete: int, preset: String) -> void:
+	func send_line(peer: int, athlete: int, preset: String) -> void:
 		delivered.append([peer, athlete, preset])
+
+class Network:
+	var peer_athlete := {}
+	var quick_chat := Lines.new()
 
 class MatchStatus:
 	func is_final() -> bool:
@@ -54,10 +57,10 @@ func test_host_validates_limits_and_routes_chat_by_team() -> void:
 	assert_true(not chat.relay(99, "nice_catch"), "an unknown athlete cannot speak")
 	assert_true(chat.relay(receiver.id, "call"), "the receiver can send a preset through the host")
 	assert_true(not chat.relay(receiver.id, "my_bad"), "another call from the same sender hits the cooldown")
-	assert_eq(ctx.net.delivered, [[17, receiver.id, "open"]], "the sender gets an echo and the opponent receives nothing")
+	assert_eq(ctx.net.quick_chat.delivered, [[17, receiver.id, "open"]], "the sender gets an echo and the opponent receives nothing")
 	assert_eq(chat.line.text, "TEAM · Casey: I'm open!", "the local teammate sees the received message")
 	assert_true(chat.relay(corner.id, "call"), "a different sender has their own cooldown")
-	assert_eq(ctx.net.delivered[-1], [23, corner.id, "blitz"], "the defender's call is resolved on the host")
+	assert_eq(ctx.net.quick_chat.delivered[-1], [23, corner.id, "blitz"], "the defender's call is resolved on the host")
 	assert_eq(chat.line.text, "TEAM · Casey: I'm open!", "the local opponent does not see the defender's call")
 	chat.line.free()
 	chat.free()

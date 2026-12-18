@@ -9,8 +9,6 @@ signal event_received(n: String, d: Dictionary)
 signal peer_joined(peer_id: int, athlete_id: int)
 signal peer_left(peer_id: int, athlete_id: int)
 signal lobby_received(state: Dictionary)
-signal quick_chat_requested(athlete_id: int, choice: String)
-signal quick_chat_received(athlete_id: int, preset: String)
 signal lobby_changed()
 signal refused(reason: String)
 signal connection_failed()     # client: the initial connection never reached the host
@@ -76,6 +74,7 @@ var version_refused := false   # client: the refusal was a protocol version mism
 var protocol_version := P.local_version()   # both: announced (client) / required (server) wire version
 var _awaiting_hello := {}      # server: peer_id -> true until its hello arrives (#165)
 var _action_rate := preload("res://src/net/rate_limit.gd").new(ACTION_RATE_MAX, "NET action cap")   # server (#55)
+var quick_chat := preload("res://src/net/quick_chat_net.gd").new(self)   # team callouts (#861)
 
 func _ready() -> void:
 	api = SceneMultiplayer.new()
@@ -386,14 +385,6 @@ func take_lobby_actions() -> Array:
 	lobby_actions = []
 	return out
 
-func send_quick_chat(choice: String) -> void:
-	if mode == Mode.CLIENT and my_athlete >= 0:
-		_send(1, {"k": "qc", "q": choice}, true)
-
-func send_quick_chat_line(id: int, athlete_id: int, preset: String) -> void:
-	if mode == Mode.SERVER:
-		_send(id, {"k": "qc_line", "by": athlete_id, "q": preset}, true)
-
 func send_lobby_action(action: Dictionary) -> void:
 	if mode == Mode.CLIENT and not _watch_requested:
 		_send(1, {"k": "lact", "act": action}, true)
@@ -454,15 +445,8 @@ func _on_packet(from: int, bytes: PackedByteArray) -> void:
 			if (mode == Mode.SERVER and peer_athlete.has(from) and P.is_action(msg.get("act"))
 					and _action_rate.allow(from, _now())):
 				actions.append([from, peer_athlete[from], msg["act"]])
-		"qc":
-			var choice = msg.get("q")
-			if mode == Mode.SERVER and peer_athlete.has(from) and choice is String and _action_rate.allow(from, _now()):
-				quick_chat_requested.emit(peer_athlete[from], choice)
-		"qc_line":
-			var by = msg.get("by")
-			var preset = msg.get("q")
-			if mode == Mode.CLIENT and from == 1 and my_athlete >= 0 and by is int and preset is String:
-				quick_chat_received.emit(by, preset)
+		"qc", "qc_line":
+			quick_chat.receive(from, msg)
 		"lact":
 			# Drained only while the lobby is open (main._step_lobby), so later ones would pile up (#55).
 			if (mode == Mode.SERVER and lobby != null and lobby.phase == lobby.Phase.LOBBY and lobby.players.has(from)

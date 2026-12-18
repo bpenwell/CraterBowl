@@ -31,13 +31,8 @@ The social features that do ship sit around a match: names, invite codes, partie
   every 1.5 seconds and derives position-specific messages from the athlete's actual role.
 
 ### What doesn't exist
-<<<<<<< HEAD
 - In-match voice (#31), pings (#862), and free-text chat (#863).
-- Spectating: every connection is a player, and joiners take a slot or are refused when all slots are human (#20).
-=======
-- In-match voice, text, quick-chat or pings. Play calls are coordinated only by each player seeing their own team's play art.
 - Watching by invite code and spectator camera controls are tracked in #868 and #869.
->>>>>>> origin/main
 - Friends lists, presence, or invites sent from inside the game. The home-screen "invite" pads just open the Online tab.
 - Moderation: no mute, kick or report (#27).
 
@@ -56,7 +51,7 @@ The social features that do ship sit around a match: names, invite codes, partie
 
 ## Code and tests
 - Taunts: `src/sim/emotes.gd` (list, rate limit), `src/game/taunt_wheel.gd`, tests `tests/test_taunt_wheel.gd` + `tests/game_flow.gd`; the next play ends a taunt and a celebration, and a down scorer gets up before he celebrates: `tests/test_view_celebrate.gd`, `tests/visual/celebrate_after_getup_test.gd` (a real dive touchdown; captures `celebrate-getting-up`, `celebrate-after-getup`; 91 frames of dancing while down before the fix).
-- Quick chat: `src/game/components/quick_chat.gd`, `src/net/quick_chat_presets.gd`, and the team relay in `src/net/net_session.gd`.
+- Quick chat: `src/game/components/quick_chat.gd`, `src/net/quick_chat_presets.gd`, and the packets in `src/net/quick_chat_net.gd` (`NetSession.quick_chat`).
 - Name handling: `src/ui/settings_store.gd` (`clean_name`), `src/net/lobby.gd` (`set_name`).
 - Parties, lobby and browser code and tests: see [online.md](online.md#code-and-tests).
 

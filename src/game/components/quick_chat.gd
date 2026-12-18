@@ -27,8 +27,8 @@ func _ready() -> void:
 	line.hide()
 
 func attach(session) -> void:
-	session.quick_chat_requested.connect(relay)
-	session.quick_chat_received.connect(receive)
+	session.quick_chat.requested.connect(relay)
+	session.quick_chat.received.connect(receive)
 
 func on_configure() -> void:
 	_last_send.clear()
@@ -70,7 +70,7 @@ func release_wheel(chat: bool) -> void:
 		ctx.do_action({"a": "emote", "e": choice})
 	elif not ctx.picking_play() and not ctx.series.is_final():
 		if ctx.is_client():
-			ctx.net.send_quick_chat(choice)
+			ctx.net.quick_chat.send(choice)
 		else:
 			relay(ctx.controlled_id, choice)
 
@@ -90,7 +90,7 @@ func relay(athlete_id: int, choice: String) -> bool:
 		for peer in ctx.net.peer_athlete:
 			var teammate = ctx.world.get_athlete(ctx.net.peer_athlete[peer])
 			if teammate != null and teammate.team == sender.team:
-				ctx.net.send_quick_chat_line(peer, athlete_id, preset)
+				ctx.net.quick_chat.send_line(peer, athlete_id, preset)
 	var local = ctx.world.get_athlete(ctx.my_id)
 	if local != null and local.team == sender.team:
 		receive(athlete_id, preset)

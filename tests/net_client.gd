@@ -198,12 +198,12 @@ func _on_welcome(id: int) -> void:
 	if first_team < 0:
 		first_team = main.world.get_athlete(id).team
 		if not host_loss:
-			main.net.quick_chat_received.connect(func(by, preset):
+			main.net.quick_chat.received.connect(func(by, preset):
 				if by == id:
 					quick_chat_echoes.append(preset))
-			main.net.send_quick_chat("invalid")
-			main.net.send_quick_chat("nice_catch")
-			main.net.send_quick_chat("my_bad")
+			main.net.quick_chat.send("invalid")
+			main.net.quick_chat.send("nice_catch")
+			main.net.quick_chat.send("my_bad")
 
 func _on_event(n: String, _d: Dictionary) -> void:
 	if n == "snap":
