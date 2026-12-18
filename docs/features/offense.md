@@ -86,7 +86,9 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
 - **Aim-zoom (#109):** while you hold the throw the camera FOV narrows with the charge, from 65° to 45° at full power,
   so the longest throws zoom in furthest. It eases (`1 - exp(-8·dt)`) and returns to 65° on release
   (`main.gd aim_zoom_fov`, `AIM_ZOOM_FOV`). A Settings FOV (#25) scales both ends by the same ratio.
-- A ground reticle and a 24-dot arc preview show where the ball will come down while you can throw.
+- A ground reticle marks the spot under the descending catch-height crossing (#107). The 24-dot arc shows
+  the pass path. An out-of-range target puts the ring short of the requested spot, where the pass can reach.
+  In Chaosball, the preview uses the lighter gravity and shows the unobstructed flight before a wall rebound.
 - Once a pass is in flight, eligible receivers and defenders see a ground marker at the predicted landing point
   (#108). The thrower sees the pre-throw preview. A private-lobby host can toggle the in-flight pass marker.
 - **Other carriers** (an RB behind the line after a handoff) use the orbit camera: mouse X orbits, mouse Y sets the aim
@@ -110,6 +112,10 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
 ### Catching
 - Automatic. Candidates are eligible players within `CATCH_RADIUS` (1.2 yd) while the ball is between
   `CATCH_MIN_HEIGHT` and `CATCH_MAX_HEIGHT` (0.3 to 2.6 yd). C and OL are ineligible; the thrower can't catch his own pass.
+- In offline Classic matches, hold **left click**, the **Throw** key, or **RT** during a released pass to reach
+  (#821). It adds 0.5 yd of catch reach while you run at 80% of your normal speed. Your athlete extends their
+  hands toward the ball. Release to run at full speed with the automatic catch radius. The passer's throw
+  control works as usual. Online input and the held pose in replays are tracked in #822, bot use in #823.
 - The ball can't be caught or touched for its first `MIN_PASS_TRAVEL` (2.5 yd).
 - Defenders can contest from `CONTEST_MARGIN` (0.35 yd) further away. Beyond the short-tip window, a contested
   ball keeps flying while it closes on the nearer athlete. A receiver who beats the
@@ -181,8 +187,10 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
   The center's feet can move into the blocking assignment as the arms return to the
   normal pose. Keeping the hand offset in presentation lets online viewers follow the
   interpolated ball while preserving the existing possession tick. The 3v3 snap is instant.
-- Aim point plus solved arc over homing passes or golf-style angle/power. The aim arc previews the throw. The
-  in-flight marker calls the same ballistic time-to-height helper with the live ball's position and velocity.
+- Aim point plus solved arc over homing passes or golf-style angle/power. The preview uses the release velocity
+  from `passing.gd`, including motion for POV. The solver receives the requested target and the ring follows
+  its calculated trajectory. The in-flight marker uses the same ballistic time-to-height helper
+  with the live ball's position and velocity.
 - Charged power was removed in the live-controls rework, then came back for the QB with Gridiron-style POV aiming:
   look sets direction and height, the hold sets distance. Non-QB carriers still throw on press at fixed power.
   POV throws add `THROW_INHERIT` (30%) of the QB's velocity (`world.gd throw_dir`); target-aimed player and bot
@@ -190,7 +198,8 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
 - Aim-zoom follows the charge rather than a separate zoom button (Gridiron zooms on right click; right click is
   block here). Charge is distance, so the zoom is tightest exactly when the target is far away. A fixed zoom on any
   hold would have hidden the near field on short, quick throws.
-- Reach-volume catching over physics collision: deterministic and server friendly. A catch button is #9.
+- Reach-volume catching keeps the outcome deterministic. Holding reach in offline Classic trades foot speed
+  for a wider catch window (#821), so you can choose when to commit without needing a single-frame tap.
 - The contest waits for the nearest athlete's best contact sample. That gives a receiver or defender who lined
   up with the pass a chance to beat the contest margin before an ordinary-reach breakup is called (#339).
 - The first 2.5 yd give the passer room to release in traffic. From there through 5 yd a reachable defensive
@@ -218,6 +227,6 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
   and snap), capture `qb-motion` in `tests/visual/qb_motion_test.gd`.
 
 ## Open issues
-- #9 C07 Catch rules: reach input (#247); the jump-catch blend (#361) shipped
+- #9 C07 Catch rules: online reach and replay poses (#822), bot reach (#823)
 - #10 C09 Offense depth: formations, audibles, hot routes, pre-snap motion
 - #11 C10 Throw readability: landing marker, aim-zoom (aim-zoom shipped as #109)
