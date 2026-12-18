@@ -722,7 +722,7 @@ func start_rematch(moves: Dictionary = {}) -> void:
 ## Ctrl held on release = lob (high arc; catch your own pass in Chaosball).
 var lob_override = null
 func lob_held() -> bool:
-	return lob_override if lob_override != null else Input.is_key_pressed(KEY_CTRL)
+	return lob_override if lob_override != null else MatchInput.held(KEY_CTRL, get_node_or_null("/root/Launch"))
 
 ## All human actions go through here: local authority offline/host, sent to server as client.
 func do_action(action: Dictionary) -> bool:
@@ -1312,12 +1312,7 @@ func set_controlled(id: int) -> void:
 func read_input() -> Vector2:
 	if input_override != null:
 		return input_override
-	var v := Vector2.ZERO
-	if Input.is_key_pressed(KEY_W): v.y += 1
-	if Input.is_key_pressed(KEY_S): v.y -= 1
-	if Input.is_key_pressed(KEY_D): v.x += 1
-	if Input.is_key_pressed(KEY_A): v.x -= 1
-	return screen_to_field(v)
+	return screen_to_field(MatchInput.movement(get_node_or_null("/root/Launch")))
 
 ## Keyboard/stick input is screen-relative: W is "up the screen", so turn it with
 ## the camera (on defense the camera faces the other way down the field).

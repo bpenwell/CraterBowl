@@ -11,12 +11,12 @@ for a moment. All movement is camera-relative.
 ## How it plays
 
 ### Controls
-Defaults from `src/ui/controls.gd`; every keyboard action can be rebound in Settings.
+The table lists the defaults from `src/ui/controls.gd`. Rebind keyboard movement and Sprint in Settings. Held actions follow the selected keys (#824).
 
 | Action | Keyboard / mouse | Gamepad |
 |---|---|---|
 | Move | W A S D (camera-relative) | left stick |
-| Sprint | Shift | LT or L3 |
+| Sprint | Shift | L3 |
 | Dash (needs a charge) | R | D-pad down |
 | Spin left / right | Q / E | X / Y |
 | Dive tackle | F | B |
