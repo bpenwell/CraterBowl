@@ -127,7 +127,7 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   `--difficulty=easy|normal|hard`. `main.configure` hands it to `AI.set_difficulty`. Queue (matchmade) matches stay Normal.
 - **Host-side only.** Bots run on the host, so clients never see the level and the wire is unchanged (no `Protocol.VERSION` bump).
   Every bot in the match plays at the level, teammates of humans included.
-- **Normal is the pre-#264 bots, bit for bit** (every knob reads the old constant; Normal never jams, #35, and its
+- **Normal keeps the pre-#264 knob values** (every #264 knob reads the old constant; Normal never jams, #35, and its
   `release` only answers a human's jam). `AI.profiles` holds one profile per team,
   so tests can put two levels on the field. Profiles live in `src/sim/bot_difficulty.gd`:
 
@@ -140,6 +140,7 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 | `zone_squeeze` (coverage) | 0 | 0 | 0.2 | zone landmark shaded 20 % toward the nearest receiver within 8 yd |
 | `chasers` (coverage) | 1 | 2 | 2 | defenders per side who break on a thrown ball |
 | `moves` (carrier, #208) | 0.5 | 1 | 1.5 | scales how often a bot carrier spins or dashes away from a dive |
+| `mirror_delay` / `mirror_miss` (linemen, #838) | 0.18 s / 40% | 0.12 s / 25% | 0.08 s / 10% | reaction time and miss chance when a rusher jukes in a grab |
 | `jam` (press, #35) | 0 | 0 | 0.15 | share of plays a bot CB jams a receiver at the line |
 | `release` (press, #35) | 0 | 0.5 | 0.75 | share of jam windups a bot receiver dashes through |
 
