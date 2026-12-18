@@ -14,6 +14,7 @@ const AI := preload("res://src/sim/ai.gd")
 const Huddle := preload("res://src/sim/huddle.gd")
 const Protocol := preload("res://src/net/protocol.gd")
 const T := preload("res://src/sim/tuning.gd")
+const Codec := preload("res://src/net/snapshot_codec.gd")   # the snapshot wire format (#164)
 const R := Athlete.Role
 const DT := Tick.DT
 
@@ -236,7 +237,7 @@ func test_snapshots_tell_clients_about_the_huddle() -> void:
 	var w := host.world
 	assert_true(Protocol.apply_action(host, w.find_role(0, R.QB).id, {"a": "formation", "f": World.Formation.TWINS_RIGHT}))
 	var client := _match(false)
-	Protocol.apply_snapshot(client, bytes_to_var(var_to_bytes(Protocol.encode_snapshot(host, 3))))
+	Protocol.apply_snapshot(client, Codec.decode(Codec.encode(Protocol.encode_snapshot(host, 3))))
 	var cw := client.world
 	assert_eq(cw.huddle, Huddle.IN)
 	assert_eq(cw.def_huddle, Huddle.IN)
@@ -244,6 +245,6 @@ func test_snapshots_tell_clients_about_the_huddle() -> void:
 	for i in w.athletes.size():
 		assert_true(cw.spot(cw.athletes[i]).distance_to(w.spot(w.athletes[i])) < 0.01, "client knows where %d lines up" % i)
 	w.snap()
-	Protocol.apply_snapshot(client, bytes_to_var(var_to_bytes(Protocol.encode_snapshot(host, 4))))
+	Protocol.apply_snapshot(client, Codec.decode(Codec.encode(Protocol.encode_snapshot(host, 4))))
 	assert_eq(cw.huddle, Huddle.NONE)
 	assert_eq(cw.def_huddle, Huddle.NONE)

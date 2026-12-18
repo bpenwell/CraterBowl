@@ -8,6 +8,41 @@ Machine for all entries so far: WSL2 Ubuntu 24.04, i7-11800H (16 threads), RTX 3
 
 ---
 
+## 2026-12-13 — headless scene timing and CPU contention (#879)
+
+WSL2 on the i7-11800H, Godot 4.3 headless, clean `origin/main` at `3effdb4`.
+The shipping workload uses 7v7, 7,200 sim ticks, and 2,400 scene frames. Four standalone
+runs measured scene p50 **4.185, 4.598, 4.296, and 4.402 ms** with one-minute load
+averages **0.62, 0.79, 0.84, and 1.04**.
+
+The controlled comparison pinned Godot to logical CPU 0. The middle run shared that CPU
+with one busy process. The workload reported 868 scene nodes and object-growth windows
+of `71,0` on all seven runs.
+
+| Pinned run | Sim p50 (µs) | Scene p50 (ms) | Scene p99 (ms) | Godot CPU share | Load 1 min |
+|---|---:|---:|---:|---:|---:|
+| Alone | 333 | 3.586 | 6.935 | 99% | 0.66 |
+| Shared CPU | 345 | 8.464 | 18.768 | 50% | 0.74 |
+| Alone again | 357 | 3.940 | 7.257 | 99% | 1.37 |
+
+The experiment reproduced the 8 ms budget failure with the same executable workload.
+The original 8.134 ms failure and 6.638 ms standalone pass recorded wall-clock timing.
+A failed gate now includes workload counts and available host load to help compare runs.
+## 2026-12-10 — net-01: binary snapshots and a 15 Hz idle rate (#164 phase 1)
+Machine: Windows 11 desktop, Godot 4.3 headless (not the WSL box above). Bench: `tools/snapshot_bench.gd`
+(AI vs AI 7v7/5v5/3v3, classic rules, seed 1234, 2 simulated minutes each, 1 ack, + 1 raw byte).
+
+| 7v7 | before (protocol 34) | after (protocol 35) |
+|---|---|---|
+| avg snapshot | 1202 B | 395 B (397 B LIVE only) |
+| egress per client | 36.1 KB/s | 8.8 KB/s |
+| worst case (`test_protocol.gd`) | 1249 B | 457 B |
+
+5v5 1043 → 307 B, 3v3 881 → 212 B. How: `src/net/snapshot_codec.gd` (int16 cm positions, heading byte,
+varint bit-field ints) and `src/net/snapshot_rate.gd` (15 Hz outside LIVE, every phase change sent at once). Layout and error bounds:
+`docs/design/netcode.md` "Snapshot wire format". Guarded by `tests/test_snapshot_codec.gd` byte budgets
+(planted int32 positions: live 506 B > 420, red). Next: delta snapshots (follow-up issue).
+
 ## 2026-11-28 — perf-11: stumble ragdoll, upper body (#390)
 
 **Machine:** native Windows 11, RTX 3060 Ti, Vulkan Forward+, Godot 4.3, `--gfx=high`. This is not the WSL box above.

@@ -6,16 +6,20 @@ extends "res://tests/visual/harness.gd"
 ## YOU WIN, the final score and race time, REMATCH focused.
 ## `catch-duel-online-result` (#698): the same card on a private-lobby joiner, who has the rival:
 ## built through main's real client path (welcome -> _on_assigned) and fed the host's `duel`
-## events; YOU WIN from the rival's side, no buttons (the host calls the rematch).
+## events; YOU WIN from the rival's side, REMATCH focused (#735: it asks the host to restart), no
+## TRAINING GROUND. Enter (a real key event) on it sends the {"a": "rematch"} action to the host.
 ## Reproducible: the sim runs at the fixed 60 Hz until the ball drops below DROP_Z (a sim
 ## condition), then the main scene stops processing and the camera is placed by hand.
 
 const DROP_Z := 4.0
 
-## A client NetSession with no host: sends go nowhere (main's client path sends a look and inputs).
+## A client NetSession with no host: sends go nowhere (main's client path sends a look and inputs);
+## the actions are kept for checks.
 class OfflineClient extends "res://src/net/net_session.gd":
-	func _send(_target: int, _msg: Dictionary, _reliable: bool) -> void:
-		pass
+	var acts := []
+	func _send(_target: int, msg: Dictionary, _reliable: bool) -> void:
+		if msg.get("k") == "act":
+			acts.append(msg["act"])
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -78,10 +82,19 @@ func _run() -> void:
 	game._on_world_event("duel", {"s": [12, 15], "w": 1, "o": true, "th": true, "t": 98.7})
 	await _settle(game)
 	check(o.down_l.text == "YOU 15 – 12 RIVAL  FIRST TO 15  1:38.7", "joiner's scorebug (%s)" % o.down_l.text)
-	check(r.panel.visible and r.headline.text == "YOU WIN" and r.line.text == "15 – 12  ·  1:38.7\nTHE HOST CAN CALL A REMATCH",
+	check(r.panel.visible and r.headline.text == "YOU WIN" and r.line.text == "15 – 12  ·  1:38.7",
 		"joiner's result card (%s / %s)" % [r.headline.text, r.line.text])
-	check(not r.rematch.visible and not r.training.visible, "no buttons on the joiner's card")
+	check(r.rematch.visible and r.rematch.has_focus() and not r.training.visible, "the joiner's card has REMATCH, focused (#735)")
 	await capture("catch-duel-online-result")
+	for pressed in [true, false]:   # a real key event: the focused REMATCH takes it
+		var ev := InputEventKey.new()
+		ev.keycode = KEY_ENTER
+		ev.physical_keycode = KEY_ENTER
+		ev.pressed = pressed
+		Input.parse_input_event(ev)
+		Input.flush_buffered_events()
+		await process_frame
+	check(net.acts.has({"a": "rematch"}), "Enter on the joiner's REMATCH asks the host (%s)" % str(net.acts))
 	finish()
 
 ## Place the camera behind the QB, sync the views and HUD once, freeze idle animations.
