@@ -135,6 +135,10 @@ var local_player: int:   # the local human's player id (main.LOCAL_PLAYER)
 	get: return _main.LOCAL_PLAYER
 var peer_installs: Dictionary:   # host: peer id -> install id (#102)
 	get: return _main.peer_installs
+var peer_looks: Dictionary:
+	get: return _main.peer_looks
+var lobby:
+	get: return _main.lobby
 var profile:   # this machine's Cosmetics profile (XP, achievements, install id)
 	get: return _main.profile
 var profile_path: String:
@@ -144,13 +148,17 @@ var leaderboard_path: String:
 var ranked_path: String:
 	get: return _main.ranked_path
 
+func sync_looks() -> void:
+	_main._sync_looks()
+
 ## Display name of whoever controls athlete `aid` ("Bot" for AI).
 func owner_name(aid: int) -> String:
 	return _main.owner_name(aid)
 
-## The player id seated on athlete `aid` (-1 = AI).
+## Match-stat identity for the human currently seated on athlete `aid`.
 func player_on_athlete(aid: int) -> int:
-	return _main._player_on_athlete(aid)
+	var peer_id: int = _main._player_on_athlete(aid)
+	return _main.net.stat_player(peer_id, aid) if _main.is_server() else peer_id
 
 ## This install's stable id (#102), minted on first use; persist_install_id() saves it with the profile.
 func install_id() -> String:

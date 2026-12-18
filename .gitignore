@@ -34,3 +34,4 @@ __pycache__/
 .net-lobbyloss.log
 .net-host5.log
 .net-duel.log
+.net-reconnect.log

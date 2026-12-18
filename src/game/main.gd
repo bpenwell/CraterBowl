@@ -350,7 +350,7 @@ func configure(size: int, practice: String = "", mode: String = "classic") -> vo
 	_start_series()
 	world.event.connect(_on_world_event)
 	stats = Stats.new()
-	stats.attach(world, owner_name, series, _player_on_athlete)
+	stats.attach(world, owner_name, series, ctx.player_on_athlete)
 	replay = Replay.new()
 	replay.attach(world)
 	replay.meta = {"size": match_size, "mode": match_mode}
@@ -595,7 +595,8 @@ func _print_leaderboards(pos: String) -> void:
 ## This install's stable id (#102): minted once, saved with the profile when a ranked result lands.
 func install_id() -> String:
 	if profile.install_id == "":
-		profile.install_id = Crypto.new().generate_random_bytes(8).hex_encode()
+		var launch = get_node_or_null("/root/Launch")   # one id per running app, saved or not (#843)
+		profile.install_id = launch.app_install_id() if launch else Crypto.new().generate_random_bytes(8).hex_encode()
 		install_id_unsaved = true
 	return profile.install_id
 
@@ -779,7 +780,7 @@ func host_options(args: Dictionary) -> Dictionary:
 
 func _ensure_net() -> void:
 	if net == null:
-		net = NetSession.new()
+		net = NetSession.new(ctx)
 		net.name = "Net"
 		add_child(net)
 
@@ -830,7 +831,7 @@ func _join_game(target: String, port: int, opts: Dictionary) -> void:
 		var d := InviteCode.decode(target)
 		target = d["ip"]
 		port = d["port"]
-	var err := net.join(target, port)
+	var err := net.join(target, port, get_node("/root/Launch").resume_tickets, install_id())
 	print("NET join %s:%d: %s" % [target, port, error_string(err)])
 	if err != OK:
 		_show_connection_failure.call_deferred(HOST_UNREACHABLE_STATUS)
@@ -1082,8 +1083,8 @@ func _on_assigned(aid: int) -> void:
 	predictor = Predictor.new()
 	set_controlled(aid)
 	print("NET assigned athlete %d" % aid)
-	# Our look goes to the host; we only show it once the host echoes it back.
-	net.send_action({"a": "look", "look": profile.equipped})
+	if not net.resumed:
+		net.send_action({"a": "look", "look": profile.equipped})
 
 ## Client: authoritative state in, then re-predict own athlete on top of it.
 func _on_snapshot(snap: Dictionary) -> void:
@@ -1863,7 +1864,7 @@ func _process(delta: float) -> void:
 		return
 	if in_lobby():
 		if is_client() and net.refused_reason != "":
-			hud.text = "COULDN'T JOIN THE MATCH\n%s%s" % [net.refused_reason, "" if net.version_refused else "\n\nAsk the host for a bigger match, or try again later."]
+			hud.text = "COULDN'T JOIN THE MATCH\n%s%s" % [net.refused_reason, "" if net.version_refused or net.rejoin_wait else "\n\nAsk the host for a bigger match, or try again later."]
 			return
 		var host_keys := LobbyControls.hint(lobby) if is_server() else ""
 		var role_key := "   [%s] preferred position" % Controls.hint("replay") if lobby.has_position_roles() else ""

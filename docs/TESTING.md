@@ -394,6 +394,11 @@ Notes:
 
 ## Driving gameplay from scripts
 
+The `reconnect_seat` visual case shares the live ENet reconnect driver with
+`scripts/net_test.sh` (`net_client.gd --seat-resume`). For the comparison, carry that test driver
+with `./scripts/before_after.sh --carry=tests/flow/reconnect_driver.gd visual reconnect_seat`.
+The `reconnect_reservation` segment snaps through the real key and checks the bot's route.
+
 When a fixture manually updates the scene after a play call, use `main._render()` to refresh
 the route art and other render components through the normal hooks.
 

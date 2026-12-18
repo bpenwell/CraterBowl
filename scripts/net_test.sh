@@ -134,9 +134,16 @@ grep -E "NET (DUEL|OK|FAIL)" .net-duel.log .net-host5.log
 if [ $status -ne 0 ] || ! grep -q "NET DUEL HOST PASS" .net-host5.log; then
   show_logs .net-duel.log .net-host5.log; echo "NET TEST FAIL (duel)"; exit 1
 fi
+# #843: the host reserves a dropped seat, restores it on manual rejoin, and expires the ticket.
+timeout $((30 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_client.gd -- --seat-resume --port=$((PORT + 6000)) > .net-reconnect.log 2>&1
+status=$?
+grep -E 'NET (SEAT RESUME|FAIL)' .net-reconnect.log
+if [ $status -ne 0 ] || ! grep -q "NET SEAT RESUME PASS" .net-reconnect.log; then
+  show_logs .net-reconnect.log; echo "NET TEST FAIL (seat resume)"; exit 1
+fi
 # Any engine ERROR: fails, script errors included. Hosts end by kill_tree (no engine teardown, #622);
 # Clients quit normally; net_client.gd drains its sounds first, or one still playing leaks at exit (#659).
-for log in .net-client.log .net-hostloss.log .net-lobbyloss.log .net-version.log .net-late-join.log .net-carrier-drop.log .net-duel.log \
+for log in .net-client.log .net-hostloss.log .net-lobbyloss.log .net-version.log .net-late-join.log .net-carrier-drop.log .net-duel.log .net-reconnect.log \
     .net-host.log .net-host2.log .net-host3.log .net-host4.log .net-host5.log; do
   engine_errors "$log" && { echo "NET TEST FAIL: engine errors in $log"; exit 1; }
 done

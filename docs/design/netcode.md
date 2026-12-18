@@ -39,8 +39,26 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
 - `set_assignment(id, aid)` records `peer_athlete[id]` and sends `welcome`. `main.gd:_start_from_lobby`
   seats every lobby player (competitive: `roster.auto_assign_team` by the matchmaker's team split,
   keyed by the player's seat token, display name only as a fallback; else `auto_assign`; #59).
-- `_on_peer_disconnected`: removes from lobby, frees the athlete (`release_fn`), drops its input. The
-  slot goes back to a bot. There is no rejoin (#17).
+- `_on_peer_disconnected` removes the peer and drops their queued actions and input acknowledgements.
+  In football modes the roster reserves their athlete for a bot for 120 seconds of host time (#843).
+  In the lobby or 1v1 Catching the ordinary release path applies.
+- `seat_resume.gd` issues a random 128-bit ticket in the seated peer's reliable `welcome`. The client
+  caches it in memory by address and port and presents it in its next `hello` to that host.
+  After the version check, the host expires old reservations and restores a matching disconnected
+  seat before ordinary auto-assignment. A ticket held by a connected peer gets a `refused` message
+  with `rejoin_wait`, which tells the player to retry once the previous connection has closed.
+  Expired or unknown tickets follow ordinary auto-assignment.
+- The ticket rides in `hello` and `welcome`, so it alone doesn't open a seat: the reservation keeps the
+  dropped player's install id (the lobby `id` action, #102), and the returning `hello` must carry the same
+  `install`. A different or missing id is treated like an unknown ticket. A seat whose install id the
+  host never learned (a mid-match joiner) opens on the ticket alone and adopts the returning id. An
+  install id minted but not yet saved lives in the `Launch` autoload, so the rebuilt scene of a rejoin sends the same one.
+- While a seat is reserved, the bot's plays on that athlete book to the dropped player's stat identity
+  (`SeatResume.stat_player(owner, aid)` resolves the shared `RESERVED_OWNER`), so they return with the player.
+- A successful restore rotates the ticket and preserves the athlete, name, cosmetics, install ID,
+  and match-stat identity. The new ENet peer starts a fresh input sequence. Stable stat identities
+  are host-only so delayed play results and new stats credit the same player after reconnect.
+  A rematch clears disconnected reservations. The welcome and hello fields use protocol v35.
 - Client side, `join()` hooks `SceneMultiplayer.server_disconnected`. If the client wasn't refused (a refused
   client hangs up on purpose), `NetSession` emits `host_lost`, and `main.gd:_on_host_lost` calls
   `Launch.go_to_menu("Host disconnected")`. It keeps the match overview if the post-game had already started (#56).
@@ -53,7 +71,7 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
   `STALL_AFTER` (2 s) emits `host_stalled` (`src/game/link_banner.gd` shows "Connection to host lost…"),
   a packet after that emits `host_recovered`, and `DROP_AFTER` (4 s) goes through `_lose_host` →
   `host_lost` and closes the peer. `_lose_host` sends `host_lost` once per session, whether the watchdog or
-  ENet's `server_disconnected` gets there first. A reconnect (#17) would replace the `DROP_AFTER` branch.
+  ENet's `server_disconnected` gets there first.
   In the lobby (#175) the host has nothing to say while nothing changes, so `_beat_lobby` sends `hb` to
   its lobby players every `LOBBY_BEAT` (1 s) until the match starts; a client arms the same watchdog
   (`_host_beats`) once it hears one, with the same thresholds, and snapshots take over from the start.
@@ -63,12 +81,12 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
 
 | `k` | Direction | Delivery | Payload | Receiver checks |
 |---|---|---|---|---|
-| `hello` | C→S | reliable, ch 0, first message | `v` (protocol version, int), `build` (VERSION file, informational) | from a peer in `_awaiting_hello`, once; `P.version_refusal(v)` must be `""`, else `refuse(id, why, true)`. See [Version handshake](#version-handshake-165) |
+| `hello` | C→S | reliable, ch 0, first message | `v` (protocol version, int), `build` (VERSION file, informational), optional `resume` ticket and the `install` id it is bound to (#843) | from a peer in `_awaiting_hello`, once; `P.version_refusal(v)` must be `""`, else `refuse(id, why, true)`. See [Version handshake](#version-handshake-165) |
 | `in` | C→S | unreliable-ordered, ch 1, every tick | `dir`, `spr`, `seq`, `block` (Grab), `low` (Low, #517; built by `P.input_packet`) | sender has an athlete; `P.sanitize_input`; `seq` must exceed the last queued or consumed sequence |
 | `act` | C→S | reliable, ch 0 | `act` (action dict) | sender has an athlete; `P.is_action(act)` (Dictionary with a String `a`, else dropped); queued as `[peer, aid, act]`, fields validated when applied; ≤ 30/s per peer with `lact` (#55) |
 | `lact` | C→S | reliable, ch 0 | `act` = `{"a":"ready"}` / `{"a":"name","n":…}` / `{"a":"seat","s":…}` (queue matches, #59) / `{"a":"id","i":…}` (install id, 16–32 hex chars, #102) | sender is in `lobby.players` and the lobby is open; `act` is a Dictionary; ≤ 30/s per peer with `act` (#55) |
 | `refused` | S→C | reliable, ch 0 | `why` (reason text), `v` (server protocol version, only on a version mismatch) | from peer 1; cut to 120 chars. Client stores `refused_reason` (and `version_refused` when `v` is present), emits `refused`, closes its peer and ignores later packets |
-| `welcome` | S→C | reliable, ch 0 | `aid`, `size`, `mode`, `v` (host's protocol version, #224) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host (see [Version handshake](#version-handshake-165)); `aid` must index an athlete (3 in a `duel`, `NetSession.DUEL_ATHLETES`; that count also sizes the snapshot check), `size` is 3, 5 or 7 (default 7), and `mode` is classic (default), chaosball or duel (1v1 Catching, #698). Invalid fields leave the current assignment intact |
+| `welcome` | S→C | reliable, ch 0 | `aid`, `size`, `mode`, `v` (host's protocol version, #224), football `resume` ticket and `resumed` flag (#843) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host (see [Version handshake](#version-handshake-165)); `aid` must index an athlete (3 in a `duel`, `NetSession.DUEL_ATHLETES`; that count also sizes the snapshot check), `size` is 3, 5 or 7 (default 7), and `mode` is classic (default), chaosball or duel (1v1 Catching, #698). Invalid fields leave the current assignment intact |
 | `snap` | S→each seated peer (if connected: `_send` skips an id SceneMultiplayer doesn't know, #280) | unreliable-ordered, ch 1, 30 Hz | see Snapshots | from peer 1; tick `t` > last seen |
 | `ev` | S→each admitted peer | reliable, ch 0 | `n` (event name), `d` | from peer 1; `d` forced to Dictionary |
 | `lobby` | S→each admitted peer | reliable, ch 0 | `s` = `lobby.to_dict()`, with host settings including booleans `pass_marker` (#108) and `opponent_names` (#505); `v` (host's protocol version, #317) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host as on `welcome`; `s` is a Dictionary |
@@ -524,11 +542,9 @@ a mistyped `enq.mode` or lobby `code`/`size` is refused. Test: `tests/test_mm_wi
 - Clients validate snapshot shape and accept integer match XP from 0 through 10,000. Malformed
   achievement context or XP leaves the local profile untouched. The host remains the authority on
   match outcomes and awards. Ratings and leaderboards live only on the host's disk (#28).
-- No reconnect, leaver handling or forfeit (#17). Losing the host ends the session for a client: ENet's
-  `server_disconnected` or, in the lobby or the match, the host-silence watchdog (#86, #175: banner after
-  `STALL_AFTER` 2 s, drop after `DROP_AFTER` 4 s) emits `host_lost`, and the client returns to the menu
-  with "Host disconnected" (#56). A client that leaves
-  is replaced by a bot. See [Peer / athlete assignment](#peer--athlete-assignment).
+- Losing the host returns the client to the menu (#56). A client can manually rejoin a running
+  football match on the same host within the reconnect window (#843). Host migration, client restart
+  recovery, leaver handling and forfeits are tracked by #17. See [peer assignment](#peer--athlete-assignment).
 - Prediction covers the local athlete's free movement only (#45). No snapshot deltas or compression.
 - No message rate limits on game or matchmaker sockets.
 

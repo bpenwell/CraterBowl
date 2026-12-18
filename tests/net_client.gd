@@ -115,6 +115,7 @@ var lost_hitch := -1.0      # own_hitch when host_lost fired
 var lost_silence := -1.0    # the watchdog's own clock (host_silence) when host_lost fired
 var _frame_us := -1         # wall clock of the previous process frame
 var _quitting := false
+var reconnect_test := false
 const NetSession := preload("res://src/net/net_session.gd")
 const HOST_LOSS_SLACK := 0.75   # s over DROP_AFTER: frame granularity + the kill landing mid-gap
 const QUIET_LOBBY := NetSession.DROP_AFTER + 1.0   # s nothing changes in the lobby before the kill (#175)
@@ -224,6 +225,10 @@ func _on_event(n: String, _d: Dictionary) -> void:
 			"network match summary credits the original thrower's 20 yards on the fumbled completion")
 
 func _initialize() -> void:
+	reconnect_test = OS.get_cmdline_user_args().has("--seat-resume")
+	if reconnect_test:
+		_run_reconnect_test.call_deferred()
+		return
 	host_loss = OS.get_cmdline_user_args().has("--host-loss")
 	in_lobby = OS.get_cmdline_user_args().has("--in-lobby")
 	main = load("res://scenes/main.tscn").instantiate()
@@ -231,8 +236,19 @@ func _initialize() -> void:
 	if host_loss:
 		current_scene = main   # like a real launch, so Launch.go_to_menu swaps it out
 
+func _run_reconnect_test() -> void:
+	var port := 30000 + randi() % 2000
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--port="):
+			port = int(arg.get_slice("=", 1))
+	var driver := preload("res://tests/flow/reconnect_driver.gd").new()
+	if await driver.run(self, port, check):
+		await driver.check_expiry()
+	print("NET SEAT RESUME " + ("PASS" if ok else "FAIL"))
+	await _quit_quietly(0 if ok else 1)
+
 func _physics_process(_dt: float) -> bool:
-	if _quitting:
+	if _quitting or reconnect_test:
 		return false
 	f += 1
 	if host_loss:
