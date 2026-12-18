@@ -20,6 +20,7 @@ var engaged_with := -1   # id of blocker (on defender) or defender (on blocker)
 var engage_t := 0.0
 var immune_t := 0.0
 var blocking := false
+var reaching := false
 var move_charge := 2.0
 var move_t := 0.0
 var spin_move := false
@@ -157,6 +158,7 @@ func reset_state() -> void:
 	engage_t = 0.0
 	immune_t = 0.0
 	blocking = false
+	reaching = false
 	move_t = 0.0
 	jump_t = 0.0
 	jump_chain_t = 0.0
@@ -229,4 +231,5 @@ func step(input: Vector2, wants_sprint: bool, dt: float, wants_block := false, s
 		move_t = maxf(0.0, move_t - dt)
 		last_sprinting = false
 		return
-	super.step(input, wants_sprint, dt, blocking, speed_scale * stumble_scale * burst)
+	var reach_scale := T.CATCH_REACH_SPEED_SCALE if reaching else 1.0
+	super.step(input, wants_sprint, dt, blocking, speed_scale * stumble_scale * burst * reach_scale)
