@@ -114,6 +114,9 @@ Under Git Bash, `smoke.sh` guards and cleans `$APPDATA/crater-bowl`, because Win
 `scripts/net_test.sh` gives its host and client fresh profile files on every run, including
 standalone runs on Windows. This keeps achievements from previous runs out of the match XP
 assertion (#419).
+The carrier-disconnect case (#842) uses a real ENet joiner and a host in one process. It queues a
+movement command, closes the connection while that player holds the live ball, and checks that
+the host clears the peer input and the bot finishes the down.
 Its host-loss case SIGKILLs the host godot under `timeout` with `kill_tree` (`scripts/wait_lib.sh`): `pkill -9 -P` on
 Linux/WSL/CI, and `taskkill //F //T` on timeout's Windows pid (`/proc/<pid>/winpid`) under Git Bash,
 which ships no `pkill`. The old bare `pkill` failed there with "command not found", hidden by

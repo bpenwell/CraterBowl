@@ -24,6 +24,8 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 
 ### Private lobby (in the match scene, text HUD)
 - HUD: `PRIVATE MATCH LOBBY  Invite code: …`, settings, seats taken (`6/6 players`) and names (✓ = ready).
+  The lobby text wraps within the viewport so full 7v7 rosters stay visible, with each ready mark
+  attached to its name (#870).
 - **Enter** toggles ready. The host can press **3/5/7** for team size, **M** to cycle classic / Chaosball / 1v1 Catching (#698, 2 seats: [training.md](training.md#1v1-catching-23)), and **H** for the quarter length. Every match plays four quarters (#130); defaults are 7v7 and 2.5-minute quarters. See [clock rules](rules.md#clock-srcsimclockgd) for the duration choices.
 - Any settings change un-readies everyone except the host.
 - Hosting from the menu with Chaosball selected opens the lobby in Chaosball 3v3, whatever size was picked (`--host --mode=chaosball` does the same). The host can still press **M** to switch back to classic (#74).
@@ -32,8 +34,8 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 - The host can press **O** for "Show opponent names" (#505). On by default; off means the name tags over the other
   team's athletes show no name on every machine (teammates' names stay). It travels in the lobby state like the
   pass marker (`Lobby.settings["opponent_names"]`, `Protocol.VERSION` 28 → 29), and a host without it reads as on.
-  Name tags read it through `GameContext.shows_name(id)`; the tags themselves are #504, and streamer mode (#25)
-  will hide opponents' names locally in that same function.
+  The on-field tags (#504) read it through `GameContext.shows_name(id)`. Streamer mode (#25) will hide
+  opponents' names locally in the same function.
 - Starts automatically when **every player is ready and at least 2 are present**. A host alone can't start a private match.
 - **Seats are capped at the match size** (both teams' slots: 3v3 = 6, 5v5 = 10, 7v7 = 14 players, host included; #54). A joiner beyond that is turned away and their screen shows `COULDN'T JOIN THE MATCH` with the reason (`Lobby full: 3v3 seats 6 players`). Nobody waits in a lobby they can never play from. There are no spectators yet (#20).
 - **The host can't shrink the match below the players already present.** Pressing 3/5 or M (Chaosball is 3v3) with too many players is refused, and the host lobby shows why (`Can't switch to 3v3: 7 players here, 6 seats. Someone has to leave first.`). Nobody is kicked. Growing the match is always allowed.
@@ -43,7 +45,11 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 ### Team and position online
 - Humans are seated automatically: each joins the team with fewer humans and takes the first free slot in priority order (QB/LB, WR/CB, WR/CB, RB/S, C/DL, OL/DL, OL/S).
 - Queue matches seat players on the matchmaker's team split, matched by a random per-queue seat token, so two players with the same name each get their own seat on their drafted team (#59). Older clients without a token are matched by name.
-- Online players keep their host-assigned athlete during the match. Pre-match role preferences and QB voting are tracked in #18.
+- In the football lobby, press **V** on a keyboard or **Back** on a controller (the Replay binding) to cycle your preferred position (#855).
+  The lobby shows each player's selection and ready mark. The choices come from the current roster, and a size change
+  clears a position that no longer fits. Everyone starts at **Any**. 1v1 Catching has its own roles.
+- Online players keep their host-assigned athlete during the match. Private selection (#856), public QB voting (#857),
+  and confirmed huddle swaps (#858) build on the lobby preferences.
 
 ### Queues (`src/net/matchmaker.gd`)
 | Rule | Casual | Competitive (Ranked) |
@@ -87,7 +93,9 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 - Not yet: rematch in ranked matches, waiting on an owner decision (rated, unrated, or back to the queue: #736).
 
 ### Disconnects
-- **A client leaves (host side):** in the lobby they're removed. In a match their slot is released and a bot plays that athlete for the rest of the match.
+- **A client leaves (host side):** in the lobby they're removed. In a match the host clears their queued input
+  and releases the seat to a bot. If that athlete holds the ball, the bot keeps possession and continues the
+  same down. The network and rendered carrier-disconnect tests cover a live takeover through a touchdown (#842).
 - **Host leaves or crashes (#56):** the client goes back to the menu, and the footer status reads **Host disconnected**. This works in the lobby or mid-match. If the match already ended (FINAL hold or Players of the Game), the game overview is kept. A host that quits cleanly is noticed right away. In the match or the lobby, a crashed or unreachable host is noticed by silence (#86, #175): after **2 s** with nothing from the host a **Connection to host lost…** banner shows at the top with a countdown, it clears if the host is heard again, and after **4 s** the client goes to the menu. Measured 2026-11-26 on WSL localhost with a SIGKILLed host: host_lost 4.0 s after the last snapshot, menu up at 4.2 s (was 5.8-9.7 s at ENet's peer timeout). In the lobby the host sends a heartbeat every second, so a quiet lobby never trips it; measured 2026-12-03 on Windows 11 localhost with the host SIGKILLed in a lobby: host_lost 4.0 s after its last packet. There is no reconnect or host migration (#17).
 - **Esc menu online:** the match keeps running (no pause). Leave match closes the connection.
 - **Unreachable host or matchmaker:** an initial connection failure returns the player to the menu. The footer says **Couldn't reach the host** or **Couldn't reach the matchmaker**. This covers both connection setup errors and ENet timeouts.
@@ -102,7 +110,9 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 - **Invite code = address.** No server is needed to resolve codes. The downside is that a code changes whenever the host's IP or port does.
 - **Queue matches start only with the full matched group** (`Lobby.expected`), so no one is seated by a bot because they joined late.
 - **The deadline ends the host order (#308).** The matchmaker re-queues the waiting players immediately. A recovered host searches again with its existing connection. Accepting a late invite code would keep the waiting players reserved longer or risk interrupting a new match. See [pending hosts](../design/matchmaking.md).
-- **No team or position changes online.** The old team/slot requests are rejected rather than kept as an online position-selection API ahead of #18.
+- **A lobby preference is shared before ready-up.** The roster derives the available roles from the match size.
+  The Replay binding gives the text lobby a keyboard and controller control using its existing input path.
+  Seat selection and votes have separate rules under #18.
 - Teams come from the party-aware `unit_teams`.
 - **Co-op vs bots is a queue mode, not a fallback (#263).** It reuses the `enq` message (a new `mode` value), host election, seat tokens and the #303/#308 host-failure path, so the host needed no new seating code: drafting everyone to team 0 is enough, because every unowned slot is already a bot. Rejected: a client-only "start offline vs bots if nobody comes" (it can never pick up a second human), and letting casual fall back to bots after a long wait (players who queued for PvP would get bots, and casual's meaning would depend on the hour). 5 s, not casual's 8 s: nobody waits for opponents, so the wait only gathers friends and strangers who queued at nearly the same moment. Humans are capped at one side; a sixth 5v5 queuer starts the next coop match rather than taking a bot's seat on the other team. No `Protocol.VERSION` bump: the message shape is unchanged, and a matchmaker from before #263 answers `queued ok=false` for `coop` (the client ignoring that reply today is #494).
 - **Host loss is a client-side silence watchdog, not a shorter ENet timeout (#86).** The host streams 30 snapshots/s in a match, so 2 s of silence already means trouble. `NetSession.watch_host` warns at `STALL_AFTER` (2 s) and gives up at `DROP_AFTER` (4 s); any packet from the host resets it, so a lag spike shorter than 4 s shows the banner and then carries on. Rejected: lowering `ENetPacketPeer.set_timeout` on the server peer. ENet's drop is final (no warning, no recovery) and depends on retransmit backoff (it measured anywhere from 5.8 s to 9.7 s for the same kill), and the watchdog leaves a clean seam for #17: a "reconnecting…" grace window replaces the `DROP_AFTER` branch. The clock is wall time, but one frame counts at most `SILENCE_STEP_MAX` (0.25 s), so a hitch on the client's side (loading, a debugger) isn't blamed on the host. The cost: a client running below ~4 FPS detects more slowly (seen in the llvmpipe visual test). 4 s rather than 3 s because Wi-Fi roams and brief route flaps run 1-3 s; ENet keeps the link through those, so dropping a live match for one would be worse than waiting 1 s longer for a dead host.
