@@ -45,7 +45,11 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 ### Team and position online
 - Humans are seated automatically: each joins the team with fewer humans and takes the first free slot in priority order (QB/LB, WR/CB, WR/CB, RB/S, C/DL, OL/DL, OL/S).
 - Queue matches seat players on the matchmaker's team split, matched by a random per-queue seat token, so two players with the same name each get their own seat on their drafted team (#59). Older clients without a token are matched by name.
-- Online players keep their host-assigned athlete during the match. Pre-match role preferences and QB voting are tracked in #18.
+- In the football lobby, press **V** on a keyboard or **Back** on a controller (the Replay binding) to cycle your preferred position (#855).
+  The lobby shows each player's selection and ready mark. The choices come from the current roster, and a size change
+  clears a position that no longer fits. Everyone starts at **Any**. 1v1 Catching has its own roles.
+- Online players keep their host-assigned athlete during the match. Private selection (#856), public QB voting (#857),
+  and confirmed huddle swaps (#858) build on the lobby preferences.
 
 ### Queues (`src/net/matchmaker.gd`)
 | Rule | Casual | Competitive (Ranked) |
@@ -106,7 +110,9 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 - **Invite code = address.** No server is needed to resolve codes. The downside is that a code changes whenever the host's IP or port does.
 - **Queue matches start only with the full matched group** (`Lobby.expected`), so no one is seated by a bot because they joined late.
 - **The deadline ends the host order (#308).** The matchmaker re-queues the waiting players immediately. A recovered host searches again with its existing connection. Accepting a late invite code would keep the waiting players reserved longer or risk interrupting a new match. See [pending hosts](../design/matchmaking.md).
-- **No team or position changes online.** The old team/slot requests are rejected rather than kept as an online position-selection API ahead of #18.
+- **A lobby preference is shared before ready-up.** The roster derives the available roles from the match size.
+  The Replay binding gives the text lobby a keyboard and controller control using its existing input path.
+  Seat selection and votes have separate rules under #18.
 - Teams come from the party-aware `unit_teams`.
 - **Co-op vs bots is a queue mode, not a fallback (#263).** It reuses the `enq` message (a new `mode` value), host election, seat tokens and the #303/#308 host-failure path, so the host needed no new seating code: drafting everyone to team 0 is enough, because every unowned slot is already a bot. Rejected: a client-only "start offline vs bots if nobody comes" (it can never pick up a second human), and letting casual fall back to bots after a long wait (players who queued for PvP would get bots, and casual's meaning would depend on the hour). 5 s, not casual's 8 s: nobody waits for opponents, so the wait only gathers friends and strangers who queued at nearly the same moment. Humans are capped at one side; a sixth 5v5 queuer starts the next coop match rather than taking a bot's seat on the other team. No `Protocol.VERSION` bump: the message shape is unchanged, and a matchmaker from before #263 answers `queued ok=false` for `coop` (the client ignoring that reply today is #494).
 - **Host loss is a client-side silence watchdog, not a shorter ENet timeout (#86).** The host streams 30 snapshots/s in a match, so 2 s of silence already means trouble. `NetSession.watch_host` warns at `STALL_AFTER` (2 s) and gives up at `DROP_AFTER` (4 s); any packet from the host resets it, so a lag spike shorter than 4 s shows the banner and then carries on. Rejected: lowering `ENetPacketPeer.set_timeout` on the server peer. ENet's drop is final (no warning, no recovery) and depends on retransmit backoff (it measured anywhere from 5.8 s to 9.7 s for the same kill), and the watchdog leaves a clean seam for #17: a "reconnecting…" grace window replaces the `DROP_AFTER` branch. The clock is wall time, but one frame counts at most `SILENCE_STEP_MAX` (0.25 s), so a hitch on the client's side (loading, a debugger) isn't blamed on the host. The cost: a client running below ~4 FPS detects more slowly (seen in the llvmpipe visual test). 4 s rather than 3 s because Wi-Fi roams and brief route flaps run 1-3 s; ENet keeps the link through those, so dropping a live match for one would be worse than waiting 1 s longer for a dead host.

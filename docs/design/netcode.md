@@ -262,6 +262,14 @@ new actions rejected as unknown, a different lobby shape).
   `Protocol.host_version_refusal` says the same from the client's side (`server is an older build`
   when the welcome has no `v`).
 
+### Lobby position preferences (#855)
+
+A connected lobby member sends the reliable `lact` action with `a = "role_next"`. The host cycles the
+sender's preference through the roles in the current football roster and broadcasts each
+`players[id]["role_preference"]` value in the lobby state. Any is the initial and fallback value.
+The action is available only before kickoff in a football lobby, and does not affect ready or seat
+assignment. The new lobby action and field advance `Protocol.VERSION` to 39.
+
 ### When to bump `Protocol.VERSION`
 
 Bump it by one, in the same PR, whenever a host and a client built from different commits could

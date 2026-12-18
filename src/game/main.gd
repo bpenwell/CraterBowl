@@ -1029,11 +1029,12 @@ func in_lobby() -> bool:
 		return net.my_athlete < 0
 	return false
 
-## Lobby input: Enter = ready. The host can select size, mode and quarter length (#130: always quarters).
 func lobby_key(keycode: int) -> void:
 	if is_client():
 		if keycode == KEY_ENTER:
 			net.send_lobby_action({"a": "ready"})
+		elif keycode == KEY_V and lobby.has_position_roles():
+			net.send_lobby_action({"a": "role_next"})
 		return
 	if LobbyControls.apply(lobby, LOCAL_PLAYER, keycode):
 		net.broadcast_lobby(lobby.to_dict())
@@ -1044,6 +1045,7 @@ func _step_lobby() -> void:
 	for la in net.take_lobby_actions():
 		match la[1].get("a", ""):
 			"ready": changed = lobby.toggle_ready(la[0]) or changed
+			"role_next": changed = lobby.cycle_role_preference(la[0]) or changed
 			"name": changed = lobby.set_name(la[0], str(la[1].get("n", ""))) or changed
 			"seat": peer_seats[la[0]] = str(la[1].get("s", "")).left(32)
 			"id":
@@ -1884,7 +1886,9 @@ func _process(delta: float) -> void:
 			hud.text = "COULDN'T JOIN THE MATCH\n%s%s" % [net.refused_reason, "" if net.version_refused else "\n\nAsk the host for a bigger match, or try again later."]
 			return
 		var host_keys := LobbyControls.hint(lobby) if is_server() else ""
-		var lobby_text := "PRIVATE MATCH LOBBY   Invite code: %s\n%s\n[%s] ready. Starts when everyone is ready.%s" % [lobby.code, lobby.summary(), Controls.hint("next"), host_keys]
+		var role_key := "   [%s] preferred position" % Controls.hint("replay") if lobby.has_position_roles() else ""
+		var lobby_text := "PRIVATE MATCH LOBBY   Invite code: %s\n%s\n[%s] ready. Starts when everyone is ready.%s%s" % [
+			lobby.code, lobby.summary(true), Controls.hint("next"), role_key, host_keys]
 		if is_server() and lobby.notice != "":
 			lobby_text += "\n" + lobby.notice
 		if is_server() and port_mapping_notice != "":
