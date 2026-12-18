@@ -14,7 +14,7 @@ var world
 var owner_fn: Callable     # athlete_id -> owner name ("Bot" for AI)
 var player_fn: Callable    # athlete_id -> current player id (-1 for AI)
 var lines := {}            # "owner|POS" -> {field: value}
-var athletes := {}         # athlete_id -> {"team", "pos", "owner", field: value} (players of the game)
+var athletes := {}         # athlete_id -> team, pos, owner, optional human_owner and stat fields (POTG)
 var award_stats := {}      # player id -> {field: value}, across positions
 var player_lines := {}     # player id -> {"POS": {field: value}}: your own post-game lines (#200)
 var _los := 0.0
@@ -60,8 +60,9 @@ func _add(aid: int, field: String, v: float = 1.0) -> void:
 	if aid < 0 or world.get_athlete(aid) == null:
 		return
 	var key := _key(aid)
-	_add_player_credit(key, _player_id(aid), field, v)
-	_add_athlete(aid, field, v, key.get_slice("|", 0))
+	var player := _player_id(aid)
+	_add_player_credit(key, player, field, v)
+	_add_athlete(aid, field, v, key.get_slice("|", 0), player)
 
 func _add_player_credit(key: String, player: int, field: String, value: float) -> void:
 	if not lines.has(key):
@@ -94,7 +95,7 @@ func _add_credit(credit: Dictionary, field: String, value: float = 1.0, record_o
 	var key: String = credit["key"]
 	_add_player_credit(key, credit["player"], field, value)
 	if record_owner or not athletes.has(aid):
-		_add_athlete(aid, field, value, key.get_slice("|", 0))
+		_add_athlete(aid, field, value, key.get_slice("|", 0), credit["player"])
 	else:
 		_add_field(athletes[aid], field, value)
 
@@ -110,14 +111,15 @@ static func _add_field(line: Dictionary, field: String, value: float) -> void:
 
 ## Same stat, keyed by the athlete itself. The owner is the last human who
 ## controlled it (a bot that a human took over is credited to the human).
-func _add_athlete(aid: int, field: String, v: float, owner: String) -> void:
+func _add_athlete(aid: int, field: String, v: float, owner: String, player: int) -> void:
 	var a = world.get_athlete(aid)
 	if not athletes.has(aid):
 		athletes[aid] = {"team": a.team, "pos": ROLE.get(a.role, "?"), "owner": "Bot"}
 		for f in FIELDS:
 			athletes[aid][f] = 0.0
-	if owner != "Bot":
+	if player >= 0 or owner != "Bot":
 		athletes[aid]["owner"] = owner
+		athletes[aid]["human_owner"] = true
 	_add_field(athletes[aid], field, v)
 
 func _on_event(n: String, d: Dictionary) -> void:
