@@ -2,6 +2,7 @@ extends "res://src/game/component.gd"
 ## Show the last recorded play ruling until the next snap.
 
 const Replay := preload("res://src/sim/replay.gd")
+const PlaySummary := preload("res://src/sim/play_summary.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const ArtMats := preload("res://src/game/art/materials.gd")
 const MAX_LENGTH := 160
@@ -52,7 +53,7 @@ func on_world_event(event: String, data: Dictionary) -> void:
 			_passer = _name_for(data.get("by", -1))
 		"catch":
 			_receiver = _name_for(data.get("by", -1))
-	if event in Replay.END_EVENTS or Replay.KICK_ENDS.has(event):
+	if event in Replay.END_EVENTS or PlaySummary.KICK_ENDS.has(event):
 		_carrier = _name_for(data.get("carrier", -1))
 		_ending = event
 		_recording_play = false
