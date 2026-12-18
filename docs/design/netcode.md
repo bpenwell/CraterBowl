@@ -268,7 +268,7 @@ A connected lobby member sends the reliable `lact` action with `a = "role_next"`
 sender's preference through the roles in the current football roster and broadcasts each
 `players[id]["role_preference"]` value in the lobby state. Any is the initial and fallback value.
 The action is available only before kickoff in a football lobby, and does not affect ready or seat
-assignment. The new lobby action and field advance `Protocol.VERSION` from 34 to 35.
+assignment. The new lobby action and field advance `Protocol.VERSION` to 39.
 
 ### When to bump `Protocol.VERSION`
 
