@@ -21,7 +21,9 @@ const LOCAL_PLAYER := 1      # the local human's player id (= host peer id onlin
 const Routes := preload("res://src/sim/routes.gd")
 const Controls := preload("res://src/ui/controls.gd")
 const MatchConfig := preload("res://src/sim/match_config.gd")
+const MatchInput := preload("res://src/game/match_input.gd")
 const Lobby := preload("res://src/net/lobby.gd")
+const LobbyControls := preload("res://src/game/lobby_controls.gd")
 const Drills := preload("res://src/sim/drills.gd")
 const CatchDuel := preload("res://src/sim/catch_duel.gd")   # 1v1 Catching (#23), practice kind "duel"
 const Stats := preload("res://src/sim/stats.gd")
@@ -285,9 +287,8 @@ func _ready() -> void:
 	if zl != null: zl.settings.apply_camera(self)   # saved zoom (#140), FOV, mouse sensitivity, POV aim (#25)
 	camera.fov = camera_fov
 	camera.make_current()
-	hud = Label.new()
+	hud = preload("res://src/game/match_status_label.gd").new()
 	hud.name = "HUD"
-	hud.position = Vector2(16, 16)
 	var layer := CanvasLayer.new()
 	layer.add_child(hud)
 	crosshair = Control.new()
@@ -473,16 +474,13 @@ func reset_aim() -> void:
 
 ## Sim velocity the ball would leave with right now (POV aim, current charge).
 func _pov_velocity(qb) -> Vector3:
-	return Passing.velocity_for(aim_dir(), launch_angle(), charge) + Vector3(qb.velocity.x, qb.velocity.y, 0) * T.THROW_INHERIT
+	return Passing.velocity_for(aim_dir(), launch_angle(), charge, qb.velocity)
 
 ## Aim point: POV = predicted landing spot; otherwise camera heading + mouse-set range.
 func _update_aim() -> void:
 	if pov_active():
 		var qb = world.get_athlete(controlled_id)
-		var from := Vector3(qb.position.x, qb.position.y, T.RELEASE_HEIGHT)
-		var v := _pov_velocity(qb)
-		var tf := Passing.time_to_height(v, from.z, T.CATCH_HEIGHT, world.gravity())
-		aim_point = Vector2(from.x + v.x * tf, from.y + v.y * tf)
+		aim_point = Passing.catch_landing(Passing.release_point(qb.position), _pov_velocity(qb), world.gravity())
 		return
 	if camera == null or not is_inside_tree() or DisplayServer.get_name() == "headless":
 		return
@@ -490,29 +488,24 @@ func _update_aim() -> void:
 	aim_point = player.athlete.position + forward * aim_distance
 
 func _update_arc() -> void:
-	var qb = world.get_athlete(controlled_id)
-	var show := can_pass() or can_kick()
-	reticle.visible = show
-	reticle.position = Vector3(aim_point.x, 0.05, -aim_point.y)
-	if not show:
+	var kick := can_kick()
+	reticle.visible = can_pass() or kick
+	if not reticle.visible:
 		for d in arc_dots:
 			d.visible = false
 		return
-	var from := Vector3(qb.position.x, qb.position.y, T.RELEASE_HEIGHT)
+	var qb = world.get_athlete(controlled_id)
+	var from := Passing.release_point(qb.position)
+	var gravity: float = world.gravity()
+	var spot := aim_point
 	var v: Vector3
-	if pov_active():
-		v = _pov_velocity(qb)
-	else:
-		v = Passing.solve_velocity(from, aim_point, T.PLAYER_PASS_POWER, world.gravity(), lob_held())
-	if can_kick():
-		from = Vector3(qb.position.x, qb.position.y, T.KICK_HEIGHT)
+	if kick:
+		from.z = T.KICK_HEIGHT
 		v = World.kick_velocity(world.kick_play, qb.position, aim_point, kick_power())
-	var tf := Passing.time_to_height(v, from.z, 0.0, world.gravity())
-	for i in ARC_DOTS:
-		var t := tf * float(i + 1) / ARC_DOTS
-		var p := from + v * t + Vector3(0, 0, -0.5 * world.gravity() * t * t)
-		arc_dots[i].position = Vector3(p.x, p.z, -p.y)
-		arc_dots[i].visible = true
+	else:
+		v = _pov_velocity(qb) if pov_active() else Passing.solve_velocity(from, aim_point, T.PLAYER_PASS_POWER, gravity, lob_held())
+		spot = Passing.catch_landing(from, v, gravity)
+	preload("res://src/game/aim_arc.gd").draw(reticle, arc_dots, from, v, gravity, spot)
 
 func _set_charging(on: bool) -> void:
 	if on and can_kick():
@@ -639,13 +632,7 @@ func _on_match_event(n: String, data: Dictionary) -> void:
 
 ## Display name, jersey number and cosmetics for each pick (sent to clients as-is).
 func _decorate_potg(picks: Array) -> Array:
-	for e in picks:
-		var aid: int = e["id"]
-		var lk: Dictionary = looks.get(aid, {})
-		e["name"] = "CPU" if e["owner"] == "Bot" else e["owner"]
-		e["number"] = int(lk.get("number", (aid % 90) + 10))
-		e["look"] = lk.duplicate()
-	return picks
+	return preload("res://src/game/potg_presentation.gd").decorate(picks, looks, stats.athletes)
 
 # --- post-game: FINAL hold -> players of the game -> lobby ------------------
 
@@ -720,8 +707,10 @@ func start_rematch(moves: Dictionary = {}) -> void:
 		seats.merge(net.peer_athlete)
 		net.broadcast_event("rematch", {"moves": moves})   # first: configure() sends the new match's looks
 	var quarter := series.clock.quarter_length
+	var mercy := series.mercy_enabled
 	var seq := predictor.seq
 	configure(match_size, "", match_mode)
+	series.mercy_enabled = mercy
 	series.clock.quarter_length = quarter
 	series.clock.reset()
 	predictor.seq = seq
@@ -1028,28 +1017,14 @@ func in_lobby() -> bool:
 		return net.my_athlete < 0
 	return false
 
-## Lobby input: Enter = ready. The host can select size, mode and quarter length (#130: always quarters).
 func lobby_key(keycode: int) -> void:
 	if is_client():
 		if keycode == KEY_ENTER:
 			net.send_lobby_action({"a": "ready"})
+		elif keycode == KEY_V and lobby.has_position_roles():
+			net.send_lobby_action({"a": "role_next"})
 		return
-	var changed := false
-	match keycode:
-		KEY_ENTER: changed = lobby.toggle_ready(LOCAL_PLAYER)
-		KEY_3: changed = lobby.set_setting(LOCAL_PLAYER, "size", 3)
-		KEY_5: changed = lobby.set_setting(LOCAL_PLAYER, "size", 5)
-		KEY_7: changed = lobby.set_setting(LOCAL_PLAYER, "size", 7)
-		KEY_M:
-			changed = lobby.set_setting(LOCAL_PLAYER, "mode", Lobby.MODES[(Lobby.MODES.find(lobby.settings["mode"]) + 1) % Lobby.MODES.size()])
-		KEY_I:
-			changed = lobby.set_setting(LOCAL_PLAYER, "pass_marker", not lobby.settings["pass_marker"])
-		KEY_O: changed = lobby.set_setting(LOCAL_PLAYER, "opponent_names", not lobby.settings["opponent_names"])   # #505
-		KEY_H:
-			var choices := Lobby.QUARTER_MINUTES
-			var i := (choices.find(lobby.settings["quarter_minutes"]) + 1) % choices.size()
-			changed = lobby.set_setting(LOCAL_PLAYER, "quarter_minutes", choices[i])
-	if changed:
+	if LobbyControls.apply(lobby, LOCAL_PLAYER, keycode):
 		net.broadcast_lobby(lobby.to_dict())
 
 ## Server: lobby tick — apply client lobby actions, start when everyone is ready.
@@ -1058,6 +1033,7 @@ func _step_lobby() -> void:
 	for la in net.take_lobby_actions():
 		match la[1].get("a", ""):
 			"ready": changed = lobby.toggle_ready(la[0]) or changed
+			"role_next": changed = lobby.cycle_role_preference(la[0]) or changed
 			"name": changed = lobby.set_name(la[0], str(la[1].get("n", ""))) or changed
 			"seat": peer_seats[la[0]] = str(la[1].get("s", "")).left(32)
 			"id":
@@ -1072,6 +1048,7 @@ func _start_from_lobby() -> void:
 	if not lobby.start():
 		return
 	configure(lobby.settings["size"], "", lobby.settings.get("mode", "classic"))
+	series.mercy_enabled = lobby.settings["mercy"] and drill == null
 	series.clock.quarter_length = lobby.settings["quarter_minutes"] * 60.0
 	series.clock.reset()
 	net.match_size = match_size
@@ -1524,15 +1501,8 @@ func _physics_process(delta: float) -> void:
 			charging = false   # sacked / crossed the line: the wind-up is lost
 	var launch := get_node_or_null("/root/Launch")
 	var local_input_blocked: bool = replay_active or (launch != null and launch.menu_open())
-	var my_input := {
-		"dir": Vector2.ZERO if local_input_blocked else read_input(),
-		"sprint": not local_input_blocked and (sprint_override if sprint_override != null else Input.is_key_pressed(KEY_SHIFT)),
-		# Grab (sim key `block`, #517): right mouse, or LT through Launch's pad layer.
-		"block": not local_input_blocked and (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-			or Input.is_key_pressed(Controls.PAD_ONLY_KEYS["grab"])),
-		"low": not local_input_blocked and Input.is_key_pressed(KEY_C),
-		World.HUMAN: true,
-	}
+	var my_input := MatchInput.read(read_input(), local_input_blocked, sprint_override,
+		net == null and drill == null and not picking_play() and not taunt_wheel.open, launch)
 	if in_lobby():
 		if is_server():
 			_step_lobby()
@@ -1884,6 +1854,7 @@ func _process(delta: float) -> void:
 		for b in drill.banners:
 			pres.overlay.show_drill_banner(b)
 		drill.banners.clear()
+	hud.set_lobby_layout(in_lobby() and not searching() and not replay_active)
 	if searching() and drill == null:
 		hud.text = queue_text() + "..."
 		return
@@ -1894,13 +1865,15 @@ func _process(delta: float) -> void:
 		if is_client() and net.refused_reason != "":
 			hud.text = "COULDN'T JOIN THE MATCH\n%s%s" % [net.refused_reason, "" if net.version_refused else "\n\nAsk the host for a bigger match, or try again later."]
 			return
-		var host_keys := ("\nHost: [3/5/7] size   [M] mode   [%s] quarter length   [I] pass marker   [O] opponent names" % Controls.hint("pitch")) if is_server() else ""
-		var lobby_text := "PRIVATE MATCH LOBBY   Invite code: %s\n%s\n[%s] ready. Starts when everyone is ready.%s" % [lobby.code, lobby.summary(), Controls.hint("next"), host_keys]
+		var host_keys := LobbyControls.hint(lobby) if is_server() else ""
+		var role_key := "   [%s] preferred position" % Controls.hint("replay") if lobby.has_position_roles() else ""
+		var lobby_text := "PRIVATE MATCH LOBBY   Invite code: %s\n%s\n[%s] ready. Starts when everyone is ready.%s%s" % [
+			lobby.code, lobby.summary(true), Controls.hint("next"), role_key, host_keys]
 		if is_server() and lobby.notice != "":
 			lobby_text += "\n" + lobby.notice
 		if is_server() and port_mapping_notice != "":
 			lobby_text += "\n\n" + port_mapping_notice
-		hud.text = lobby_text
+		hud.show_lobby(lobby_text)
 		return
 	var clock_txt: String = "%s%dv%d %s" % ["CHAOSBALL " if match_mode == "chaosball" else "", match_size, match_size, series.clock.label()]
 	if world.is_chaos():
@@ -1911,7 +1884,9 @@ func _process(delta: float) -> void:
 		clock_txt += " | PLAY %d" % series.play_clock_shown()
 	if series.is_final():
 		var w := series.winner()
-		hud.text = "FINAL: HOME %d - AWAY %d  %s\n%s" % [series.score[0], series.score[1], "TIE" if w < 0 else ("HOME WINS" if w == 0 else "AWAY WINS"),
+		hud.text = "FINAL%s: HOME %d - AWAY %d  %s
+%s" % [" · MERCY RULE" if series.mercy_ended else "",
+			series.score[0], series.score[1], "TIE" if w < 0 else ("HOME WINS" if w == 0 else "AWAY WINS"),
 			"\n".join(summary_lines) if not summary_lines.is_empty() else "(no stats)"] + awards.final_text()
 		return
 	phase_name = "HOME %d - AWAY %d | %s | %s | %s | %s" % [series.score[0], series.score[1], clock_txt, situation, side, phase_name]

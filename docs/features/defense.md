@@ -52,6 +52,9 @@ can't move at all before the snap. Tackling is in
 - **Ball in the air:** the two nearest defenders break to the landing point; other zone players hold their spots; man
   defenders play the receiver's hands without sprinting. At a longer contested catch, a defender who lines up
   squarely with the ball can intercept by winning the closest-contact margin. See [catching](offense.md#catching).
+- In offline Classic, hold **left click**, the **Throw** key, or **RT** during a pass to reach as a defender
+  (#821). The extra 0.5 yd applies to touches and clean interception reach. Reaching slows your run to 80%,
+  and short defensive tips still rule the pass incomplete.
 
 ### Pre-snap stance and roam
 - The defense first huddles past the ball while its call is picked; a defender roams only once his team's huddle
@@ -190,7 +193,8 @@ time against it. Rules in `src/sim/press.gd`, numbers in `tuning.gd` (`JAM_*`).
 - `src/game/art/los_barrier.gd` + `los_barrier.gdshader` — barrier view. `src/net/protocol.gd` — `defense`, `recall_call`, `snap` routing.
 - Tests: `tests/test_press.gd` (windup, jam, release, whiff, one try, who and when, bounded cost, bots),
   `tests/flow/segments/press_jam.gd` (Grab jams, R releases, through the real input),
-  `tests/visual/press_jam_test.gd` (`press-jam-windup`, `press-jam`), `tests/test_defensive_playbook.gd` (incl. the blitz look), `tests/visual/blitz_look_test.gd` (`blitz-look-edge`),
+  `tests/visual/press_jam_test.gd` (real Grab input on separate snaps for JAM, RELEASE, and WHIFF, #809),
+  `tests/test_defensive_playbook.gd` (incl. the blitz look), `tests/visual/blitz_look_test.gd` (`blitz-look-edge`),
   `tests/test_presnap_roam.gd` (offense lock, double-tap),
   `tests/visual/presnap_locks_test.gd`, `tests/visual/presnap_roam_hint_test.gd` (roam hint, stance pill), `tests/test_bots.gd` (man coverage, break on
   ball, press), `tests/test_turnovers.gd`, `tests/game_flow.gd` (Space on defense), `tests/net_client.gd`.

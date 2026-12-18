@@ -13,8 +13,13 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 - Slots are filled by humans first (`Roster.auto_assign`: the team with fewer humans, best free slot in
   priority order QB/LB, WR/CB, WR/CB, RB/S, C/DL, OL/DL, OL/S). Every unowned slot is driven by `src/sim/ai.gd`.
 - Online, the host runs all bots. On disconnect the host releases the slot and the bot resumes control.
+- **Players of the Game (#262):** bot standouts get original gamertags such as SiltRush and OrbitSweep.
+  Each roster athlete ID maps to a distinct, repeatable name for a full 7v7 match. The display name
+  appears on the spotlight card and in the match overview. A human standout keeps the name recorded
+  with their stats, including when a bot takes over that seat.
 - **Co-op vs bots queue (#263):** the Online tab's *Co-op vs bots* matchmaking puts every matched human (1 up to a
-  full side) on one team and leaves the whole other team to bots. It is never rated. Queue rules: [online.md](online.md#queues-srcnetmatchmakergd).
+  full side) on one team and leaves the whole other team to bots. Completed matches count toward each player's
+  [XP and levels](progression.md#xp-and-levels-srcsimcosmeticsgd). Queue rules: [online.md](online.md#queues-srcnetmatchmakergd).
 
 ### Pre-snap and play calling
 - Bots don't move pre-snap; bot defenders stay set (they never break stance).
@@ -70,8 +75,8 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   receivers with a clear early lane first (#613). The read projects the led pass and the defenders' current velocity.
   In 5v5 Classic, Normal and Hard QBs start their Slants read 0.75 s sooner against the built-in
   Cover 2. The earlier throw reaches the crossing route before the underneath zone closes.
-  In 7v7 Classic against built-in Cover 3, Normal and Hard QBs use that lane read on Slants, start it
-  0.75 s earlier and throw at 0.95 power (#755).
+  In 5v5 and 7v7 Classic against built-in Cover 3, Normal and Hard QBs use that lane read on Slants,
+  start it 0.75 s earlier and throw at 0.95 power (#755, #767).
   Against built-in Cover 1 in 3v3 Classic, Normal QBs throw Mesh at 0.95 power. On Slants they wait up
   to one more second to start the read, with the existing early release under pressure (#761).
 - **QB (run call):** hands off to the RB within `AI_HANDOFF_WINDOW` (1.5 s); linemen block toward the called lane.
@@ -122,7 +127,7 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   `--difficulty=easy|normal|hard`. `main.configure` hands it to `AI.set_difficulty`. Queue (matchmade) matches stay Normal.
 - **Host-side only.** Bots run on the host, so clients never see the level and the wire is unchanged (no `Protocol.VERSION` bump).
   Every bot in the match plays at the level, teammates of humans included.
-- **Normal is the pre-#264 bots, bit for bit** (every knob reads the old constant; Normal never jams, #35, and its
+- **Normal keeps the pre-#264 knob values** (every #264 knob reads the old constant; Normal never jams, #35, and its
   `release` only answers a human's jam). `AI.profiles` holds one profile per team,
   so tests can put two levels on the field. Profiles live in `src/sim/bot_difficulty.gd`:
 
@@ -135,6 +140,7 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 | `zone_squeeze` (coverage) | 0 | 0 | 0.2 | zone landmark shaded 20 % toward the nearest receiver within 8 yd |
 | `chasers` (coverage) | 1 | 2 | 2 | defenders per side who break on a thrown ball |
 | `moves` (carrier, #208) | 0.5 | 1 | 1.5 | scales how often a bot carrier spins or dashes away from a dive |
+| `mirror_delay` / `mirror_miss` (linemen, #838) | 0.18 s / 40% | 0.12 s / 25% | 0.08 s / 10% | reaction time and miss chance when a rusher jukes in a grab |
 | `jam` (press, #35) | 0 | 0 | 0.15 | share of plays a bot CB jams a receiver at the line |
 | `release` (press, #35) | 0 | 0.5 | 0.75 | share of jam windups a bot receiver dashes through |
 
@@ -144,6 +150,11 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   Hard v Normal 8-3 (+27), Normal v Easy 6-2 (+15). Without moves the same 16 spots gave 8-3 (+21), 6-4 (+3), 5-4 (−6).
   A per-snap probe while tuning (60 pass snaps each, value = yards, TD 25, turnover −15) had Normal v Normal at 1.9,
   Easy offense v Normal about 0.7 (9 INTs), Normal offense v Easy defense about 5, Normal offense v Hard defense about 1.
+- The 7v7 difficulty test now runs 32 paired shootouts per matchup (#720). Each of the 16 spots is played
+  with the default opening and with another point in the bot play rotation. Both profiles get the same
+  opening on offense. Varying the opening puts more of the playbook under test. On 2026-12-13 (Linux,
+  Godot 4.3 headless), Hard v Easy went 17–3 (+72), Hard v Normal 14–5 (+48), and Normal v Easy 12–5 (+36).
+  Every ordering still held when any one situation was dropped from all three matchups.
 - Hard's edge comes mostly from offense at 5v5 and 3v3: `zone_squeeze` barely moves those fields (#490 notes a 3v3 bot INT problem).
 
 ### Chaosball
@@ -156,6 +167,10 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   advance and 0.95 power, ranking clear lanes raised Normal completions from 8 to 11 and cut picks
   from 3 to 0. The original 20-spot sample had zero Normal completions and 16 picks. Hard went from
   0 completions and 8 picks to 9 completions and 1 pick. Cover 2 and Easy keep their existing read.
+- **5v5 Slants against Cover 3 (#767).** Using the same timing, power and flight projection as in
+  7v7 raised Normal from 0 to 14 wide-receiver catches and Hard from 6 to 16 across the same 20 starting
+  spots. Picks fell from 11 and 6 to 2 each. Advancing the read at the original pass power found six
+  Normal completions. The faster pass and lane ranking put more throws through the early window.
 - **Deep Shot timing and underneath coverage (#613).** Receiver separation by itself misses defenders
   in the lane. The first two thirds of the predicted flight can rule out a covered target while
   preserving the ordinary depth and separation ranking among clear targets. Extending the read to
@@ -261,6 +276,5 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   timeout), `tests/visual/bot_moves_test.gd` (`bot-carrier-spin`, `bot-late-timeout`).
 
 ## Open issues
-- #767 5v5 Slants against Cover 3
 - #772 Hard Deep Shot against 7v7 Cover 1
 - #14 C32 Co-op vs bots playlist + bot difficulty

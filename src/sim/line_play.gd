@@ -5,6 +5,7 @@ extends RefCounted
 ## World only calls in (`World._step_blocks` -> `contact`); constants live in tuning.gd.
 
 const T := preload("res://src/sim/tuning.gd")
+const LineAI := preload("res://src/sim/ai_line.gd")
 
 ## Height at contact. LOW beats MID, MID beats HIGH, HIGH beats LOW.
 enum Height { MID, LOW, HIGH }
@@ -114,7 +115,6 @@ static func stick_side(dir: Vector2, axis: Vector2) -> int:
 static func struggle(b, d, b_input: Dictionary, d_input: Dictionary, dt: float, bias: float = 0.0) -> int:
 	var axis: Vector2 = (d.position - b.position).normalized()
 	var r_side := stick_side(d_input.get("dir", Vector2.ZERO), axis)
-	var b_side := stick_side(b_input.get("dir", Vector2.ZERO), axis)
 	if d.juke_side >= 0 and r_side != Side.MIDDLE and r_side != d.juke_side:
 		if d.mirror_t > 0.0:
 			d.leverage -= T.JUKE_GAIN
@@ -122,7 +122,9 @@ static func struggle(b, d, b_input: Dictionary, d_input: Dictionary, dt: float, 
 		d.mirror_side = r_side
 	d.juke_side = r_side
 	if d.mirror_t > 0.0:
-		if b_side == d.mirror_side:
+		var matched: bool = LineAI.mirrors(b, d, b_input) if b_input.has(LineAI.MIRROR_PROFILE) \
+			else stick_side(b_input.get("dir", Vector2.ZERO), axis) == d.mirror_side
+		if matched:
 			d.leverage += T.MIRROR_GAIN
 			d.mirror_t = 0.0
 		else:
