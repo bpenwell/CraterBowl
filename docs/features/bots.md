@@ -144,6 +144,11 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   Hard v Normal 8-3 (+27), Normal v Easy 6-2 (+15). Without moves the same 16 spots gave 8-3 (+21), 6-4 (+3), 5-4 (−6).
   A per-snap probe while tuning (60 pass snaps each, value = yards, TD 25, turnover −15) had Normal v Normal at 1.9,
   Easy offense v Normal about 0.7 (9 INTs), Normal offense v Easy defense about 5, Normal offense v Hard defense about 1.
+- The 7v7 difficulty test now runs 32 paired shootouts per matchup (#720). Each of the 16 spots is played
+  with the default opening and with another point in the bot play rotation. Both profiles get the same
+  opening on offense. Varying the opening puts more of the playbook under test. On 2026-12-13 (Linux,
+  Godot 4.3 headless), Hard v Easy went 17–3 (+72), Hard v Normal 14–5 (+48), and Normal v Easy 12–5 (+36).
+  Every ordering still held when any one situation was dropped from all three matchups.
 - Hard's edge comes mostly from offense at 5v5 and 3v3: `zone_squeeze` barely moves those fields (#490 notes a 3v3 bot INT problem).
 
 ### Chaosball
