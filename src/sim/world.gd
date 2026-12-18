@@ -969,7 +969,7 @@ func throw(id: int, target: Vector2, power: float, lob: bool = false, inherit_mo
 	if not can_throw(id):
 		return false
 	var a := get_athlete(id)
-	var from := Vector3(a.position.x, a.position.y, T.RELEASE_HEIGHT)
+	var from := Passing.release_point(a.position)
 	var v := Passing.solve_velocity(from, target, power, gravity(), lob)
 	if inherit_motion:
 		v += Vector3(a.velocity.x, a.velocity.y, 0.0) * T.THROW_INHERIT
@@ -981,14 +981,14 @@ func throw_dir(id: int, dir: Vector2, angle_deg: float, power: float) -> bool:
 	if not can_throw(id) or dir.length_squared() < 0.0001:
 		return false
 	var a := get_athlete(id)
-	var v := Passing.velocity_for(dir, angle_deg, power) + Vector3(a.velocity.x, a.velocity.y, 0.0) * T.THROW_INHERIT
+	var v := Passing.velocity_for(dir, angle_deg, power, a.velocity)
 	return _launch(a, v, power, false)
 
 func _launch(a: Athlete, v: Vector3, power: float, lob: bool) -> bool:
-	var from := Vector3(a.position.x, a.position.y, T.RELEASE_HEIGHT)
+	var from := Passing.release_point(a.position)
 	var id := a.id
 	var t_land := Passing.time_to_height(v, from.z, T.CATCH_HEIGHT, gravity())
-	var target := Vector2(from.x + v.x * t_land, from.y + v.y * t_land)
+	var target := Passing.horizontal_position_at(from, v, t_land)
 	if not _check_grounding(a, target, t_land):
 		_check_blocking_zone(target)
 	ball.state = Ball.State.IN_FLIGHT
@@ -1083,6 +1083,7 @@ func step(inputs: Dictionary, dt: float) -> void:
 	for a in athletes:
 		prev.append(a.position)
 		var inp: Dictionary = inputs.get(a.id, {})
+		a.reaching = BallFlight.should_reach(self, a, inp)
 		if phase == Phase.DEAD and ball.holder_id == a.id:
 			a.jump_t = 0.0   # the dead ball's holder is frozen at the spot: land him there (#379)
 			a.tick_down_in_place(dt)   # and a dive / knockdown still runs out, so he gets up (#436)
@@ -1345,10 +1346,4 @@ func snap_in_flight() -> bool:
 	return _snap_to_id >= 0
 
 func _sync_ball() -> void:
-	if huddle != Huddle.NONE and phase == Phase.PRESNAP and ball.state == Ball.State.HELD:
-		ball.position = Vector3(field.width * 0.5, los_y, 0.15)   # waits on the spot while they huddle
-		return
-	if ball.state == Ball.State.HELD:
-		var h := get_athlete(ball.holder_id)
-		if h:
-			ball.position = Vector3(h.position.x, h.position.y, T.BALL_CARRY_HEIGHT)
+	BallFlight.sync_held(self, huddle != Huddle.NONE and phase == Phase.PRESNAP)

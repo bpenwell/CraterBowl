@@ -8,6 +8,8 @@ static func apply(lobby: Lobby, player: int, keycode: int) -> bool:
 	match keycode:
 		KEY_ENTER:
 			return lobby.toggle_ready(player)
+		KEY_V:
+			return lobby.cycle_role_preference(player)   # #855
 		KEY_3:
 			return lobby.set_setting(player, "size", 3)
 		KEY_5:

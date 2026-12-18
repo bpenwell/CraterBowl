@@ -12,12 +12,16 @@ static func two_hand_hold(world) -> bool:
 static func speed_for_power(power: float) -> float:
 	return lerpf(T.THROW_SPEED_MIN, T.THROW_SPEED_MAX, clampf(power, 0.0, 1.0))
 
-## Launch velocity for a POV throw: direction on the field plane, angle in degrees.
-static func velocity_for(dir: Vector2, angle_deg: float, power: float) -> Vector3:
+static func release_point(position: Vector2) -> Vector3:
+	return Vector3(position.x, position.y, T.RELEASE_HEIGHT)
+
+## Launch velocity for a POV throw, including the inherited motion of the passer.
+static func velocity_for(dir: Vector2, angle_deg: float, power: float, passer_velocity := Vector2.ZERO) -> Vector3:
 	var a := deg_to_rad(clampf(angle_deg, T.POV_ANGLE_MIN, T.POV_ANGLE_MAX))
 	var s := speed_for_power(power)
 	var d := dir.normalized()
-	return Vector3(d.x * s * cos(a), d.y * s * cos(a), s * sin(a))
+	var launch := Vector3(d.x * s * cos(a), d.y * s * cos(a), s * sin(a))
+	return launch + Vector3(passer_velocity.x, passer_velocity.y, 0.0) * T.THROW_INHERIT
 
 ## Horizontal distance at which a ball launched at (speed, angle) from h0
 ## descends through height h1. Returns -1 if it never reaches h1 descending.
@@ -76,6 +80,13 @@ static func time_to_height(v: Vector3, h0: float, h1: float, g: float = T.GRAVIT
 	if disc < 0.0:
 		return 0.0
 	return (v.z + sqrt(disc)) / g
+
+static func horizontal_position_at(position: Vector3, velocity: Vector3, seconds: float) -> Vector2:
+	return Vector2(position.x + velocity.x * seconds, position.y + velocity.y * seconds)
+
+## Spot under the descending catch-height crossing before any contact or wall bounce.
+static func catch_landing(position: Vector3, velocity: Vector3, gravity: float) -> Vector2:
+	return horizontal_position_at(position, velocity, time_to_height(velocity, position.z, T.CATCH_HEIGHT, gravity))
 
 ## Predict the ground contact from the current pass position and velocity.
 static func ground_landing(position: Vector3, velocity: Vector3, gravity: float) -> Vector2:
