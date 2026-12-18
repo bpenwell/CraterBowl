@@ -185,8 +185,6 @@ func _input(e: InputEvent) -> void:
 			synth_key(match_key, false)
 		return
 	if _menu_open() and not e is InputEventJoypadMotion and not e is InputEventJoypadButton:
-		if e is InputEventKey and e.pressed and not e.echo and _xlate.get(e.keycode, e.keycode) != KEY_NONE:
-			_key_held[e.keycode] = _xlate.get(e.keycode, e.keycode)   # still held at Resume (match_key_held, #824)
 		return   # menu (or the practice editor, #544) open: let the GUI have everything (gamepad releases: see _pad)
 	if e is InputEventKey:
 		var match_key: int = _xlate.get(e.keycode, e.keycode)
