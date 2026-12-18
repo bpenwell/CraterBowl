@@ -23,5 +23,15 @@ func test_tag_stays_above_anchor_and_clears_the_carrier() -> void:
 	assert_true(Layout.can_show(above_carrier, carrier, viewport), "an unobstructed tag still shows")
 	assert_true(not Layout.can_show(Layout.tag_rect(Vector2(2, 58), size), carrier, viewport), "do not cut a tag at the screen edge")
 
+func test_name_clears_the_contact_cue_and_returns_when_it_expires() -> void:
+	var anchor := Rect2(100, 80, 40, 16)
+	var cue := Rect2(112, 80, 45, 26)
+	var occupied: Array[Rect2] = [cue]
+	var raised := Layout.clear_placed(anchor, occupied, 1)
+	assert_eq(raised.position.x, anchor.position.x, "keep the name above the athlete")
+	assert_true(raised.position.y < anchor.position.y)
+	assert_true(not raised.grow(Layout.OUTLINE).intersects(cue), "reserve room for the outline")
+	assert_eq(Layout.clear_placed(anchor, occupied, 0), anchor, "an expired cue leaves the name at its anchor")
+
 func test_unheld_ball_does_not_create_a_screen_obstacle() -> void:
 	assert_true(Layout.can_show(Rect2(30, 30, 40, 18), Rect2(), Rect2(0, 0, 640, 360)))

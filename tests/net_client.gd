@@ -41,8 +41,13 @@ var aid_before_pick := -1
 var team_swap_rejected := false
 var pick_rejected := false
 var equipped_number := ""
+var quick_chat_echoes: Array[String] = []
 var first_team := -1
 var saw_lobby := false
+var spectator: NetSession
+var spectator_snapshots := 0
+var spectator_acks_empty := true
+var spectator_saw_snap := false
 var lobby_size := 0
 var quarter_lobby_seen := false
 var quarter_clock_seen := false
@@ -167,6 +172,7 @@ func _on_lobby(st: Dictionary) -> void:
 		opponent_names_off_in_lobby = settings.get("opponent_names") == false
 		mercy_in_lobby = settings.get("mercy") == true
 		lobby_code = str(st.get("code", ""))
+		_connect_spectator.call_deferred()
 		_key(KEY_V)
 	elif saw_lobby and not role_preference_seen and st.get("phase", 1) == 0:
 		var players: Dictionary = st.get("players", {})
@@ -175,12 +181,30 @@ func _on_lobby(st: Dictionary) -> void:
 			role_preference_seen = main.lobby.summary(true).contains("%s (QB)" % me["name"])
 			main.lobby_key(KEY_ENTER)
 
+func _connect_spectator() -> void:
+	var address: Dictionary = main.InviteCode.decode(lobby_code)
+	spectator = NetSession.new()
+	root.add_child(spectator)
+	spectator.snapshot_received.connect(func(s):
+		spectator_snapshots += 1
+		spectator_acks_empty = spectator_acks_empty and s.get("ack", {}).is_empty())
+	spectator.event_received.connect(func(event, _data):
+		spectator_saw_snap = spectator_saw_snap or event == "snap")
+	check(spectator.join(address["ip"], address["port"], true) == OK, "spectator connects by the same invite code")
+
 func _on_welcome(id: int) -> void:
 	aid = id
 	if first_team < 0 and main.profile.install_id != "":   # once: net_test.sh matches this against what the host received (#102)
 		print("NET client install id %s" % main.profile.install_id)
 	if first_team < 0:
 		first_team = main.world.get_athlete(id).team
+		if not host_loss:
+			main.net.quick_chat.received.connect(func(by, preset):
+				if by == id:
+					quick_chat_echoes.append(preset))
+			main.net.quick_chat.send("invalid")
+			main.net.quick_chat.send("nice_catch")
+			main.net.quick_chat.send("my_bad")
 
 func _on_event(n: String, _d: Dictionary) -> void:
 	if n == "play_feed":
@@ -341,6 +365,7 @@ func _physics_process(_dt: float) -> bool:
 		check(mercy_in_lobby and main.series.mercy_enabled, "host R enables the mercy rule in the lobby and the live snapshot")
 		check(aid >= 0, "readied up -> match started -> welcomed with athlete %d" % aid)
 		check(first_team == 1, "joiner initially placed on the opponent team")
+		check(quick_chat_echoes == ["nice_catch"], "the host rejects invalid and repeated presets and echoes the accepted one")
 		check(main.match_size == 5 and main.world.athletes.size() == 10, "client adopted host's 5v5 (%d athletes)" % main.world.athletes.size())
 		check(snaps > 20, "receiving snapshots (%d)" % snaps)
 		check(input_acks_valid and echoed_input_seq > 0, "host acknowledges movement inputs in sequence")
@@ -395,6 +420,10 @@ func _physics_process(_dt: float) -> bool:
 	if rematch_voted_at >= 0 and (f == rematch_voted_at + 600 or (rematch_frame >= 0 and f == rematch_frame + 60)):
 		_check_rematch()
 		check(got_play_feed, "the live result HUD displays the host's play feed line")
+		check(spectator != null and spectator.watching and spectator.my_athlete == -1 and spectator.host_athletes == 10,
+			"the 5v5 host welcomes the viewer without an athlete")
+		check(spectator_snapshots > 0 and spectator_acks_empty and spectator_saw_snap,
+			"the viewer receives live snapshots with empty input acks and snap events")
 		print("NET FLOW " + ("PASS" if ok else "FAIL"))
 		_quit_quietly(0 if ok else 1)
 	return false

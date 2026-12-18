@@ -26,6 +26,9 @@ var controlled_id: int:
 	get: return _main.controlled_id
 var camera:
 	get: return _main.camera
+## Line-play results that should remain readable when name tags share the screen.
+var contact_cues: Array:
+	get: return _main.line_hud.labels if _main.line_hud != null else []
 var team_colors: Array:
 	get: return _main.TEAM_COLORS
 var replay_active: bool:
