@@ -13,6 +13,10 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 - Slots are filled by humans first (`Roster.auto_assign`: the team with fewer humans, best free slot in
   priority order QB/LB, WR/CB, WR/CB, RB/S, C/DL, OL/DL, OL/S). Every unowned slot is driven by `src/sim/ai.gd`.
 - Online, the host runs all bots. On disconnect the host releases the slot and the bot resumes control.
+- **Players of the Game (#262):** bot standouts get original gamertags such as SiltRush and OrbitSweep.
+  Each roster athlete ID maps to a distinct, repeatable name for a full 7v7 match. The display name
+  appears on the spotlight card and in the match overview. A human standout keeps the name recorded
+  with their stats, including when a bot takes over that seat.
 - **Co-op vs bots queue (#263):** the Online tab's *Co-op vs bots* matchmaking puts every matched human (1 up to a
   full side) on one team and leaves the whole other team to bots. Completed matches count toward each player's
   [XP and levels](progression.md#xp-and-levels-srcsimcosmeticsgd). Queue rules: [online.md](online.md#queues-srcnetmatchmakergd).
@@ -123,7 +127,7 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   `--difficulty=easy|normal|hard`. `main.configure` hands it to `AI.set_difficulty`. Queue (matchmade) matches stay Normal.
 - **Host-side only.** Bots run on the host, so clients never see the level and the wire is unchanged (no `Protocol.VERSION` bump).
   Every bot in the match plays at the level, teammates of humans included.
-- **Normal is the pre-#264 bots, bit for bit** (every knob reads the old constant; Normal never jams, #35, and its
+- **Normal keeps the pre-#264 knob values** (every #264 knob reads the old constant; Normal never jams, #35, and its
   `release` only answers a human's jam). `AI.profiles` holds one profile per team,
   so tests can put two levels on the field. Profiles live in `src/sim/bot_difficulty.gd`:
 
@@ -136,6 +140,7 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 | `zone_squeeze` (coverage) | 0 | 0 | 0.2 | zone landmark shaded 20 % toward the nearest receiver within 8 yd |
 | `chasers` (coverage) | 1 | 2 | 2 | defenders per side who break on a thrown ball |
 | `moves` (carrier, #208) | 0.5 | 1 | 1.5 | scales how often a bot carrier spins or dashes away from a dive |
+| `mirror_delay` / `mirror_miss` (linemen, #838) | 0.18 s / 40% | 0.12 s / 25% | 0.08 s / 10% | reaction time and miss chance when a rusher jukes in a grab |
 | `jam` (press, #35) | 0 | 0 | 0.15 | share of plays a bot CB jams a receiver at the line |
 | `release` (press, #35) | 0 | 0.5 | 0.75 | share of jam windups a bot receiver dashes through |
 

@@ -70,6 +70,9 @@ func test_snapshot_round_trip() -> void:
 ## every per-athlete bit field full, and the one input ack each client receives (NetSession).
 func test_worst_case_snapshot_fits_one_enet_packet() -> void:
 	var m := _match()
+	m.mercy_enabled = true
+	m.mercy_ended = true
+	m.clock.final = true
 	var w := m.world
 	var longest := func(names: Array) -> String:
 		var out := ""
@@ -180,7 +183,7 @@ func test_snapshot_carries_and_clears_the_crossing_flag() -> void:
 	P.apply_snapshot(remote, snap)
 	assert_true(remote.world.ball_crossed_los and not remote.world.forward_pass_thrown)
 	assert_true(not remote.world.can_throw(qb.id), "remote agrees that the keeper cannot pass")
-	snap["pf"] = 64
+	snap["pf"] = 256
 	assert_true(not P.valid_snapshot(snap, remote.world.athletes.size()), "unassigned pass bit rejected")
 
 	host.start(0, 36.0)

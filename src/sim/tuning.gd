@@ -1,6 +1,8 @@
 extends RefCounted
 ## All gameplay feel numbers. Units: yards, seconds.
 
+const MERCY_MARGIN := 28    # lead required to end a match with the private-host setting
+
 # Movement
 const RUN_SPEED := 7.0
 const SPRINT_SPEED := 9.5
@@ -72,6 +74,8 @@ const TWINS_RIGHT_OUTER_X := 0.84
 
 # Catching
 const CATCH_RADIUS := 1.2
+const CATCH_REACH_BONUS := 0.5      # extra yards with the reach control held
+const CATCH_REACH_SPEED_SCALE := 0.8
 const CATCH_MIN_HEIGHT := 0.3
 const CATCH_MAX_HEIGHT := 2.6
 const CONTEST_MARGIN := 0.35
@@ -154,6 +158,8 @@ const JUKE_MIN := 0.6              # stick across the blocker axis at least this
 const MIRROR_WINDOW := 0.2         # s the blocker has to match a juke (tune for ~100 ms RTT)
 const MIRROR_GAIN := 0.25          # leverage toward the blocker for a mirrored juke
 const JUKE_GAIN := 0.3             # leverage toward the rusher for a juke the window let through
+const AI_MIRROR_DELAYS := [0.18, 0.12, 0.08]   # Easy, Normal, Hard reaction seconds (#838)
+const AI_MIRROR_MISS := [40, 25, 10]           # Easy, Normal, Hard miss percentage per juke (#838)
 const PANCAKE_DOWN_MIN := 0.75     # s down for a pancake that took the whole hold to fill
 const PANCAKE_DOWN_MAX := 2.25     # s down for one filled in PANCAKE_FAST_FILL or less
 const PANCAKE_FAST_FILL := 0.5     # s engaged: a pancake this fast gets the full PANCAKE_DOWN_MAX

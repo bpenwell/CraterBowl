@@ -143,6 +143,11 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
 - At the end of Q1 and Q3, the next period starts with the same possession, down, spot and remaining timeouts.
 - The coin toss winner chooses to receive or kick the opening kickoff. At halftime after Q2, the other team receives.
 - After Q4 the higher score wins. A tie goes to overtime (below).
+- **Mercy rule (#90):** press **R** in a private Classic or Chaosball lobby to turn it on. With the
+  rule on, a lead of 28 or more ends the match after a score resolves. A Classic touchdown still
+  gets its conversion attempt, and the next kickoff is skipped if the lead is still 28 or more.
+  The scorebug and final summary show `MERCY RULE`. The rule defaults to off and carries into a
+  rematch.
 - **Switching ends** (#89): teams switch the goal they attack every period, after Q1, Q2 and Q3 (Q2 -> Q3 is
   halftime). Possession, spot, down and line to gain carry over unchanged. Because the view is
   offense-relative, the switch shows on the field: the end zone behind the offense is painted and named for the end
@@ -270,8 +275,6 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
   offense holding its stance until the snap.
 
 ## Open issues
-- #6 C04c Switching ends, mercy rule and clock actions (mercy rule remains)
-- #90 Host mercy rule (28-point lead)
 - #39 B08 Tuning data file editable without code
 - #40 C25 Momentum / "on fire"
 - #42 C27 Backyard rules / trick plays

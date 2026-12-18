@@ -48,6 +48,8 @@ var quarter_lobby_seen := false
 var quarter_clock_seen := false
 var pass_marker_off_in_lobby := false
 var opponent_names_off_in_lobby := false   # #505
+var role_preference_seen := false
+var mercy_in_lobby := false
 var lobby_code := ""
 var lead_samples := 0
 var was_locked := false     # C08d: joiner (defense) started in stance per host snapshot
@@ -162,9 +164,16 @@ func _on_lobby(st: Dictionary) -> void:
 		lobby_size = int(settings.get("size", 0))
 		quarter_lobby_seen = settings.get("quarters") == true and settings.get("quarter_minutes") == 3
 		pass_marker_off_in_lobby = st.get("settings", {}).get("pass_marker") == false
-		opponent_names_off_in_lobby = st.get("settings", {}).get("opponent_names") == false
+		opponent_names_off_in_lobby = settings.get("opponent_names") == false
+		mercy_in_lobby = settings.get("mercy") == true
 		lobby_code = str(st.get("code", ""))
-		main.lobby_key(KEY_ENTER)   # ready up through the real lobby key path
+		_key(KEY_V)
+	elif saw_lobby and not role_preference_seen and st.get("phase", 1) == 0:
+		var players: Dictionary = st.get("players", {})
+		var me: Dictionary = players.get(main.net.api.get_unique_id(), {})
+		if me.get("role_preference") == "QB":
+			role_preference_seen = main.lobby.summary(true).contains("%s (QB)" % me["name"])
+			main.lobby_key(KEY_ENTER)
 
 func _on_welcome(id: int) -> void:
 	aid = id
@@ -328,6 +337,8 @@ func _physics_process(_dt: float) -> bool:
 		check(pass_marker_off_in_lobby and not main.lobby.settings["pass_marker"], "host I disables the pass marker on the client through match start")
 		check(opponent_names_off_in_lobby and _names_shown(true) == 0 and _names_shown(false) > 0,
 			"host O hides opponents' names on the client; teammates' still show (#505)")
+		check(role_preference_seen, "the host echoed the client's QB preference before ready")
+		check(mercy_in_lobby and main.series.mercy_enabled, "host R enables the mercy rule in the lobby and the live snapshot")
 		check(aid >= 0, "readied up -> match started -> welcomed with athlete %d" % aid)
 		check(first_team == 1, "joiner initially placed on the opponent team")
 		check(main.match_size == 5 and main.world.athletes.size() == 10, "client adopted host's 5v5 (%d athletes)" % main.world.athletes.size())
@@ -413,6 +424,7 @@ func _check_rematch() -> void:
 		"the Shuffle re-drafted us by rating: athlete %d team %d -> athlete %d team %d" % [old_aid, team_before, aid, me.team if me else -1])
 	check(main.series.score == [0, 0] and not main.series.is_final() and main.postgame == null and not main.rematch.layer.visible,
 		"the rematch is a fresh match: 0-0, not final, post-game and vote closed")
+	check(main.series.mercy_enabled and not main.series.mercy_ended, "the rematch keeps the mercy setting")
 	check(main.views[aid].number_text == "88", "our #88 look carried into the rematch (%s)" % main.views[aid].number_text)
 	check(input_acks_valid and echoed_input_seq > seq_at_rematch,
 		"the host keeps acknowledging our inputs after the rematch (seq %d -> %d)" % [seq_at_rematch, echoed_input_seq])

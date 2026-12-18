@@ -22,12 +22,7 @@ const DIVE_SHIFT := 24          # flags bits 24-28: dive time left in ticks (#39
 const DIVE_MASK := 31
 const ENGAGED_SHIFT := 16       # per-athlete team int bits 16-19: block partner id + 1, 0 = none (#432)
 const ENGAGED_MASK := 15         # shortcut: partner ids up to 14 (7v7 has 14 athletes), widen the field if rosters grow
-const PASS_THROWN_FLAG := 1   # pass flags, separate from athlete flags
-const CROSSED_LOS_FLAG := 2
-const MOTION_FLAG := 4         # a man is in pre-snap motion (#555, src/sim/motion.gd)
-const HUDDLE_FLAG := 8         # the offense is in its huddle (src/sim/huddle.gd)
-const HUDDLE_TWINS_FLAG := 16  # ... and will line up in Twins Right (positions in the ring can't say)
-const DEF_HUDDLE_FLAG := 32    # the defense is in its huddle
+const SnapshotFlags := preload("res://src/net/snapshot_flags.gd")
 const STUMBLE_TIER_SHIFT := 6  # flags bits 6-7: Athlete.Stumble tier (#389)
 const TEAM_STUMBLE_SHIFT := 8  # team int bits 8-13: stumble ticks left (exact, so prediction matches;
 const TEAM_STUMBLE_MASK := 63  # the flags have no room left). Clients never read the team.
@@ -68,12 +63,8 @@ static func encode_snapshot(m, tick: int, acks: Dictionary = {}) -> Dictionary:
 		r.append_array([_role_int(w, ath), flags, ath.team | (stumble_ticks << TEAM_STUMBLE_SHIFT) | ((ath.engaged_with + 1) << ENGAGED_SHIFT)
 			| (_ticks(ath.burst_t, BURST_MASK) << BURST_SHIFT) | (LinePlay.quantize_leverage(ath.leverage) << LEVERAGE_SHIFT)])
 	var b = w.ball
-	var pass_flags := (PASS_THROWN_FLAG if w.forward_pass_thrown else 0) | (CROSSED_LOS_FLAG if w.ball_crossed_los else 0) \
-		| (HUDDLE_FLAG if w.huddle == w.Huddle.IN else 0) \
-		| (HUDDLE_TWINS_FLAG if w.huddle == w.Huddle.IN and w.offensive_formation() == w.Formation.TWINS_RIGHT else 0) \
-		| (DEF_HUDDLE_FLAG if w.def_huddle == w.Huddle.IN else 0) | (MOTION_FLAG if w.motion_t >= 0.0 else 0)
 	var snap := {
-		"k": "snap", "t": tick, "ph": w.phase, "off": w.offense_team, "los": w.los_y, "pf": pass_flags, "pt": w.last_possession,
+		"k": "snap", "t": tick, "ph": w.phase, "off": w.offense_team, "los": w.los_y, "pf": SnapshotFlags.encode(m), "pt": w.last_possession,
 		"a": a, "r": r,
 		"b": PackedFloat32Array([b.state, b.holder_id, b.position.x, b.position.y, b.position.z, b.velocity.x, b.velocity.y, b.velocity.z]),
 		"d": PackedFloat32Array([m.downs.offense_team, m.downs.down, m.downs.los, m.downs.first_down_y]),
@@ -123,11 +114,11 @@ static func valid_snapshot(s: Dictionary, athletes: int) -> bool:
 	var pass_flags = s.get("pf")
 	if not Wire.finite_number(s.get("los")) or not (pass_flags is int):
 		return false
-	if pass_flags & ~(PASS_THROWN_FLAG | CROSSED_LOS_FLAG | MOTION_FLAG | HUDDLE_FLAG | HUDDLE_TWINS_FLAG | DEF_HUDDLE_FLAG):
-		return false
 	if not Wire.float_fields(s.get("a"), athletes * 7) or not Wire.float_fields(s.get("b"), 8):
 		return false
 	if not Wire.float_fields(s.get("d"), 4) or not Wire.float_fields(s.get("c"), 4, 6):
+		return false
+	if not SnapshotFlags.valid(pass_flags, s["c"][3] > 0.5):
 		return false
 	if not Wire.int_fields(s.get("r"), athletes * 3) or not Wire.int_fields(s.get("s"), 2):
 		return false
@@ -170,14 +161,7 @@ static func apply_snapshot(m, s: Dictionary) -> void:
 	w.phase = s["ph"]
 	w.offense_team = s["off"]
 	w.los_y = s["los"]
-	var pass_flags: int = s["pf"]
-	w.forward_pass_thrown = (pass_flags & PASS_THROWN_FLAG) != 0
-	w.ball_crossed_los = (pass_flags & CROSSED_LOS_FLAG) != 0
-	w.huddle = w.Huddle.IN if pass_flags & HUDDLE_FLAG else w.Huddle.NONE
-	w.huddle_formation = w.Formation.TWINS_RIGHT if pass_flags & HUDDLE_TWINS_FLAG else w.Formation.BALANCED
-	w.def_huddle = w.Huddle.IN if pass_flags & DEF_HUDDLE_FLAG else w.Huddle.NONE
-	if ((pass_flags & MOTION_FLAG) != 0) != (w.motion_t >= 0.0):
-		w.motion_t = 0.0 if pass_flags & MOTION_FLAG else -1.0   # route art and call locks; the host moves him
+	SnapshotFlags.apply(m, s["pf"])
 	w.last_possession = s.get("pt", w.offense_team)
 	var a: PackedFloat32Array = s["a"]
 	var r: PackedInt32Array = s["r"]
@@ -451,7 +435,7 @@ static func _break(w) -> bool:
 ## Wire/sim compatibility version. Bump it in the same PR as any change to the wire format
 ## (message keys or fields, snapshot layout, action shapes) or to sim rules a host and client
 ## must agree on (src/sim). Rule and reasons: docs/design/netcode.md "Version handshake".
-const VERSION := 44
+const VERSION := 42
 const VERSION_FILE := "res://VERSION"
 const VERSION_FLAG := "--protocol-version="   # debug: pretend to be another version (net_test.sh)
 

@@ -24,10 +24,10 @@ func _run(w, inputs: Dictionary, seconds: float) -> void:
 		w.step(inputs, DT)
 
 ## Simulate ball until it descends through catch height; return xy there.
-func _crossing(w) -> Vector2:
+func _crossing(w, dt := DT) -> Vector2:
 	var prev: Vector3 = w.ball.position
 	for i in 2000:
-		w.step({}, DT)
+		w.step({}, dt)
 		var p: Vector3 = w.ball.position
 		if w.ball.velocity.z < 0 and p.z <= T.CATCH_HEIGHT and prev.z > T.CATCH_HEIGHT:
 			return Vector2(p.x, p.y)
@@ -50,6 +50,33 @@ func test_weak_throw_falls_short() -> void:
 	_run(w, {}, 5.0)
 	assert_eq(w.phase, World.Phase.DEAD, "ball landed")
 	assert_true(w.ball.position.y < target.y - 20.0, "fell well short")
+
+func test_target_preview_matches_real_pass_at_catch_height() -> void:
+	for yards in [20.0, 65.0]:
+		for lob in [false, true]:
+			var w := _world()
+			var qb := w.find_role(0, Athlete.Role.QB)
+			var target := qb.position + Vector2(0.0, yards)
+			var from := Passing.release_point(qb.position)
+			var velocity := Passing.solve_velocity(from, target, T.PLAYER_PASS_POWER, w.gravity(), lob)
+			var preview := Passing.catch_landing(from, velocity, w.gravity())
+			assert_true(w.throw(qb.id, target, T.PLAYER_PASS_POWER, lob, false), "target pass accepted")
+			var gap := _crossing(w, Tick.DT).distance_to(preview)
+			assert_true(gap <= 0.5, "target %.0f yd, lob %s: preview differs by %.2f yd" % [yards, lob, gap])
+
+func test_moving_pov_preview_matches_classic_and_chaosball_gravity() -> void:
+	for mode in ["classic", "chaosball"]:
+		var w := _world()
+		w.set_ruleset(mode)
+		var qb := w.find_role(0, Athlete.Role.QB)
+		qb.velocity = Vector2(7.0, 0.0)
+		var from := Passing.release_point(qb.position)
+		var velocity := Passing.velocity_for(Vector2.DOWN, 14.0, 0.25, qb.velocity)
+		var preview := Passing.catch_landing(from, velocity, w.gravity())
+		assert_true(preview.x > from.x + 1.0, "%s: the sideways motion moves the preview" % mode)
+		assert_true(w.throw_dir(qb.id, Vector2.DOWN, 14.0, 0.25), "%s: POV pass accepted" % mode)
+		var gap := _crossing(w, Tick.DT).distance_to(preview)
+		assert_true(gap <= 0.5, "%s: moving POV preview differs by %.2f yd" % [mode, gap])
 
 func test_more_power_is_faster() -> void:
 	var from := Vector3(26, 20, T.RELEASE_HEIGHT)

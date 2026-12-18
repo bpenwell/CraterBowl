@@ -82,7 +82,7 @@ entry (`NetSession.broadcast_snapshot`, #645).
 The host re-broadcasts every world event from `main.gd:_on_world_event`, plus match-level `looks`,
 `ranked`, `awards`, `summary`, `play_feed`, and the rematch vote's `rematch_vote` / `rematch` (below).
 
-**Live play result (#873, protocol 44).** After the replay recorder closes a play, the host formats its
+**Live play result (#873, protocol 42).** After the replay recorder closes a play, the host formats its
 result and sends `play_feed` with `{text: String}` through the existing reliable event channel.
 Clients use the host's line so named results match the roster and authoritative ruling. The HUD
 accepts only a string, bounds it to 160 characters, and clears it on the next snap.
@@ -267,6 +267,14 @@ new actions rejected as unknown, a different lobby shape).
   `Protocol.host_version_refusal` says the same from the client's side (`server is an older build`
   when the welcome has no `v`).
 
+### Lobby position preferences (#855)
+
+A connected lobby member sends the reliable `lact` action with `a = "role_next"`. The host cycles the
+sender's preference through the roles in the current football roster and broadcasts each
+`players[id]["role_preference"]` value in the lobby state. Any is the initial and fallback value.
+The action is available only before kickoff in a football lobby, and does not affect ready or seat
+assignment. The new lobby action and field advance `Protocol.VERSION` to 39.
+
 ### When to bump `Protocol.VERSION`
 
 Bump it by one, in the same PR, whenever a host and a client built from different commits could
@@ -304,7 +312,7 @@ only that workflow. When unsure, bump.
 | `b` | ball: state, holder, pos xyz, vel xyz |
 | `d`, `s`, `c`, `to` | downs (offense, down, los, first-down y), score, clock (half, remaining, play clock, final, quarter, quarter length in seconds), timeouts |
 | `ph`, `off`, `los`, `pt`, `ms`, `tp` | world phase, offense team, LOS, last possession, match state, try points |
-| `pf` | Pass flags. Bit 0 tracks whether a forward pass has been thrown. Bit 1 tracks whether a runner has carried the ball across the LOS this down (#312). Bit 2 (4): a man is in pre-snap motion (#555, protocol v22; the host moves him, clients use it for route art and the call lock; `valid_snapshot` accepts it only since v24, #660: v22-23 clients dropped every snapshot during motion). Bit 3 (8): the offense is in its huddle; bit 4 (16): and will line up in Twins Right (the ring hides the formation); bit 5 (32): the defense is in its huddle. Protocol v17 |
+| `pf` | Pass flags. Bit 0 tracks whether a forward pass has been thrown. Bit 1 tracks whether a runner has carried the ball across the LOS this down (#312). Bit 2 (4): a man is in pre-snap motion (#555, protocol v22; the host moves him, clients use it for route art and the call lock; `valid_snapshot` accepts it only since v24, #660: v22-23 clients dropped every snapshot during motion). Bit 3 (8): the offense is in its huddle; bit 4 (16): and will line up in Twins Right (the ring hides the formation); bit 5 (32): the defense is in its huddle. Protocol v38 adds bit 6 (64) for the enabled mercy rule and bit 7 (128) for a match that ended by mercy (#90). Both use the existing int. The private lobby carries the boolean `mercy` setting. |
 | `pl`, `dc`, `rf`, `hc`, `cs` | play name, defensive call, run flipped, handoff cooldown, Chaosball streak/hold. `pl`/`dc` are `"*"` while a custom playbook call is in effect: the client uses the call from its last `custom_call` event (protocol v17) |
 | `ack` | athlete id → last input `seq` the server consumed, only the receiving peer's own athlete (`NetSession.broadcast_snapshot`, #645; it held every client's until protocol 24) |
 
