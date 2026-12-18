@@ -40,6 +40,7 @@ var aid_before_pick := -1
 var team_swap_rejected := false
 var pick_rejected := false
 var equipped_number := ""
+var quick_chat_echoes: Array[String] = []
 var first_team := -1
 var saw_lobby := false
 var spectator: NetSession
@@ -196,6 +197,13 @@ func _on_welcome(id: int) -> void:
 		print("NET client install id %s" % main.profile.install_id)
 	if first_team < 0:
 		first_team = main.world.get_athlete(id).team
+		if not host_loss:
+			main.net.quick_chat.received.connect(func(by, preset):
+				if by == id:
+					quick_chat_echoes.append(preset))
+			main.net.quick_chat.send("invalid")
+			main.net.quick_chat.send("nice_catch")
+			main.net.quick_chat.send("my_bad")
 
 func _on_event(n: String, _d: Dictionary) -> void:
 	if n == "snap":
@@ -352,6 +360,7 @@ func _physics_process(_dt: float) -> bool:
 		check(mercy_in_lobby and main.series.mercy_enabled, "host R enables the mercy rule in the lobby and the live snapshot")
 		check(aid >= 0, "readied up -> match started -> welcomed with athlete %d" % aid)
 		check(first_team == 1, "joiner initially placed on the opponent team")
+		check(quick_chat_echoes == ["nice_catch"], "the host rejects invalid and repeated presets and echoes the accepted one")
 		check(main.match_size == 5 and main.world.athletes.size() == 10, "client adopted host's 5v5 (%d athletes)" % main.world.athletes.size())
 		check(snaps > 20, "receiving snapshots (%d)" % snaps)
 		check(input_acks_valid and echoed_input_seq > 0, "host acknowledges movement inputs in sequence")

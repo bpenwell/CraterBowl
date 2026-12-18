@@ -99,6 +99,7 @@ var pov_w := 0.0                    # 0 follow cam .. 1 POV cam
 var _last_phase := -1
 var crosshair: Control
 var taunt_wheel: TauntWheel
+var quick_chat
 var ai := AI.new()
 var last_whistle := ""
 var banner := ""
@@ -260,6 +261,7 @@ func _ready() -> void:
 	if drill == null and Lobby.valid_quarter_minutes(quarter_minutes):
 		series.clock.quarter_length = quarter_minutes * 60.0
 		series.clock.reset()
+	quick_chat = add_component(preload("res://src/game/components/quick_chat.gd").new())
 	_setup_net()
 	if args.has("replay"):
 		var why := open_replay(str(args["replay"]))
@@ -782,6 +784,7 @@ func _ensure_net() -> void:
 		net = NetSession.new()
 		net.name = "Net"
 		add_child(net)
+		quick_chat.attach(net)
 
 ## Open a hosted match (lobby by default). opts: playclock, no_lobby, start_when_ready, advertise, expected, size, mode
 func _host_game(port: int, opts: Dictionary) -> String:
@@ -1196,19 +1199,6 @@ func look(rel: Vector2) -> void:
 	aim_yaw = wrapf(aim_yaw + rel.x * POV_SENS, -PI, PI)
 	aim_pitch = clampf(aim_pitch - rel.y * POV_SENS, POV_PITCH_MIN, POV_PITCH_MAX)
 
-## Hold C: open the taunt wheel (#139). Release picks; see taunt_wheel.gd.
-func open_taunt_wheel() -> bool:
-	if in_lobby() or replay_active:
-		return false
-	taunt_wheel.open_wheel()
-	return true
-
-## Perform a taunt. Only its id goes over the wire ("emote" action).
-func taunt(id: String) -> bool:
-	if id == "" or in_lobby() or replay_active:
-		return false
-	return do_action({"a": "emote", "e": id})
-
 func _on_world_event(n: String, d: Dictionary) -> void:
 	if pres:
 		pres.on_event(n, d)
@@ -1405,7 +1395,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		scoreboard_held = false
 		if taunt_wheel:
-			taunt_wheel.close()   # the C release would be lost
+			taunt_wheel.close()   # a release can be lost when focus changes
 
 ## Space on a set defender (#142): one press does nothing, a double-tap breaks stance.
 var stance_tap := preload("res://src/sim/double_tap.gd").new()
@@ -1414,8 +1404,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	var launch := get_node_or_null("/root/Launch")
 	if launch != null and launch.menu_open():
 		return
-	if e is InputEventKey and not e.pressed and e.keycode == KEY_X and taunt_wheel.open:
-		taunt(taunt_wheel.release())   # #139: release performs the highlighted taunt
+	if e is InputEventKey and not e.pressed and e.keycode in [KEY_X, KEY_U] and taunt_wheel.open:
+		quick_chat.release_wheel(e.keycode == KEY_U)
 		return
 	if not (e is InputEventKey and e.pressed and not e.echo):
 		return
@@ -1471,8 +1461,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			if not hot_route.cycle_target():
 				do_action({"a": "pitch"})
 		KEY_Z: do_action({"a": "motion", "t": hot_route.target_id})   # #348: the QB's motion (the man H picked, else the left WR)
-		KEY_X:
-			open_taunt_wheel()   # C is Low (#517), read as a held key in _physics_process
+		KEY_X, KEY_U:
+			quick_chat.open_wheel(code == KEY_U)
 		KEY_T:
 			if drill == null:
 				do_action({"a": "timeout"})

@@ -281,6 +281,14 @@ sender's preference through the roles in the current football roster and broadca
 The action is available only before kickoff in a football lobby, and does not affect ready or seat
 assignment. The new lobby action and field advance `Protocol.VERSION` to 39.
 
+### Quick chat (#861)
+
+A seated client sends a reliable `qc` packet with a preset choice. The host resolves its athlete and
+current role, applies a 1.5-second per-athlete cooldown, then sends `qc_line` with the sender athlete
+and approved preset ID to that team's peers. This uses a separate packet path from replay events.
+Only the host can deliver `qc_line`, and each recipient uses the built-in phrase table to display it.
+The two packet types advance `Protocol.VERSION` to 41.
+
 ### When to bump `Protocol.VERSION`
 
 Bump it by one, in the same PR, whenever a host and a client built from different commits could
