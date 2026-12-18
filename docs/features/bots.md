@@ -14,7 +14,8 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   priority order QB/LB, WR/CB, WR/CB, RB/S, C/DL, OL/DL, OL/S). Every unowned slot is driven by `src/sim/ai.gd`.
 - Online, the host runs all bots. On disconnect the host releases the slot and the bot resumes control.
 - **Co-op vs bots queue (#263):** the Online tab's *Co-op vs bots* matchmaking puts every matched human (1 up to a
-  full side) on one team and leaves the whole other team to bots. It is never rated. Queue rules: [online.md](online.md#queues-srcnetmatchmakergd).
+  full side) on one team and leaves the whole other team to bots. Completed matches count toward each player's
+  [XP and levels](progression.md#xp-and-levels-srcsimcosmeticsgd). Queue rules: [online.md](online.md#queues-srcnetmatchmakergd).
 
 ### Pre-snap and play calling
 - Bots don't move pre-snap; bot defenders stay set (they never break stance).
