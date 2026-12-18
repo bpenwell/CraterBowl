@@ -3,6 +3,7 @@ extends Node
 ## broadcasts snapshots + events. Client: sends inputs/actions, receives state.
 
 signal welcomed(athlete_id: int)
+signal spectator_started()
 signal snapshot_received(snap: Dictionary)
 signal event_received(n: String, d: Dictionary)
 signal peer_joined(peer_id: int, athlete_id: int)
@@ -16,6 +17,8 @@ signal host_stalled()          # client: in the match or lobby, nothing from the
 signal host_recovered()        # client: the host was heard from again before DROP_AFTER
 
 const P := preload("res://src/net/protocol.gd")
+const Spectators := preload("res://src/net/spectators.gd")
+const SnapshotCodec := preload("res://src/net/snapshot_codec.gd")   # snapshots go binary (#164)
 const DEFAULT_PORT := 24565
 const MAX_PEERS := 13
 const INPUT_BUFFER_LIMIT := 6  # 100 ms at the 60 Hz sim rate
@@ -43,6 +46,10 @@ var api: SceneMultiplayer
 var assign_fn: Callable       # server: func(peer_id) -> athlete_id or -1
 var release_fn: Callable      # server: func(peer_id)
 var peer_athlete := {}         # server: peer_id -> athlete_id
+var spectators := Spectators.new() # server: peers admitted without a seat
+var initial_calls: Callable    # server: custom calls for a connection joining live
+var watching := false          # client: spectator welcome arrived
+var _watch_requested := false   # client: asked to join without a seat
 var _input_queues := {}        # server: athlete_id -> pending movement commands
 var _input_acks := {}          # server: athlete_id -> last consumed sequence
 var actions: Array = []        # server: [[peer_id, athlete_id, action], ...] pending
@@ -67,17 +74,19 @@ var version_refused := false   # client: the refusal was a protocol version mism
 var protocol_version := P.local_version()   # both: announced (client) / required (server) wire version
 var _awaiting_hello := {}      # server: peer_id -> true until its hello arrives (#165)
 var _action_rate := preload("res://src/net/rate_limit.gd").new(ACTION_RATE_MAX, "NET action cap")   # server (#55)
+var quick_chat := preload("res://src/net/quick_chat_net.gd").new(self)   # team callouts (#861)
 
 func _ready() -> void:
 	api = SceneMultiplayer.new()
 	get_tree().set_multiplayer(api, get_path())
 	api.peer_packet.connect(_on_packet)
 
-func host(port: int, assign: Callable, release: Callable) -> Error:
+func host(port: int, assign: Callable, release: Callable, allow_spectators := false) -> Error:
 	peer = ENetMultiplayerPeer.new()
-	var err := peer.create_server(port, MAX_PEERS)
+	var err := peer.create_server(port, MAX_PEERS + (Spectators.CAPACITY if allow_spectators else 0))
 	if err != OK:
 		return err
+	api.server_relay = false  # clients send to the host, never through it to other clients
 	api.multiplayer_peer = peer
 	assign_fn = assign
 	release_fn = release
@@ -86,11 +95,12 @@ func host(port: int, assign: Callable, release: Callable) -> Error:
 	mode = Mode.SERVER
 	return OK
 
-func join(address: String, port: int) -> Error:
+func join(address: String, port: int, as_spectator := false) -> Error:
 	peer = ENetMultiplayerPeer.new()
 	var err := peer.create_client(address, port)
 	if err != OK:
 		return err
+	api.server_relay = true  # an older host may send announcements before its version refusal
 	api.multiplayer_peer = peer
 	host_silence = 0.0
 	stalled = false
@@ -102,6 +112,10 @@ func join(address: String, port: int) -> Error:
 		api.connection_failed.connect(_on_connection_failed)
 	if not api.connected_to_server.is_connected(_say_hello):
 		api.connected_to_server.connect(_say_hello)
+	_watch_requested = as_spectator
+	watching = false
+	my_athlete = -1
+	last_snapshot_tick = -1
 	mode = Mode.CLIENT
 	return OK
 
@@ -130,7 +144,7 @@ func _lose_host(why: String) -> void:
 func _process(delta: float) -> void:
 	if mode == Mode.SERVER:
 		_beat_lobby(delta)
-	if mode != Mode.CLIENT or (my_athlete < 0 and not _host_beats) or refused_reason != "" or _host_gone:
+	if mode != Mode.CLIENT or (my_athlete < 0 and not watching and not _host_beats) or refused_reason != "" or _host_gone:
 		_watch_us = 0
 		return
 	var now := Time.get_ticks_usec()
@@ -173,17 +187,21 @@ func human_athletes() -> Array:
 	return peer_athlete.values()
 
 func _send(target: int, msg: Dictionary, reliable: bool) -> void:
-	# A peer only our bookkeeping knows (gone this frame, or a test's stand-in seat) gets nothing:
-	# SceneMultiplayer would drop it anyway and log ERR_BUG, which the test runners fail on (#280).
-	if target > 1 and not _peers().has(target):
-		return
+	# A peer may be disconnecting before its SceneMultiplayer removal callback runs.
+	if target > 1:
+		if not _peers().has(target) or peer.get_peer(target).get_state() != ENetPacketPeer.STATE_CONNECTED:
+			return
 	var m := MultiplayerPeer.TRANSFER_MODE_RELIABLE if reliable else MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED
-	api.send_bytes(var_to_bytes(msg), target, m, 0 if reliable else 1)
+	var bytes := SnapshotCodec.encode(msg) if msg.get("k") == "snap" else var_to_bytes(msg)
+	api.send_bytes(bytes, target, m, 0 if reliable else 1)
 
 ## Client: the first message on a new connection announces our protocol version (#165).
 func _say_hello() -> void:
 	if mode == Mode.CLIENT:
-		_send(1, P.hello(protocol_version), true)
+		var hello := P.hello(protocol_version)
+		if _watch_requested:
+			hello["watch"] = true
+		_send(1, hello, true)
 
 # ---- server ----
 ## A new peer gets nothing until its hello proves a matching protocol version (#165).
@@ -204,7 +222,17 @@ func _on_hello(id: int, msg: Dictionary) -> void:
 		print("NET peer %d build %s: protocol v%s, need v%d" % [id, str(msg.get("build", "?")).left(32), str(msg.get("v", "?")).left(8), protocol_version])
 		refuse(id, why, true)
 		return
-	_admit(id)
+	var watch = msg.get("watch", false)
+	if not watch is bool:
+		refuse(id, "Invalid spectator request")
+	elif watch:
+		var reason := spectators.admit(id, lobby if lobby_mode else null)
+		if reason == "":
+			lobby_changed.emit()
+		else:
+			refuse(id, reason)
+	else:
+		_admit(id)
 
 func _admit(id: int) -> void:
 	if lobby_mode and lobby != null and lobby.phase == lobby.Phase.LOBBY:
@@ -219,6 +247,7 @@ func _admit(id: int) -> void:
 		refuse(id, FULL_MATCH_REASON)
 		return
 	set_assignment(id, aid)
+	_send_initial_calls(id)
 	peer_joined.emit(id, aid)
 
 ## Server: tell a peer why it can't join, then drop it. ENet's disconnect discards queued
@@ -262,8 +291,13 @@ func send_event(id: int, n: String, d: Dictionary) -> void:
 	if mode == Mode.SERVER:
 		_send(id, {"k": "ev", "n": n, "d": d}, true)
 
+func _send_initial_calls(id: int) -> void:
+	if initial_calls.is_valid():
+		send_event(id, "custom_call", initial_calls.call())
+
 func _on_peer_disconnected(id: int) -> void:
 	_awaiting_hello.erase(id)
+	spectators.remove(id)
 	if lobby != null and lobby.players.has(id):
 		lobby.remove(id)
 		lobby_changed.emit()
@@ -315,20 +349,29 @@ func broadcast_snapshot(snap: Dictionary) -> void:
 		var aid: int = peer_athlete[id]
 		snap["ack"] = {aid: _input_acks[aid]} if _input_acks.has(aid) else {}
 		_send(id, snap, false)
+	if not spectators.viewing.is_empty():
+		snap["ack"] = {}
+		for id in spectators.viewing:
+			_send(id, snap, false)
 
 func broadcast_event(n: String, d: Dictionary) -> void:
-	if mode == Mode.SERVER and not peer_athlete.is_empty():
+	if mode == Mode.SERVER and (not peer_athlete.is_empty() or not spectators.viewing.is_empty()):
 		_send_admitted({"k": "ev", "n": n, "d": d})
 
 func broadcast_lobby(state: Dictionary) -> void:
-	if mode == Mode.SERVER:
-		_send_admitted({"k": "lobby", "s": state, "v": protocol_version})
+	if mode != Mode.SERVER:
+		return
+	_send_admitted({"k": "lobby", "s": state, "v": protocol_version})
+	if lobby != null and lobby.phase == lobby.Phase.IN_GAME:
+		for id in spectators.start_waiting():
+			_send(id, {"k": "welcome", "watch": true, "aid": -1, "size": match_size, "mode": match_mode, "v": protocol_version}, true)
+			_send_initial_calls(id)
 
-## Server, reliable: one send per connected peer seated in the lobby or on an athlete (#667, #675).
+## Server, reliable: one send per admitted player or spectator (#667, #675).
 ## A peer still awaiting its hello or being refused is in neither, so it hears nothing before it is let in.
 func _send_admitted(msg: Dictionary) -> void:
 	for id in _peers():
-		if peer_athlete.has(id) or (lobby != null and lobby.players.has(id)):
+		if peer_athlete.has(id) or spectators.has(id) or (lobby != null and lobby.players.has(id)):
 			_send(id, msg, true)
 
 func _peers() -> PackedInt32Array:   # connected peer ids (tests fake this, as they fake _send)
@@ -343,7 +386,7 @@ func take_lobby_actions() -> Array:
 	return out
 
 func send_lobby_action(action: Dictionary) -> void:
-	if mode == Mode.CLIENT:
+	if mode == Mode.CLIENT and not _watch_requested:
 		_send(1, {"k": "lact", "act": action}, true)
 
 func take_actions() -> Array:
@@ -378,7 +421,9 @@ func _host_version_ok(msg: Dictionary) -> bool:
 
 # ---- both ----
 func _on_packet(from: int, bytes: PackedByteArray) -> void:
-	var msg = bytes_to_var(bytes)   # never decodes objects
+	# A binary snapshot starts with its format byte; everything else is a var_to_bytes Dictionary.
+	var msg = SnapshotCodec.decode(bytes) if not bytes.is_empty() and bytes[0] == SnapshotCodec.FORMAT \
+		else bytes_to_var(bytes)   # never decodes objects
 	if not (msg is Dictionary):
 		return
 	if mode == Mode.CLIENT and refused_reason != "":
@@ -400,6 +445,8 @@ func _on_packet(from: int, bytes: PackedByteArray) -> void:
 			if (mode == Mode.SERVER and peer_athlete.has(from) and P.is_action(msg.get("act"))
 					and _action_rate.allow(from, _now())):
 				actions.append([from, peer_athlete[from], msg["act"]])
+		"qc", "qc_line":
+			quick_chat.receive(from, msg)
 		"lact":
 			# Drained only while the lobby is open (main._step_lobby), so later ones would pile up (#55).
 			if (mode == Mode.SERVER and lobby != null and lobby.phase == lobby.Phase.LOBBY and lobby.players.has(from)
@@ -416,6 +463,9 @@ func _on_packet(from: int, bytes: PackedByteArray) -> void:
 				var size = msg.get("size", 7)
 				var rules = msg.get("mode", "classic")
 				var aid = msg.get("aid")
+				var watch = msg.get("watch", false)
+				if not (watch is bool and watch == _watch_requested):
+					return
 				if not (size is int and size in [3, 5, 7]):
 					return
 				if not (rules is String and rules in ["classic", "chaosball", "duel"]):
@@ -424,19 +474,24 @@ func _on_packet(from: int, bytes: PackedByteArray) -> void:
 				var team_size: int = 3 if rules == "chaosball" else size
 				# 1v1 Catching (#698, src/sim/catch_duel.gd): the QB and the two catchers.
 				var athletes: int = DUEL_ATHLETES if rules == "duel" else team_size * 2
-				if not (aid is int and aid >= 0 and aid < athletes):
+				if not (aid is int and (aid == -1 if watch else aid >= 0 and aid < athletes)):
 					return
 				host_size = team_size
 				host_athletes = athletes
 				host_mode = rules
 				my_athlete = aid
-				welcomed.emit(my_athlete)
+				watching = watch
+				if watching:
+					spectator_started.emit()
+				else:
+					welcomed.emit(my_athlete)
 		"snap":
 			var tick = msg.get("t")
-			if (mode == Mode.CLIENT and from == 1 and tick is int and tick > last_snapshot_tick
+			if (mode == Mode.CLIENT and from == 1 and (not _watch_requested or watching)
+					and tick is int and tick > last_snapshot_tick
 					and P.valid_snapshot(msg, host_athletes)):
 				last_snapshot_tick = tick
 				snapshot_received.emit(msg)
 		"ev":
-			if mode == Mode.CLIENT and from == 1:
+			if mode == Mode.CLIENT and from == 1 and (not _watch_requested or watching):
 				event_received.emit(str(msg.get("n", "")), msg.get("d", {}) if msg.get("d") is Dictionary else {})

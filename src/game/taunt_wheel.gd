@@ -27,6 +27,7 @@ var selector := Vector2.ZERO
 var held_t := 0.0
 var left_dead := false
 var last_id := ""
+var _chat_labels := {}
 var _font: Font
 var _body: Font
 
@@ -44,7 +45,8 @@ func _load_ids() -> void:
 		return
 	for row in Emotes.LIST:   # every taunt is unlocked today; cosmetic unlocks would filter here
 		ids.append(row[0])
-	last_id = ids[0]
+	if last_id == "":
+		last_id = ids[0]
 
 ## Index of the highlighted slice, -1 while the selector is in the dead zone.
 func highlighted_index() -> int:
@@ -54,8 +56,15 @@ func highlighted() -> String:
 	var i := highlighted_index()
 	return ids[i] if i >= 0 else ""
 
-func open_wheel() -> void:
-	_load_ids()
+func is_quick_chat() -> bool:
+	return not _chat_labels.is_empty()
+
+func open_wheel(chat_labels: Dictionary = {}) -> void:
+	_chat_labels = chat_labels
+	if is_quick_chat():
+		ids.assign(chat_labels.keys())
+	else:
+		_load_ids()
 	open = true
 	selector = Vector2.ZERO
 	held_t = 0.0
@@ -78,15 +87,20 @@ func release() -> String:
 	if not open:
 		return ""
 	var id := highlighted()
-	if id == "" and not left_dead and held_t < TAP_TIME:
-		id = last_id   # tap: repeat the last taunt
-	if id != "":
-		last_id = id
+	if not is_quick_chat():
+		if id == "" and not left_dead and held_t < TAP_TIME:
+			id = last_id   # tap: repeat the last taunt
+		if id != "":
+			last_id = id
 	close()
 	return id
 
 ## Close without performing (menu opened, replay started, focus lost).
 func close() -> void:
+	if is_quick_chat():
+		_chat_labels = {}
+		ids.clear()
+		_load_ids()
 	open = false
 	visible = false
 
@@ -127,9 +141,11 @@ func _draw() -> void:
 		draw_colored_polygon(pts, UITheme.GOLD if on else Color(UITheme.NAVY, 0.9))
 		pts.append(pts[0])
 		draw_polyline(pts, UITheme.CREAM if on else Color(UITheme.CYAN, 0.45), 2.0, true)
-		var label := Emotes.display_name(ids[i]).to_upper()
+		var label := str(_chat_labels[ids[i]] if is_quick_chat() else Emotes.display_name(ids[i])).to_upper()
 		var mid_r := lerpf(R_IN, R_OUT, 0.55)
 		var room := 2.0 * mid_r * sin(step * 0.5 - GAP) - 8.0   # chord across the slice
+		if is_quick_chat() and absf(Radial.slice_dir(i, n).x) > 0.5:
+			room = minf(room, 2.0 * minf(R_OUT - mid_r, mid_r - R_IN) - 12.0)
 		var fs := 28 if on else 24
 		var w := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		if w > room:   # long names shrink to fit their slice
@@ -142,6 +158,9 @@ func _draw() -> void:
 	draw_circle(c, R_IN - 8.0, Color(UITheme.SPACE, 0.94))
 	draw_arc(c, R_IN - 8.0, 0.0, TAU, 48, Color(UITheme.CYAN, 0.8), 2.0, true)
 	var lines := hub_lines("" if hi < 0 else ids[hi])
+	if is_quick_chat():
+		lines = ["TEAM CHAT", "DRAG TO PICK"] if hi < 0 else [
+			_chat_labels[ids[hi]], "RELEASE " + Controls.hint("quick_chat").to_upper()]
 	var title: String = lines[0]
 	var sub: String = lines[1]
 	var tfs := 26 if title.length() <= 9 else 20

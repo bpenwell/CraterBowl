@@ -19,6 +19,7 @@ const ACTIONS := [
 	["spike", "Spike (QB pre-snap: stop the clock, use a down)", KEY_L], ["kneel", "Kneel (QB pre-snap: keep the clock running)", KEY_N],
 	["low", "Low: chop (blocker) / dip (rusher) at contact, hold", KEY_C],
 	["taunt", "Taunt wheel (hold, drag, release)", KEY_X],
+	["quick_chat", "Team quick chat (hold, drag, release)", KEY_U],
 	["scoreboard", "Show scoreboard (hold)", KEY_TAB],
 	["next", "Next play", KEY_ENTER], ["replay", "Instant replay", KEY_V],
 	["try1", "Extra point / toss: receive", KEY_1], ["try2", "Two-point try / toss: kick", KEY_2],
@@ -41,21 +42,22 @@ const PAGE_KEYBOARD := [
 	["Ball", [
 		["Aim / look", ["@Mouse"], "Passer: look higher to throw higher"],
 		["Snap", ["snap"], "Starts the play (offense)"],
-		["Throw", ["@L-Click", "throw"], "Passer: hold to charge distance, release to throw"],
+		["Throw", ["@L-Click", "throw"], "Passer: hold to charge, release to throw. Offline Classic: hold to reach for a pass"],
 		["Handoff", ["handoff"], "QB: hand it to the back beside you. On a pitch call it pitches"],
 		["Pitch", ["pitch"], "QB: toss it back to the runner, up to 7 yd, never forward"],
+		["Zoom", ["@Wheel"], "Camera zoom: up = closer. Middle click resets. Not in QB aim"],
 	]],
 	["Line", [
-		["Grab", ["@R-Click"], "Hold to grab the rusher in front of you"],
+		["Grab", ["@R-Click"], "Hold to grab the rusher in front of you. Defense: press to jam a receiver at the line"],
 		["Low", ["low"], "Hold at contact: chop as a blocker, dip as a rusher"],
 	]],
 	["Game", [
 		["Timeout", ["timeout"], "Team timeout, outside live play"],
 		["Taunt", ["taunt"], "Hold, drag to a taunt, release. Tap repeats your last one"],
+		["Quick chat", ["quick_chat"], "Hold, pick a team callout, release"],
 		["Scoreboard", ["scoreboard"], "Hold to show"],
 		["Replay", ["replay"], "Instant replay; its controls show on screen"],
 		["Next play", ["next"], "After the whistle: skip the wait"],
-		["Zoom", ["@Wheel"], "Camera zoom: up = closer. Middle click resets. Not in QB aim"],
 	]],
 ]
 const PAGE_MORE := [
@@ -87,12 +89,13 @@ const PAGE_GAMEPAD := [
 		["Dash", ["dash"], ""], ["Dive / tackle", ["tackle"], ""], ["Jump", ["snap"], "Live play"],
 	]],
 	["Ball", [
-		["Aim", ["@R-Stick"], "Passer aim; otherwise camera and aim range (kicks, other carriers)"], ["Snap", ["snap"], ""], ["Throw", ["throw"], ""],
+		["Aim", ["@R-Stick"], "Passer aim; otherwise camera and aim range (kicks, other carriers)"], ["Snap", ["snap"], ""], ["Throw", ["throw"], "Throw as the passer. Offline Classic: hold to reach for a pass"],
 		["Lob", ["lob"], ""], ["Handoff", ["handoff"], "On a pitch call it pitches"],
 		["Hot route", ["pitch", "tackle"], "QB before the snap: pick a receiver, then change their route"],
 	]],
-	["Line", [
-		["Grab", ["grab"], "Hold to grab"], ["Low", ["low"], "Hold at contact: chop / dip"],
+	["Line and team", [
+		["Grab", ["grab"], "Hold to grab; defense: press to jam"], ["Low", ["low"], "Hold at contact: chop / dip"],
+		["Quick chat", ["quick_chat"], "Hold, pick a team callout, release"],
 	]],
 	["Game", [
 		["Timeout", ["timeout"], "Outside live play"], ["Taunt", ["taunt"], "Hold; tap repeats your last one"],
@@ -129,14 +132,15 @@ const PAD_BUTTONS := {
 ## left, so the actions it lacked ride on a shoulder held with the d-pad. Launch reads the chord
 ## when the d-pad button goes down, and its release lets go of the same action.
 ## RB is Lob, which does nothing until a pass is released. LB is Low (#697, the QB's clock plays):
-## only D-Left / D-Right (the tries) and D-Up (next play, #348's motion), which never act in live play,
-## so a rusher's LB + D-Down dashes.
+## D-Left / D-Right (the tries), D-Up (next play) and Back (replay) host LB chords.
+## A rusher's LB + D-Down still dashes.
 const PAD_CHORDS := {
 	JOY_BUTTON_RIGHT_SHOULDER: {
 		JOY_BUTTON_DPAD_UP: "timeout", JOY_BUTTON_DPAD_RIGHT: "kick_call",
 		JOY_BUTTON_DPAD_DOWN: "taunt", JOY_BUTTON_DPAD_LEFT: "scoreboard",
 	},
-	JOY_BUTTON_LEFT_SHOULDER: {JOY_BUTTON_DPAD_LEFT: "spike", JOY_BUTTON_DPAD_RIGHT: "kneel", JOY_BUTTON_DPAD_UP: "motion"},
+	JOY_BUTTON_LEFT_SHOULDER: {JOY_BUTTON_DPAD_LEFT: "spike", JOY_BUTTON_DPAD_RIGHT: "kneel", JOY_BUTTON_DPAD_UP: "motion",
+		JOY_BUTTON_BACK: "quick_chat"},
 }
 ## Gamepad trigger axis -> action (held while past TRIGGER_ON). LT was a second sprint (#404)
 ## until Grab took it (#517); sprint stays on L3.
@@ -167,7 +171,7 @@ const RESERVED_KEYS := {
 ## Version 4 = before #207 (K a fixed key, no kick_call action: a pre-#649 save could still hold
 ## an action on K). Version 5 = before #348 (no motion). Each step is [old defaults, new defaults] of the actions it changed;
 ## KEY_NONE = the action didn't exist yet.
-const BINDINGS_VERSION := 6
+const BINDINGS_VERSION := 7
 const V1_DEFAULTS := {"dash": KEY_C, "timeout": KEY_U, "taunt": KEY_T, "next": KEY_R}
 const MIGRATIONS := [
 	[V1_DEFAULTS, {"dash": KEY_R, "timeout": KEY_T, "taunt": KEY_C, "next": KEY_ENTER}],
@@ -175,6 +179,7 @@ const MIGRATIONS := [
 	[{"spike": KEY_NONE, "kneel": KEY_NONE}, {"spike": KEY_L, "kneel": KEY_N}],
 	[{"kick_call": KEY_NONE}, {"kick_call": KEY_K}],
 	[{"motion": KEY_NONE}, {"motion": KEY_Z}],
+	[{"quick_chat": KEY_NONE}, {"quick_chat": KEY_U}],
 ]
 
 static func default_key(action: String) -> int:

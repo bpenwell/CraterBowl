@@ -33,6 +33,7 @@ func _physics_process(dt: float) -> bool:
 			_key(KEY_H)   # 2.5 -> 3-min quarters
 			_key(KEY_I)   # #108: disable the pass landing marker in the hosted match
 			_key(KEY_O)   # #505: hide opponents' names on the joiner
+			_key(KEY_R)   # #90: enable the private lobby's mercy rule
 			set_quarters = true
 		return false
 	if not reported_ids:   # match started: the joiner's install id came in through the lobby (#102)
