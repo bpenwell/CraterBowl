@@ -795,15 +795,15 @@ func _host_game(port: int, opts: Dictionary) -> String:
 		series.clock.play_clock_length = playclock
 		series.clock.new_play()
 	net.match_size = match_size
-	var err := net.host(port, func(peer): return roster.auto_assign(peer), func(peer): roster.release(peer))
+	var assign := func(peer): return roster.auto_assign(peer)
+	var err := net.host(port, assign, func(peer): roster.release(peer), opts.get("expected", 0) == 0 and not opts.get("no_lobby", false))
 	print("NET host on %d: %s" % [port, error_string(err)])
 	if err != OK:   # #299: no lobby and no invite code for a port we don't hold
 		net.queue_free()
 		net = null
 		_launch_failed.call_deferred(HOST_BIND_FAILED_STATUS % port)
 		return ""
-	# #513: a peer seated mid-match missed the custom calls in effect (snapshots only say "*").
-	net.peer_joined.connect(func(peer, _aid): net.send_event(peer, "custom_call", world.custom_calls()))
+	net.initial_calls = func(): return world.custom_calls()  # catch up a live connection (#513)
 	if opts.get("no_lobby", false):
 		return ""
 	lobby = Lobby.new()
