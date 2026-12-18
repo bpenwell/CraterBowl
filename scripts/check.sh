@@ -32,6 +32,7 @@ step() {
 }
 step lint ./scripts/lint.sh
 step unit ./scripts/test.sh
+step perf-context bash tests/perf_failure_context_test.sh
 step perf ./scripts/perf.sh
 if [ "${1:-}" != "--fast" ]; then
   step smoke-timeout bash tests/smoke_flow_timeout_test.sh
