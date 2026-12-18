@@ -7,6 +7,7 @@ const Athlete := preload("res://src/sim/athlete.gd")
 const AI := preload("res://src/sim/ai.gd")
 const P := preload("res://src/net/protocol.gd")
 const T := preload("res://src/sim/tuning.gd")
+const Codec := preload("res://src/net/snapshot_codec.gd")   # the snapshot wire format (#164)
 const DT := 1.0 / 120.0
 const R := Athlete.Role
 
@@ -147,6 +148,6 @@ func test_snapshot_carries_streak() -> void:
 	a.world.streak = 3
 	a.world.hold_t = 2.5
 	var b := _match()
-	P.apply_snapshot(b, bytes_to_var(var_to_bytes(P.encode_snapshot(a, 1))))
+	P.apply_snapshot(b, Codec.decode(Codec.encode(P.encode_snapshot(a, 1))))
 	assert_eq(b.world.streak, 3)
 	assert_near(b.world.hold_t, 2.5, 0.001)

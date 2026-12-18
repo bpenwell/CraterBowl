@@ -31,6 +31,23 @@ func test_keyboard_and_pad_hold_sources_release_independently() -> void:
 	assert_true(not launch.match_key_held(KEY_SHIFT), "focus loss clears held inputs")
 	launch.free()
 
+class MenuLaunch extends MatchLaunch:
+	func _menu_open() -> bool:
+		return true
+
+## #824: a key pressed while the pause menu is open still reads as held when the menu closes.
+func test_key_pressed_in_the_menu_is_held_at_resume() -> void:
+	var launch := MenuLaunch.new()
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_SHIFT
+	ev.pressed = true
+	launch._input(ev)
+	assert_true(launch.match_key_held(KEY_SHIFT), "Sprint pressed in the menu is held at Resume")
+	ev.pressed = false
+	launch._input(ev)
+	assert_true(not launch.match_key_held(KEY_SHIFT), "and released when let go")
+	launch.free()
+
 func test_default_keys_match_gridiron() -> void:
 	var want := {
 		"move_up": KEY_W, "move_down": KEY_S, "move_left": KEY_A, "move_right": KEY_D,

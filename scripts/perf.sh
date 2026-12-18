@@ -9,7 +9,8 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 . scripts/tick_rate.sh   # TICK_RATE for --fixed-fps (#301)
 GODOT="${GODOT:-godot}"
-# Medians (p50): robust to other processes on the box. See docs/optimization/README.md#budgets.
+# Medians (p50) shrug off one-off spikes, but they are wall-clock and include CPU-wait time, so a
+# sustained competitor on the same CPU can still push them over (#879). See docs/optimization/README.md#budgets.
 SIM_TICK_P50_US="${SIM_TICK_P50_US:-800}"       # measured ~130 us (7v7, all bots, idle box)
 SCENE_FRAME_P50_US="${SCENE_FRAME_P50_US:-8000}" # measured ~2.5-4 ms with rigged athletes (anim ~1.6 ms); half a 60 Hz frame
 # Godot resolves user:// inside this temporary directory (XDG_DATA_HOME on Linux, APPDATA on Windows, #580).
@@ -38,7 +39,16 @@ growth=$(echo "$b" | grep -E "^BENCH scene_object_growth=" | cut -d= -f2)
 # the coin toss, so the scenario and its first-use allocations are the same every run: #169).
 if [ "${growth:-0}" -gt 50 ]; then
   echo "PERF FAIL: objects grew by >= $growth in each of two 600-frame windows (per-frame allocation?)"; fail=1
-  echo "$b" | grep -E "^BENCH (scene_object_windows|leak_window)" | sed 's/^/  /'
+  echo "$b" | grep '^BENCH leak_window' | sed 's/^/  /'
 else echo "PERF OK   object growth = ${growth:-?} (min of two 600-frame windows)"; fi
-[ $fail -eq 0 ] && echo "PERF PASS" || echo "PERF FAIL"
-exit $fail
+if [ "$fail" -eq 0 ]; then
+  echo "PERF PASS"
+else
+  # Workload and host context help distinguish a slower scene from a noisy timing sample.
+  printf '%s\n' "$b" | grep -E '^BENCH (sim_ticks|scene_nodes|scene_object_windows)='
+  if command -v uptime >/dev/null; then
+    uptime
+  fi
+  echo "PERF FAIL"
+fi
+exit "$fail"
