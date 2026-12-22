@@ -1,0 +1,87 @@
+name: Visual repro
+
+# #320 (#124 part 3, the #121 phase-2 noise gate): render visual cases twice on one runner, one after
+# the other, with VISUAL_FREEZE on, and fail if any capture differs (scripts/repro_check.sh,
+# tools/repro_diff.gd). A second render of every case on every PR would double the ~35 runner-minutes
+# the visual shards already take, so:
+#   - nightly and on demand: the whole suite from main, in 4 shards (~16 min each).
+#   - pull requests: only the tests/visual/*_test.gd the PR adds or edits, in one job, so a new case
+#     that doesn't repeat is caught before it merges. A PR that edits the repro machinery itself
+#     (harness, freeze hook, runners, diff tool, this file) renders the whole suite. Any other PR
+#     skips the render (the plan job takes seconds).
+# Game changes that unsettle captures they didn't edit (a wall-clock animation in src/game) are what
+# the nightly run catches.
+on:
+  pull_request:
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: visual-repro-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      cases: ${{ steps.plan.outputs.cases }}
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2   # a PR checks out its merge commit: HEAD^1 is the main it merges into
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          machinery='tests/visual/harness\.gd|src/game/visual_freeze\.gd|scripts/(visual_test|repro_check)\.sh|tools/repro_diff\.gd|\.github/workflows/visual-repro\.yml'
+          changed=""
+          [ "$EVENT" != pull_request ] || changed="$(git diff --name-only --diff-filter=AM HEAD^1 HEAD)"
+          if [ "$EVENT" != pull_request ] || grep -qxE "$machinery" <<<"$changed"; then
+            echo "Whole suite"
+            echo 'shards=[1,2,3,4]' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          cases="$(grep -xE 'tests/visual/[a-z0-9_]+_test\.gd' <<<"$changed" | tr '\n' ' ' || true)"
+          echo "Cases this PR adds or edits: ${cases:-none}"
+          echo "cases=$cases" >> "$GITHUB_OUTPUT"
+          if [ -n "$cases" ]; then echo 'shards=[1]'; else echo 'shards=[]'; fi >> "$GITHUB_OUTPUT"
+
+  repro:
+    needs: plan
+    if: needs.plan.outputs.shards != '[]'
+    name: repro (${{ matrix.shard }}/${{ strategy.job-total }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Godot 4.3 and software renderer
+        run: |
+          bash scripts/install_ci_renderer.sh
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v4.3-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Render twice and compare
+        env:
+          REPRO_OUTPUT: ${{ runner.temp }}/repro
+          VISUAL_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          CASES: ${{ needs.plan.outputs.cases }}
+        run: ./scripts/repro_check.sh $CASES   # empty: the whole suite
+      - name: Upload both renders and the heatmaps
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: visual-repro-${{ matrix.shard }}
+          path: ${{ runner.temp }}/repro/
+          retention-days: 7
+          if-no-files-found: ignore
