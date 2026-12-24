@@ -9,4 +9,4 @@ src/sim/world.gd 1350
 src/ui/main_menu.gd 1046
 src/game/overlay.gd 633
 src/game/coin_toss.gd 707
-src/game/player.gd 596
+src/game/player.gd 588
