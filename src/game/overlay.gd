@@ -412,7 +412,7 @@ func refresh(main, delta: float) -> void:
 		_replay_scorebug.restore(self)
 		_text_t = 0.0
 		_prev.clear()
-	_refresh_picker(main, final)
+	_refresh_picker(main, final or main.spectating())   # #868: a spectator calls no plays
 	scoreboard.visible = main.scoreboard_held
 	_animate_banner(delta)
 	_text_t -= delta
@@ -441,7 +441,7 @@ func refresh(main, delta: float) -> void:
 	status_l.text = _status_text(main)
 	status_pill.visible = status_l.text != ""
 	_refresh_me(main)
-	me_panel.visible = not final
+	me_panel.visible = not final and not main.spectating()
 	bug.visible = true
 	_layout_stack()
 	if scoreboard.visible:
@@ -565,7 +565,7 @@ func _status_text(main) -> String:
 		return ""
 	if _training(main):
 		return Controls.fill(main.drill.status(w))   # sim text: {snap} -> bound key (#215)
-	match int(w.phase):
+	match int(w.phase) if not main.spectating() else -1:   # #868: a spectator gets the whistle line, no prompts
 		0:
 			var mine: bool = w.offense_team == w.get_athlete(main.my_id).team
 			if int(s.state) == 3:
