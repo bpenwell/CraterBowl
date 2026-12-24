@@ -157,10 +157,27 @@ still show their key.
 In game, Pause (Esc / Start) → **Controls** shows the sticks, Start and every gamepad button and trigger.
 The reference is generated from the same gamepad bindings the game uses (#298).
 
+## Spectator camera (#869)
+A spectator (WATCH, [social.md](features/social.md#watching-a-match-868)) has no athlete, so the keys
+that steer one move the camera instead. The pad presses the same keys through `Launch`, as everywhere.
+
+| Key | Pad | Camera |
+|---|---|---|
+| **Q** | X | Follow the previous athlete (from the broadcast: the last one) |
+| **E** | Y | Follow the next athlete (from the broadcast: the first one) |
+| **F** | B | Jump to the offense's quarterback, whoever has the ball |
+| **Space** | A | Back to the broadcast view |
+
+These are the bound keys of spin left, spin right, dive and snap, so a rebind moves them too, and the
+tag over the view names whatever is bound (or the pad buttons after a pad press). Pad Y reaches the
+match as H outside live play (#662), which the spectator camera also reads as "next". V (replay), Tab
+(scoreboard) and Esc (menu) work as for a player. Behavior and fallbacks: [social.md](features/social.md#watching-a-match-868).
+
 ## Where it lives
 - Sim: `src/sim/athlete.gd` (move charges, spin/dash, block), `src/sim/world.gd` (`spin(side)`, `evade`,
   `throw_dir`, `emote`, carrier-dive whistle), `src/sim/passing.gd` (`velocity_for`), `src/sim/emotes.gd`.
 - Wire: `src/net/protocol.gd` (`spin {s}` / `spin|dash {dir}` / `emote` / POV `throw {d, ang, p}`; flags BLOCK 8, SPIN 16, SPIN_LEFT 32).
-- View: `src/game/main.gd` (POV + orbit camera, wheel zoom, mouse capture, keys), `src/game/camera_zoom.gd` (zoom step/clamp/ease), `src/game/taunt_wheel.gd` (wheel UI + release rules), `src/game/radial_select.gd` (direction → slice math), `src/game/player.gd`.
+- View: `src/game/main.gd` (POV + orbit camera, wheel zoom, mouse capture, keys), `src/game/camera_zoom.gd` (zoom step/clamp/ease), `src/game/taunt_wheel.gd` (wheel UI + release rules), `src/game/radial_select.gd` (direction → slice math), `src/game/player.gd`, `src/game/components/spectator.gd` (spectator camera keys, #869).
 - Tests: `tests/test_moves.gd`, `tests/test_live_controls.gd`, `tests/test_taunt_wheel.gd`, `tests/test_camera_zoom.gd`; real-input steps in `tests/game_flow.gd`
   (camera zoom: frames 12300-12390; taunt wheel: frames 12730-12800); captures `tests/visual/taunt_wheel_test.gd`, `tests/visual/camera_zoom_test.gd`.
+  Spectator camera: `tests/flow/segments/spectator_cams.gd`, `tests/visual/spectator_cams_test.gd`.

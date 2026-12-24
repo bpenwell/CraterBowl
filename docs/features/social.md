@@ -42,17 +42,32 @@ The social features that do ship sit around a match: names, invite codes, partie
   already running.
 - In the match, the camera sits high on the near sideline and pans with the ball (the broadcast
   view; wider than the replay's Broadcast angle). The scorebug shows the game clock, score and down.
-  A `SPECTATING · ESC MENU` tag sits top left, and the dead-ball line (`TACKLED · +3`) still shows.
+  A `SPECTATING · BROADCAST` tag sits top left over a line of camera keys, and the dead-ball line
+  (`TACKLED · +3`) still shows.
   The view has no play-call menu, prompts, stamina panel, controlled ring, aim, or coin-toss cards.
 - Keys: **V** replays the last play (with the replay keys inside it), **Tab** holds the scoreboard,
-  **Esc** opens the match menu, and **Leave match** returns to the menu and frees the place. No other
-  key acts. Spectators get no stats, XP, rating, or rematch vote, and the game overview reads
-  `FINAL` without a side.
-- Camera controls (cycle athletes, jump to the QB) are #869.
+  **Esc** opens the match menu, and **Leave match** returns to the menu and frees the place. The
+  camera keys below are the only others that act. Spectators get no stats, XP, rating, or rematch
+  vote, and the game overview reads `FINAL` without a side.
+- Camera controls (#869). Keyboard and pad are listed in [CONTROLS.md](../CONTROLS.md#spectator-camera-869).
+  - **Q / E** (pad X / Y) follow the previous / next athlete, by athlete id (the first team, then the
+    second), wrapping around. From the broadcast, E starts at the first athlete and Q at the last.
+  - **F** (pad B) jumps to the quarterback; **Space** (pad A) goes back to the broadcast.
+  - Following an athlete, the camera sits behind and above them (a seated player's follow framing,
+    6 m up and 9 m back) and always looks the way the offense attacks, so the snap stays in front
+    whichever team they play for. The tag names who it follows (`SPECTATING · S  BOT`, or
+    `SPECTATING · QB CAM · QB  ROOKIE`) and the keys, as pad buttons after a pad press.
+  - Switching to someone else cuts, like a TV camera change. The camera eases after the followed
+    athlete (`1 - exp(-10·dt)`) and cuts when they jump more than 12 m (the next play's formation).
+  - The picked athlete stays picked through new plays and changes of possession, on offense or
+    defense. The QB view follows whoever lines up at QB for the offense, so a change of possession
+    moves it to the other team's QB; with nobody at QB it shows the broadcast until one lines up.
+    If the picked athlete is gone (the host's next match is smaller), the view drops back to the
+    broadcast. The view a spectator picked carries into the next match otherwise.
 
 ### What doesn't exist
 - In-match voice (#31), pings (#862), and free-text chat (#863).
-- Spectator camera controls (#869). The lobby doesn't show who is watching (#898).
+- The lobby doesn't show who is watching (#898).
 - Friends lists, presence, or invites sent from inside the game. The home-screen "invite" pads just open the Online tab.
 - Moderation: no mute, kick or report (#27).
 
@@ -86,7 +101,10 @@ The social features that do ship sit around a match: names, invite codes, partie
   (keys, prompts, menu, ring, aim and camera on a welcomed viewer), `net_test.sh` phase 1 (`net_client.gd --watch`:
   a real spectator waits in the lobby, follows the 5v5, leaves through the Esc menu),
   `tests/visual/spectator_watch_test.gd` (`watch-online-screen`, `spectator-waiting-lobby`,
-  `spectator-broadcast-view`, `spectator-leave-menu`; the host frees the place).
+  `spectator-broadcast-view`, `spectator-leave-menu`; the host frees the place). Camera controls (#869):
+  `tests/flow/segments/spectator_cams.gd` (keys and pad through the real handlers; the view through a change of
+  possession, a new play and a smaller match), `tests/visual/spectator_cams_test.gd` (`spectator-follow-athlete`,
+  `spectator-qb-view`, keys pressed through Launch on a real spectator).
 - Name handling: `src/ui/settings_store.gd` (`clean_name`), `src/net/lobby.gd` (`set_name`).
 - Parties, lobby and browser code and tests: see [online.md](online.md#code-and-tests).
 
@@ -94,5 +112,4 @@ The social features that do ship sit around a match: names, invite codes, partie
 - #19 C13 Communication: quick-chat wheel, pings, text chat
 - #20 C14 Spectators
 - #31 Team voice chat (team-only, host-relayed)
-- #869 Cycle spectator cameras and jump to the quarterback
 - #898 Private lobby: show who is watching
