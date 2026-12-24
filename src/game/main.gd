@@ -214,7 +214,6 @@ var pres: Presentation   # visuals-only layer (ball model, rings, FX, overlay)
 static func to_world(p: Vector2, h: float = 0.0) -> Vector3:
 	return Vector3(p.x, h, -p.y)
 
-## Register a component: it reads state through ctx and joins main's hook loops.
 func add_component(c: Node) -> Node:
 	c.ctx = ctx
 	add_child(c)
@@ -272,6 +271,7 @@ func _ready() -> void:
 	hot_route = add_component(HotRoute.new())
 	playbooks = add_component(PlaybookCaller.new())
 	sfx = add_component(Sfx.new())
+	add_component(preload("res://src/game/components/play_feed.gd").new())
 	play_practice = add_component(PlayPractice.new())
 	replay_motion = add_component(ReplayMotion.new())
 	add_component(StickAim.new())

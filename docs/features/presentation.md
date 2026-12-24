@@ -126,7 +126,13 @@ redraws when the displayed values change.
 **Audio today:**
 - **Menu soundtrack.** It plays `assets/music/tracks.json` in order, loops the playlist, and has a "now playing" widget (prev / pause / next). Credits are in `assets/music/CREDITS.md`. Volume follows the music and master settings.
 - **In-match cues (#543).** A whistle blows once when a play ends (tackle, out of bounds, touchdown, incompletion or breakup, Chaosball explode, and a kick that ends dead). A team breaking its huddle claps once; both sides breaking on the same tick is one clap, and a huddle forming is silent. A throw swishes, a catch, interception or kick catch thuds, a kick thumps and a tackle hits. Online clients hear the same cues, since they get the same world events and huddle flags. Instant replays are silent: replays fire no events, and the live match's cues (online it runs on under a replay) are dropped while one is up, so a huddle that broke under it doesn't clap when it closes either (#567). The cues play on the `SFX` bus under Master (`default_bus_layout.tres`), so the Master volume setting covers them; there's no separate SFX slider yet. Files and CC0 sources are listed in `assets/sfx/CREDITS.md`.
-- **Not yet:** crowd, play feed (#22), stingers (#38), commentary (#43).
+- **Not yet:** crowd (#875), additional stingers (#876), commentary (#43).
+
+**Last play result (#873).** The live HUD shows one line after a play ends. A completed pass
+names the passer and receiver, and an ordinary run names the ball carrier. Yardage and other
+rulings come from the same recording used for the replay summary. The line clears at the next
+snap or match setup and hides in the lobby, practice, replays, and postgame. The host sends the
+finished line to online players. See [netcode](../design/netcode.md#messages--game-session-net_sessiongdon_packet).
 
 ## Design decisions
 
