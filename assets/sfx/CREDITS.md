@@ -31,4 +31,7 @@ seed, so an unchanged recipe writes the same bytes).
 | fumble.wav | fumble (after tackle.ogg) | five off-beat ball bounces under a two-note trill |
 | explosion.wav | Chaosball explosion (with the whistle) | sub-bass boom, darkening noise blast, debris crackle |
 
+`crowd_bed.wav` (the crowd bed, #875, played by `src/game/components/crowd.gd` on the Crowd bus) is original too:
+`tools/sfx/crowd_bed.py` synthesizes it, with no samples. Provenance: `ASSETS.md`.
+
 Optional in-game attribution line: `Sound effects: SpliceSound, stuntstudio (freesound.org), Kenney (kenney.nl), artisticdude (opengameart.org), all CC0.`

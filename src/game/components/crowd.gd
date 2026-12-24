@@ -5,7 +5,7 @@ extends "res://src/game/component.gd"
 ## any play the replay calls a highlight (TD, turnover, sack, 20+ yd; PlaySummary.finish). The swell
 ## rises over about a quarter second and settles back to the bed over a few seconds (1 - exp(-k*dt)).
 ## World events drive it, so online clients hear the same swells. Live events under an instant
-## replay don't swell it (#567). The bed is original: tools/audio/crowd_bed.py synthesizes it (ASSETS.md).
+## replay don't swell it (#567). The bed is original: tools/sfx/crowd_bed.py synthesizes it (ASSETS.md).
 
 const BED := preload("res://assets/sfx/crowd_bed.wav")   # loops (edit/loop_mode in its .import)
 const BUS := &"Crowd"

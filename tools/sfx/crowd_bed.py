@@ -7,7 +7,7 @@ vowel formants, talking in syllables and phrases) over a soft noise wash, then a
 The tail is crossfaded into the head, so the 6 s file loops without a seam (the .import sets
 edit/loop_mode=Forward). components/crowd.gd plays it on the Crowd bus.
 
-Usage: python3 tools/audio/crowd_bed.py [out.wav]   (default: assets/sfx/crowd_bed.wav)
+Usage: python3 tools/sfx/crowd_bed.py [out.wav]   (default: assets/sfx/crowd_bed.wav)
 """
 import math
 import random
