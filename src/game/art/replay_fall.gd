@@ -35,18 +35,25 @@ static func build(v, index: int):
 	return out
 
 ## Record this fall into `replay`, until he's back on his spot. Hit again on the way: the same track.
+## Another replay (a new match) drops the one still recording: his rig may have stopped drawing (#889).
 func record(replay) -> void:
-	if _replay != null:
+	if _replay == replay:
 		return
+	stop()
 	_replay = replay
 	_track = {}
 	_next = replay.frames.size()
 	view._skel.skeleton_updated.connect(_record_drawn)
 
-func _record_drawn() -> void:
-	if not (view.is_falling() or view.chase_sim):   # done, or cut short by the next play or a replay
+## Stop recording, if he is.
+func stop() -> void:
+	if _replay != null:
 		view._skel.skeleton_updated.disconnect(_record_drawn)
 		_replay = null
+
+func _record_drawn() -> void:
+	if not (view.is_falling() or view.chase_sim):   # done, or cut short by the next play or a replay
+		stop()
 		return
 	var frame: int = _replay.frames.size() - 1
 	if frame < _next:
