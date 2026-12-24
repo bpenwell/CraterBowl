@@ -126,6 +126,13 @@ grep -E "NET (FAIL|LATE)" .net-late-join.log
 if [ $status -ne 0 ]; then
   show_logs .net-late-join.log; echo "NET TEST FAIL (late join)"; exit 1
 fi
+# #863: team / all text chat through the host: routing, a spoofed or oversize line, the rate cap, host and local mute.
+timeout $((30 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_text_chat.gd -- --port=$((PORT + 6000)) --no-kickoff --profile-file="$host_profile" > .net-text-chat.log 2>&1
+status=$?
+grep -E "NET (FAIL|TEXT CHAT)" .net-text-chat.log
+if [ $status -ne 0 ]; then
+  show_logs .net-text-chat.log; echo "NET TEST FAIL (text chat)"; exit 1
+fi
 # #842: an actual client disconnects while carrying the ball; the bot finishes the same down.
 timeout $((30 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_carrier_drop.gd -- --no-kickoff --profile-file="$host_profile" > .net-carrier-drop.log 2>&1
 status=$?
@@ -152,7 +159,7 @@ if [ $status -ne 0 ] || ! grep -q "NET DUEL HOST PASS" .net-host5.log; then
 fi
 # Any engine ERROR: fails, script errors included. Hosts end by kill_tree (no engine teardown, #622);
 # Clients quit normally; net_client.gd drains its sounds first, or one still playing leaks at exit (#659).
-for log in .net-client.log .net-watch.log .net-hostloss.log .net-lobbyloss.log .net-version.log .net-late-join.log .net-carrier-drop.log .net-duel.log \
+for log in .net-client.log .net-watch.log .net-hostloss.log .net-lobbyloss.log .net-version.log .net-late-join.log .net-carrier-drop.log .net-text-chat.log .net-duel.log \
     .net-host.log .net-host2.log .net-host3.log .net-host4.log .net-host5.log; do
   engine_errors "$log" && { echo "NET TEST FAIL: engine errors in $log"; exit 1; }
 done

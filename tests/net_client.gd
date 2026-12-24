@@ -223,6 +223,7 @@ func _on_welcome(id: int) -> void:
 			main.net._send(1, {"k": "ping_at", "by": id, "t": -1, "p": Vector2(5, 5)}, true)   # only the host delivers
 			main.net._send(1, {"k": "ping", "by": 0, "t": -1, "p": Vector2(10, 20)}, true)   # claims athlete 0: the host uses our seat
 			main.net.team_ping.send(-1, Vector2(12, 20))    # inside the sender's 1 s cooldown
+			main.text_chat.say("hello from the joiner", false)   # #863: through the host and back
 
 func _on_event(n: String, _d: Dictionary) -> void:
 	if n == "snap":
@@ -385,6 +386,8 @@ func _physics_process(_dt: float) -> bool:
 		check(quick_chat_echoes == ["nice_catch"], "the host rejects invalid and repeated presets and echoes the accepted one")
 		check(ping_echoes == [[-1, Vector2(10, 20)]] and pings_from_others == 0,
 			"the host drops bad, spoofed and over-rate pings, echoes the valid one under our seat, and keeps the other team's ping (%s, %d)" % [ping_echoes, pings_from_others])
+		check(main.text_chat.lines.any(func(l): return str(l[0]) == "TEAM · Ann: hello from the joiner"),
+			"the joiner's team text line comes back from the host into its chat log, host-named (#863)")
 		check(main.match_size == 5 and main.world.athletes.size() == 10, "client adopted host's 5v5 (%d athletes)" % main.world.athletes.size())
 		check(snaps > 20, "receiving snapshots (%d)" % snaps)
 		check(input_acks_valid and echoed_input_seq > 0, "host acknowledges movement inputs in sequence")

@@ -86,6 +86,8 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
 | `snap` | S→seated and live viewer peers (if connected, #280) | unreliable-ordered, ch 1, 30 Hz | see Snapshots | from peer 1; tick `t` > last seen |
 | `ev` | S→each admitted peer | reliable, ch 0 | `n` (event name), `d` | from peer 1; `d` forced to Dictionary |
 | `lobby` | S→each admitted peer | reliable, ch 0 | `s` = `lobby.to_dict()`, with host settings including booleans `pass_marker` (#108) and `opponent_names` (#505); `v` (host's protocol version, #317) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host as on `welcome`; `s` is a Dictionary |
+| `tc` | C→S | reliable, ch 0 | `t` (text), `all` (bool: everyone, else the sender's team) | sender has an athlete; `t` cleaned by `TextChatNet.clean` (control and direction-override characters out, trimmed, 1–120 chars, else dropped); `all` a bool; ≤ 2/s per peer (own cap). A `by` in the packet is never read. See [Text chat](#text-chat-863) |
+| `tc_line` | S→seated peers | reliable, ch 0 | `by` (sender athlete), `n` (sender's display name, from the host), `t`, `all` | from peer 1, while seated; `t` cleaned as for `tc`, `n` cleaned and cut to 16, `by` an int, `all` a bool |
 | `hb` | S→each admitted peer | reliable, ch 0, every `LOBBY_BEAT` (1 s) while the lobby is in `Phase.LOBBY` | none | from peer 1; arms the client's host-silence watchdog in the lobby (#175). Added in protocol 27 |
 
 `snap` and `ev` are broadcast once at least one peer holds an athlete or is watching live.
@@ -218,6 +220,8 @@ grow them without bound. Now:
   `lact` four at once on joining (`name`, `id`, `seat`, `ready`) and then one per Enter press. Even a
   button masher stays under about 15 a second; 30 leaves room for that and still bounds a flooder to
   30 queued actions per second per peer.
+- **`tc` (text chat, #863): 2 lines per peer per second**, its own `rate_limit.gd`, counted only for a line
+  that passed cleaning. A typist sends one line per Enter, so 2 a second only bites a flood.
 - The matchmaker has its own cap (20 packets per peer per second) and only relays a well-formed invite
   code: [matchmaking.md](matchmaking.md) "Rate limit" and "The rule".
 - Tests: `tests/test_net_rate_limits.gd` floods `CAP + 50` actions and lobby actions in one instant and
@@ -302,6 +306,20 @@ off the playable field (`Field.clamp_playable`), or that comes within a second o
 accepted one. It then sends `ping_at` (`by`, `t`, `p`) to that team's peers, the sender included. An
 athlete ping carries the host's position for that athlete. Clients take `ping_at` only from the host.
 The two packet types advance `Protocol.VERSION` to 43.
+
+### Text chat (#863)
+
+A seated client sends a reliable `tc` with the text and the channel (`all`). `src/net/text_chat_net.gd`
+cleans it at the trust boundary (`clean`: C0/C1 control characters and the invisible and direction-override
+marks removed, trimmed, dropped when empty or over 120 characters) and caps each peer at 2 lines a second
+(its own `rate_limit.gd`, separate from the action cap), then hands the host the sender's athlete from
+`peer_athlete`. `src/game/components/text_chat.gd` routes it: a host-muted sender's line is dropped; otherwise
+`tc_line` goes to every seated peer on the sender's team (team line) or to every seated peer (all line), the
+sender included as the echo, and to the host's own log when the host qualifies. The host's own lines skip the
+packet and take the same route. `tc_line` carries the display name the host resolved (`n`) because a client's
+roster only knows its own seat. Clients clean `t` and `n` again. Mutes key on that lower-cased name: the host
+mute lives on the host, a local mute only filters the receiving client's log. The two packet types advance
+`Protocol.VERSION` to 45.
 
 ### When to bump `Protocol.VERSION`
 
@@ -571,7 +589,7 @@ a mistyped `enq.mode` or lobby `code`/`size` is refused. Test: `tests/test_mm_wi
   with "Host disconnected" (#56). A client that leaves
   is replaced by a bot. See [Peer / athlete assignment](#peer--athlete-assignment).
 - Prediction covers the local athlete's free movement only (#45). No snapshot deltas or compression.
-- No message rate limits on game or matchmaker sockets.
+- Message rates are capped per peer on both the game and matchmaker sockets (see [Rate limits](#rate-limits-55)).
 
 ## Open issues
 

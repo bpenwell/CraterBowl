@@ -21,6 +21,7 @@ const ACTIONS := [
 	["taunt", "Taunt wheel (hold, drag, release)", KEY_X],
 	["quick_chat", "Team quick chat (hold, drag, release)", KEY_U],
 	["ping", "Team ping: mark the spot or athlete at the screen centre", KEY_B],   # #862
+	["chat", "Text chat (team; Tab: all, Enter sends)", KEY_Y],   # #863: keyboard only, no pad input
 	["scoreboard", "Show scoreboard (hold)", KEY_TAB],
 	["next", "Next play", KEY_ENTER], ["replay", "Instant replay", KEY_V],
 	["try1", "Extra point / toss: receive", KEY_1], ["try2", "Two-point try / toss: kick", KEY_2],
@@ -56,7 +57,7 @@ const PAGE_KEYBOARD := [
 	["Game", [
 		["Timeout", ["timeout"], "Team timeout, outside live play"],
 		["Taunt", ["taunt"], "Hold, drag to a taunt, release. Tap repeats your last one"],
-		["Quick chat", ["quick_chat"], "Hold, pick a team callout, release"],
+		["Chat", ["quick_chat", "chat"], "Hold the first for a team callout. The second types to your team: Tab switches to all, Enter sends"],
 		["Scoreboard", ["scoreboard"], "Hold to show"],
 		["Replay", ["replay"], "Instant replay; its controls show on screen"],
 		["Next play", ["next"], "After the whistle: skip the wait"],
@@ -173,9 +174,10 @@ const RESERVED_KEYS := {
 ## Version 2 = before #517 (C taunt, no Low). Version 3 = before #91 (no spike / kneel).
 ## Version 4 = before #207 (K a fixed key, no kick_call action: a pre-#649 save could still hold
 ## an action on K). Version 5 = before #348 (no motion). Version 6 = before #861 (no quick chat).
-## Version 7 = before #862 (no ping). Each step is [old defaults, new defaults] of the actions it changed;
+## Version 7 = before #862 (no ping). Version 8 = before #863 (no text chat).
+## Each step is [old defaults, new defaults] of the actions it changed;
 ## KEY_NONE = the action didn't exist yet.
-const BINDINGS_VERSION := 8
+const BINDINGS_VERSION := 9
 const V1_DEFAULTS := {"dash": KEY_C, "timeout": KEY_U, "taunt": KEY_T, "next": KEY_R}
 const MIGRATIONS := [
 	[V1_DEFAULTS, {"dash": KEY_R, "timeout": KEY_T, "taunt": KEY_C, "next": KEY_ENTER}],
@@ -185,6 +187,7 @@ const MIGRATIONS := [
 	[{"motion": KEY_NONE}, {"motion": KEY_Z}],
 	[{"quick_chat": KEY_NONE}, {"quick_chat": KEY_U}],
 	[{"ping": KEY_NONE}, {"ping": KEY_B}],
+	[{"chat": KEY_NONE}, {"chat": KEY_Y}],
 ]
 
 static func default_key(action: String) -> int:

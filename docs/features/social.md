@@ -5,7 +5,8 @@ Feature-level doc: how this works for players **today** on `main`. Design/implem
 ## Summary
 **Team quick chat** sends short preset callouts during a match (#861). Hold U, or LB + Back on a pad,
 select a slice and release. **Team pings** mark a spot or an athlete for your team (#862): press B, or RB + Back
-on a pad. **Taunts** use their own mode on the wheel. Hold X for eight cosmetic
+on a pad. **Text chat** (#863): Y opens a box for typed lines to your team or to everyone, with a host
+mute and a local mute. **Taunts** use their own mode on the wheel. Hold X for eight cosmetic
 taunts with an animation and speech bubble. A taunt or touchdown celebration ends when the next play lines up (#426).
 The social features that do ship sit around a match: names, invite codes, parties and private lobbies. They're documented in [online.md](online.md); this page indexes them and tracks the communication work.
 
@@ -44,6 +45,23 @@ The social features that do ship sit around a match: names, invite codes, partie
   playable field, and allows one ping per sender per second.
 - Not in the lobby, replays or after the final whistle. Rebind it in Settings (bindings version 8).
 
+### Text chat (#863)
+
+- **Y** (rebindable; keyboard only) opens the box bottom left on the **team** channel. **Tab** switches
+  TEAM / ALL, **Enter** sends, **Esc** closes. Lines are up to 120 characters.
+- While the box is open it owns the keyboard: your athlete stands still (no move, sprint, Low or reach
+  from the keys you type), a rebound key types its letter instead of its action, Tab doesn't show the
+  scoreboard, and Esc closes the box instead of opening the pause menu.
+- The log shows the last six lines as `TEAM · Name: text` (cyan) or `ALL · Name: text` (white). A line
+  leaves the closed log after 10 seconds; opening the box shows all six again.
+- The host routes every line: a team line reaches only the sender's team, an all line reaches every seated
+  player. Your own line appears when the host echoes it back. The host names the sender, so a client
+  can't speak as someone else.
+- **Mutes** are chat commands, by display name, and they hold if that player rejoins:
+  `/mute NAME` hides NAME's lines on your machine only; `/hostmute NAME` (host only) drops NAME's lines for
+  everyone, NAME included; `/unmute NAME` undoes your mute (and, on the host, the host mute).
+- Works offline too, where only you see your lines. Spectators don't see or send chat yet.
+
 ### Watching a match (#868)
 - Online tab → Private match: type the invite code (or IP) and press **WATCH** instead of JOIN
   (`--join=CODE --watch` from the command line). Up to four spectators per direct-hosted lobby; a
@@ -63,10 +81,11 @@ The social features that do ship sit around a match: names, invite codes, partie
 - Camera controls (cycle athletes, jump to the QB) are #869.
 
 ### What doesn't exist
-- In-match voice (#31) and free-text chat (#863).
+- In-match voice (#31). Text chat in the private lobby and for spectators, and a mute button on a
+  player list (text chat mutes are typed commands today).
 - Spectator camera controls (#869). The lobby doesn't show who is watching (#898).
 - Friends lists, presence, or invites sent from inside the game. The home-screen "invite" pads just open the Online tab.
-- Moderation: no mute, kick or report (#27).
+- Moderation beyond the text chat mutes: no kick or report (#27).
 
 ### Planned: team voice chat (#31)
 - Team-only voice in online matches: client → host → same-team clients over the existing ENet session, so the other team never receives your packets.
@@ -87,6 +106,10 @@ The social features that do ship sit around a match: names, invite codes, partie
   "YOU WON THE TOSS" belong to a team.
 - Coordinate through the game first: play art and the play picker carry intent without chat, which fits the 3v3–7v7 pick-up format.
 - Voice before text: during a live play, typing isn't possible, and speaking is.
+- Text chat (#863) is for the gaps between plays, so it's keyboard only: a pad has quick chat instead.
+  Mute commands instead of a player list UI: smallest thing that works with every player visible by name;
+  a mute button on the scoreboard is a follow-up. Mutes key on the display name rather than the athlete or
+  the peer, so they survive a rejoin (#843) and a Shuffle rematch.
 - Voice is host-relayed and team-filtered on the host, so a client can't subscribe to the other team. A modified host could still listen in, which is accepted for a friends game (see the design doc).
 
 ## Code and tests
@@ -96,6 +119,12 @@ The social features that do ship sit around a match: names, invite codes, partie
   Tests: `tests/test_team_ping.gd` (host checks and team routing), `tests/net_client.gd` (a real client's bad,
   spoofed and over-rate pings; the other team's ping never arrives), the `team_ping` game_flow segment (B and
   RB + Back through the input handler) and `tests/visual/team_ping_test.gd` (capture `team-ping-presnap`).
+- Text chat: `src/game/components/text_chat.gd` (box, log, host routing, mutes), the packets and text cleaning in
+  `src/net/text_chat_net.gd` (`NetSession.text_chat`); typing blocks held controls in `src/game/match_input.gd`
+  and key translation in `src/ui/launch.gd` (`_menu_open`). Tests: `tests/net_text_chat.gd` (net_test.sh: routing,
+  spoofing, oversize, rate cap, host and local mute), `tests/net_client.gd` (a real joiner's line round trip),
+  `tests/flow/segments/text_chat.gd` (real input: typing doesn't move the athlete), `tests/visual/text_chat_test.gd`
+  (captures `text-chat-open`, `text-chat-log`).
 - Watching (#868): `src/game/components/spectator.gd` (broadcast camera, tag, lobby line), `main.spectating()`
   and `GameContext.spectating()`, the WATCH button in `src/ui/main_menu.gd` (`_screen_online`). Tests:
   `tests/menu_flow.gd` (WATCH launches `{"join": code, "watch": true}`), `tests/flow/segments/spectator_view.gd`
