@@ -58,7 +58,7 @@ func on_frame(delta: float) -> void:
 			or not is_same(net.quality.table, _shown)):   # a client's table lands between its own samples
 		_shown = net.quality.table
 		_refresh(net.quality)
-	var show_warn: bool = live and net.quality.my_flags != 0
+	var show_warn: bool = live and net.quality.my_flags != 0 and not ctx.spectating()   # a viewer's lag hurts no play (#868)
 	if warn.visible != show_warn:
 		warn.visible = show_warn
 	var show_board: bool = live and ctx.scoreboard_held and not net.quality.table.is_empty()

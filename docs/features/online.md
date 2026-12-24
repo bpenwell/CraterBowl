@@ -109,7 +109,7 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
   with what is wrong: `PING 176 ms` (round trip over 150 ms), `JITTER 55 ms` (round-trip variance over 40 ms),
   `LOSS 4%` (over 2 % of packets lost). Each part clears once its value is back at 120 ms, 30 ms or 1 %, so a
   link sitting on a line doesn't make it blink. It never shows offline, in the lobby or during a replay, and the
-  host never sees one (the host has no link of its own).
+  host never sees one (the host has no link of its own); nor does a spectator (#868), whose lag hurts no play.
 - **Everyone's ping:** holding **Tab** online hangs a **PING** column under the scoreboard: one row per human,
   the host first (`HOST`), then each team, the name in its team color and the round trip in ms (green, or amber
   while that player's link is over a threshold). Bots have no row. Everyone sees everyone's numbers; whether only
