@@ -100,6 +100,7 @@ var _last_phase := -1
 var crosshair: Control
 var taunt_wheel: TauntWheel
 var quick_chat
+var net_hud   # components/net_quality_hud.gd: ping, jitter and loss (#885)
 var team_ping   # components/team_ping.gd (#862)
 var spectator   # #868: watching by invite code without a seat (components/spectator.gd)
 var ai := AI.new()
@@ -264,6 +265,7 @@ func _ready() -> void:
 		series.clock.quarter_length = quarter_minutes * 60.0
 		series.clock.reset()
 	quick_chat = add_component(preload("res://src/game/components/quick_chat.gd").new())
+	net_hud = add_component(preload("res://src/game/components/net_quality_hud.gd").new())
 	team_ping = add_component(preload("res://src/game/components/team_ping.gd").new())
 	spectator = add_component(preload("res://src/game/components/spectator.gd").new())
 	_setup_net()
