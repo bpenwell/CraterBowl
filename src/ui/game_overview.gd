@@ -15,7 +15,8 @@ static func result_text(ov: Dictionary) -> String:
 	var w := int(ov.get("winner", -1))
 	if w < 0:
 		return "TIE GAME"
-	return "VICTORY" if w == int(ov.get("my_team", -1)) else "DEFEAT"
+	var mine := int(ov.get("my_team", -1))   # -1: a spectator (#868)
+	return "FINAL" if mine < 0 else ("VICTORY" if w == mine else "DEFEAT")
 
 static func mode_text(ov: Dictionary) -> String:
 	var m := "CHAOSBALL" if ov.get("mode", "") == "chaosball" else "CLASSIC"

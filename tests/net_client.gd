@@ -9,6 +9,9 @@ extends SceneTree
 ## frame hitches beyond SILENCE_STEP_MAX, which the watchdog deliberately doesn't count.
 ## --host-loss --in-lobby (#175): the same, but armed after sitting unready in a quiet private
 ## lobby for QUIET_LOBBY (longer than DROP_AFTER: the host's heartbeat must keep it up).
+## --watch (#868): join by the invite code as a spectator, the way the menu's WATCH button does:
+## wait in the lobby without a seat (writes --lobby-file= so net_test.sh starts the player then),
+## follow the 5v5 match from the broadcast camera, then leave through the Esc menu's Leave match.
 
 const ScoreColumn := preload("res://src/sim/replay_scoreboard.gd").Column
 
@@ -120,6 +123,10 @@ var lost_hitch := -1.0      # own_hitch when host_lost fired
 var lost_silence := -1.0    # the watchdog's own clock (host_silence) when host_lost fired
 var _frame_us := -1         # wall clock of the previous process frame
 var _quitting := false
+var watch_mode := false     # #868
+var watch_lobby_at := -1    # frame the spectator's lobby screen was checked
+var watch_live_at := -1     # frame spectator_started arrived
+var watch_left_at := -1     # frame Leave match was pressed
 const NetSession := preload("res://src/net/net_session.gd")
 const HOST_LOSS_SLACK := 0.75   # s over DROP_AFTER: frame granularity + the kill landing mid-gap
 const QUIET_LOBBY := NetSession.DROP_AFTER + 1.0   # s nothing changes in the lobby before the kill (#175)
@@ -250,9 +257,10 @@ func _on_event(n: String, _d: Dictionary) -> void:
 func _initialize() -> void:
 	host_loss = OS.get_cmdline_user_args().has("--host-loss")
 	in_lobby = OS.get_cmdline_user_args().has("--in-lobby")
+	watch_mode = OS.get_cmdline_user_args().has("--watch")
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
-	if host_loss:
+	if host_loss or watch_mode:
 		current_scene = main   # like a real launch, so Launch.go_to_menu swaps it out
 
 func _physics_process(_dt: float) -> bool:
@@ -261,6 +269,8 @@ func _physics_process(_dt: float) -> bool:
 	f += 1
 	if host_loss:
 		return _host_loss_step()
+	if watch_mode:
+		return _watch_step()
 	if f == 2:
 		xp_before = main.profile.xp
 		games_before = main.profile.games
@@ -582,6 +592,67 @@ func _host_loss_step() -> bool:
 		print("NET HOSTLOSS " + ("PASS" if ok else "FAIL"))
 		_quit_quietly(0 if ok else 1)
 	return false
+
+## #868: the spectator's lobby, live broadcast view and exit, through main's real paths.
+func _watch_step() -> bool:
+	if f == 2:
+		main.net.snapshot_received.connect(func(_s): snaps += 1)
+		main.net.spectator_started.connect(func(): watch_live_at = f)
+		main.net.welcomed.connect(func(id): check(false, "a spectator is never seated (welcomed onto athlete %d)" % id))
+	var scene = current_scene
+	if watch_lobby_at < 0 and scene == main and main.in_lobby() and not main.lobby.players.is_empty() \
+			and main.hud.text.contains(main.spectator.LOBBY_LINE):
+		watch_lobby_at = f
+		check(main.spectating() and main.net.my_athlete == -1 and not main.net.watching, "Watch waits in the lobby without a seat")
+		check(main.hud.text.contains("Ann") and not main.hud.text.contains("ready. Starts"), "the lobby lists the players and offers the spectator no ready key: %s" % main.hud.text.c_escape())
+		check(not main.lobby.players.has(main.net.api.get_unique_id()), "the host's lobby gives the spectator no player place")
+		_key(KEY_ENTER)   # a player's ready key: send_lobby_action drops it for a viewer
+		print("NET WATCH lobby")
+		for a in OS.get_cmdline_user_args():   # stdout is buffered: tell net_test.sh via a file
+			if a.begins_with("--lobby-file="):
+				FileAccess.open(a.get_slice("=", 1), FileAccess.WRITE).store_string("lobby\n")
+	if watch_live_at >= 0 and watch_left_at < 0 and f >= watch_live_at + 120 and snaps > 20:
+		_check_watching()
+		var esc := InputEventKey.new()   # through Launch._input, as a real Esc press
+		esc.keycode = KEY_ESCAPE
+		esc.pressed = true
+		Input.parse_input_event(esc)
+		watch_left_at = f
+	var launch = root.get_node_or_null("Launch")
+	if watch_left_at >= 0 and f == watch_left_at + 5:
+		check(launch != null and launch.menu_open(), "Esc opens the match menu for a spectator")
+		var leave: Button = null
+		if launch != null and launch.menu_open():
+			for b in launch._overlay.find_children("*", "Button", true, false):
+				if b.text == "LEAVE MATCH":
+					leave = b
+		check(leave != null, "the match menu offers Leave match")
+		if leave != null:
+			leave.pressed.emit()
+	var on_menu: bool = scene != null and scene.scene_file_path == "res://scenes/menu.tscn" and scene.get("status_label") != null
+	if on_menu or f == 3600:
+		check(watch_lobby_at > 0 and watch_live_at > watch_lobby_at, "the spectator waited in the lobby, then the match started (frames %d, %d)" % [watch_lobby_at, watch_live_at])
+		check(on_menu and scene.status_label.text == "", "Leave match returns the spectator to the menu with no error")
+		print("NET WATCH " + ("PASS" if ok else "FAIL"))
+		_quit_quietly(0 if ok else 1)
+	return false
+
+func _check_watching() -> void:
+	check(main.spectating() and not main.in_lobby() and main.net.watching and main.net.my_athlete == -1,
+		"the spectator follows the match without a seat after %d snapshots" % snaps)
+	check(main.match_size == 5 and main.world.athletes.size() == 10, "the spectator rebuilt for the host's 5v5 (%dv%d)" % [main.match_size, main.match_size])
+	var smp: Dictionary = main.interp.sample(main.interp.drawn_t)
+	var drawn := range(main.world.athletes.size()).filter(func(i):
+		return main.world.athletes[i].position.distance_to(Vector2(smp["xy"][i * 2], smp["xy"][i * 2 + 1])) < 0.01)
+	check(drawn.size() == 10, "all 10 athletes, %d (this machine's) included, are drawn from the host's snapshots (%d)" % [main.my_id, drawn.size()])
+	var cam: Camera3D = main.camera
+	check(cam.global_position.x < -10.0 and cam.global_position.y > 10.0 and absf(cam.fov - 40.0) < 1.0,
+		"the broadcast camera watches from beyond the near sideline (%s fov %.1f)" % [str(cam.global_position), cam.fov])
+	check(main.ctx.my_id == -1 and not main.pov_active() and not main.pres.ring.visible and not main.pres.overlay.picker.visible,
+		"no athlete, aim, ring or play-call menu is the spectator's")
+	check(main.pres.overlay.bug.visible and main.pres.overlay.clock_l.text.begins_with("Q"), "the scorebug shows the clock (%s)" % main.pres.overlay.clock_l.text)
+	_key(KEY_X)
+	check(not main.taunt_wheel.open, "a spectator's taunt key does nothing")
 
 ## Any packet from the host resets the watchdog (NetSession._heard_host), so it's the reference.
 func _on_host_packet(from: int, _bytes: PackedByteArray) -> void:
