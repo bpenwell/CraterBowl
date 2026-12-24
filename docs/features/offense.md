@@ -115,7 +115,9 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
 - In offline Classic matches, hold **left click**, the **Throw** key, or **RT** during a released pass to reach
   (#821). It adds 0.5 yd of catch reach while you run at 80% of your normal speed. Your athlete extends their
   hands toward the ball. Release to run at full speed with the automatic catch radius. The passer's throw
-  control works as usual. Online input and the held pose in replays are tracked in #822, bot use in #823.
+  control works as usual. Online input and the held pose in replays are tracked in #822.
+- Bots hold the same reach on contested passes in offline Classic (#823): a bot receiver reaches when a defender
+  can also get a hand on the ball and his automatic 1.2 yd won't get there. Rules: [bots](bots.md#defense).
 - The ball can't be caught or touched for its first `MIN_PASS_TRAVEL` (2.5 yd).
 - Defenders can contest from `CONTEST_MARGIN` (0.35 yd) further away. Beyond the short-tip window, a contested
   ball keeps flying while it closes on the nearer athlete. A receiver who beats the
@@ -227,6 +229,6 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
   and snap), capture `qb-motion` in `tests/visual/qb_motion_test.gd`.
 
 ## Open issues
-- #9 C07 Catch rules: online reach and replay poses (#822), bot reach (#823)
+- #9 C07 Catch rules: online reach and replay poses (#822)
 - #10 C09 Offense depth: formations, audibles, hot routes, pre-snap motion
 - #11 C10 Throw readability: landing marker, aim-zoom (aim-zoom shipped as #109)
