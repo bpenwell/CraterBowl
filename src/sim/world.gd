@@ -804,8 +804,9 @@ func _go_live() -> void:
 	for a in athletes:
 		a.set_lock = false
 
-## Client prediction: one athlete's step with the same movement rules as step().
-func predict_step(a: Athlete, dir: Vector2, sprint: bool, dt: float, block := false) -> void:
+## Client prediction: one athlete's step with the same movement rules as step(), held reach included (#822).
+func predict_step(a: Athlete, dir: Vector2, sprint: bool, dt: float, block := false, reach := false) -> void:
+	a.reaching = BallFlight.should_reach(self, a, {"reach": reach, "block": block})
 	if phase == Phase.DEAD and ball.holder_id == a.id:
 		return
 	step_athlete(a, dir, sprint, dt, block)

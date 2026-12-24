@@ -143,6 +143,10 @@ post-game overview or the command line. Online skip votes, a free camera and cli
     smooths it between frames, and `sample()["landed"]` finds the landing and its speed in the frames. The view shows
     both as they are (`jump_pose.show_replay`), so slow motion, a pause, frame steps and seeks stay on the arc and
     never add or miss a landing. A carrier hugs the ball in the air as live, and it rises with his hands.
+  - bit 23 (`F_REACH`, v11) the held catch reach (#821, #822): the sim's `reaching`, recorded from the world (not the
+    view), so a replay shows the catch pose at full extension, hands to the ball, as live, even outside the automatic
+    catch window (8). Older files have no bit 23: nobody reaches. It is the last bit a float32 holds exactly, so the
+    flags value is full.
 - The recorder stores a sparse spin/dash timer beside the frames (#566). The view uses the recorded
   spin side and remaining time for the live turn easing and dash lean. Pauses and seeks keep or jump
   to that pose, and slow motion advances it on the replay clock.
@@ -172,7 +176,7 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - yards (end spot minus LOS, clamped to the goal lines; the offense always attacks +y)
   - a summary, a highlight flag, and the clock/down context
   Label: `Play 7 (Q2 1:12, 3rd & 4 at OWN 30): TOUCHDOWN: pass for 31 yd`.
-- File: zstd-compressed Godot `store_var` of `{version: Replay.VERSION (10), meta: {size, mode}, plays, moves, falls, frames, evasions, scoreboard}`.
+- File: zstd-compressed Godot `store_var` of `{version: Replay.VERSION (11), meta: {size, mode}, plays, moves, falls, frames, evasions, scoreboard}`.
   Loading never decodes objects.
   Version 3 only adds flag bits 4, 8 and 16 in the same float, version 4 the stumble bits, version 5 the ball bits
   in the phase value, version 6 the Line Play clip bits, version 7 `moves` and the jump bits, and version 8 the
@@ -180,14 +184,14 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   row records the first frame where the scorebug state changed, and playback uses the most recent row at or before
   the current frame. Version 10 adds `falls`, the `celebrate` and `get_up` moves, and a play's `whistle`: its `end`
   can be past the whistle. `load_file` drops any fall it can't play (`FallTrack.is_valid`) and keeps the rest of the
-  file. The athlete and ball frame layout stays the same. Older files default missing flags and timers
+  file. Version 11 adds the held reach bit (23, #822). The athlete and ball frame layout stays the same. Older files default missing flags and timers
   to zero. Before v5 the ball is drawn at its recorded spot, before v7 throws and jumps have no pose, before v8
   kickoffs play without tee metadata and spin and dash poses are absent, and before v10 nobody falls or celebrates
   and clips end at the whistle. Version-1 files still load. Their plays have no tags, so they have no highlights.
   A file with no `version` key counts as version 1 and loads.
 - A file stamped above `Replay.VERSION` came from a newer build and is refused (#382): `load_file` returns false, keeps
-  what was loaded, and sets `load_error` ("This replay is from a newer version of Crater Bowl (replay v11, this build reads
-  up to v10). Update the game to watch it."). Picking one in **Main menu → Replays** keeps you on the menu with that reason
+  what was loaded, and sets `load_error` ("This replay is from a newer version of Crater Bowl (replay v12, this build reads
+  up to v11). Update the game to watch it."). Picking one in **Main menu → Replays** keeps you on the menu with that reason
   in the status tab.
 - The Replays list shows each file's version (`2026-11-29T14-02-11 · v7`), and greys a newer build's file and tags it
   `(newer version)` before you pick it (#502). `src/ui/replay_list.gd` `peek_version` reads the stamp from the file's
@@ -238,7 +242,7 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 - Newer replay files are refused, not loaded with a warning (#382). Every version so far shares one frame layout, but a
   newer one may not, and a misread layout plays garbage with nothing to say why. Refusing is the one behaviour that can't
   mislead. Bump `Replay.VERSION` whenever the file layout or a field's meaning changes; additive flag bits that older
-  builds can safely ignore (v3 to v10) still bumped it, which means an older build now refuses those files too.
+  builds can safely ignore (v3 to v11) still bumped it, which means an older build now refuses those files too.
 - Only highlights auto-replay. Replaying every play would train players to skip.
 - No director AI picking cuts per frame: it needs a lot of tuning and belongs with the free-cam theater (#36).
 - The replay overlay is its own CanvasLayer (`process_priority` 100, after the match overlay). It finds match-overlay
@@ -278,8 +282,11 @@ post-game overview or the command line. Online skip votes, a free camera and cli
     to the menu with the reason (capture `replay-load-failed-menu-status`); `tests/test_replay_launch.gd`: the CLI exits 1
   - `tests/test_stumble.gd` (stumble bits in recorded frames) and `tests/visual/stumble_test.gd` (`stumble-replay`: the
     lean from the V instant replay's flags alone)
-  - `tests/visual/replay_poses_test.gd`: a staged block, catch and fair catch, recorded and replayed: captures
-    `replay-block-push`, `replay-catch-reach`, `replay-fair-catch`
+  - `tests/visual/replay_poses_test.gd`: a staged block, catch, held reach and fair catch, recorded and replayed: captures
+    `replay-block-push`, `replay-catch-reach`, `replay-held-reach` (#822: full extension from `F_REACH` alone, the ball
+    2.4 yd out), `replay-fair-catch`
+  - `tests/test_reach_online.gd`: the held reach survives record, save and load on exactly the frames it was held; a v10
+    file loads with nobody reaching (#822)
   - `tests/test_replay.gd` also covers the recorded holder, two-hand hold, flight direction and trail, and v4 files;
     `tests/visual/replay_ball_test.gd` compares each hold with live and checks the pass: captures `replay-carry-live`,
     `replay-carry`, `replay-passer-live`, `replay-passer`, `replay-pass-flight`

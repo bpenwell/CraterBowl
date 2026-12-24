@@ -1,5 +1,6 @@
 extends "res://tests/visual/harness.gd"
 ## #374 / #198: replays animate the block push, the catch reach and the fair-catch signal.
+## #822: and the held reach (Replay.F_REACH), at full extension like live.
 ## Each scene is staged on the live world (sim paused), recorded through replay.capture with
 ## player.gd replay_bits as main.gd does every tick, then the live state is cleared so only the
 ## recording can drive the pose. The replay pauses at a fixed frame and the blends settle before
@@ -10,6 +11,7 @@ const PlayerNode := preload("res://src/game/player.gd")
 const ReplayBits := preload("res://src/game/replay_bits.gd")
 const Replay := preload("res://src/sim/replay.gd")
 const Ball := preload("res://src/sim/ball.gd")
+const T := preload("res://src/sim/tuning.gd")
 const SETTLE := 0.75   # s for the pose blends (CARRY_K = 14/s) to finish
 
 var game
@@ -37,6 +39,7 @@ func _run() -> void:
 	world = game.world
 	await _block_part()
 	await _catch_part()
+	await _held_reach_part()
 	await _fair_catch_part()
 	finish()
 
@@ -145,6 +148,40 @@ func _catch_part() -> void:
 	check(wv.pose.catch_reach > 0.5, "and reaches for the ball: %.2f" % wv.pose.catch_reach)
 	check(qb.pose.catch_weight < 0.01, "nobody else reaches: %.2f" % qb.pose.catch_weight)
 	await capture("replay-catch-reach")
+	await _end_replay()
+
+## #822: a receiver holds the reach for a pass hanging 2.4 yd in front of him, outside the automatic
+## catch window, where the distance alone would bend his arms short of full extension. Live his reach is
+## cleared, so only the recorded F_REACH bit can raise his hands all the way.
+func _held_reach_part() -> void:
+	var wr = world.find_role(0, game.Athlete.Role.WR)
+	var at := Vector2(world.field.width * 0.4, world.los_y + 15.0)
+	var ball = world.ball
+	var keep_state = ball.state
+	var keep_pos: Vector3 = ball.position
+	var keep_vel: Vector3 = ball.velocity
+	var i := _stage(60, func(_t: int) -> void:
+		wr.position = at
+		wr.reaching = true   # the sim's held reach (World.step sets it from the input)
+		ball.state = Ball.State.IN_FLIGHT
+		ball.position = Vector3(at.x, at.y - 2.4, T.CATCH_HEIGHT)
+		ball.velocity = Vector3(0.0, 0.5, 0.0))
+	wr.reaching = false
+	ball.state = keep_state
+	ball.position = keep_pos
+	ball.velocity = keep_vel
+	var wv = game.views[wr.id]
+	wv.rotation.y = PI   # facing the ball, as in _catch_part
+	await _replay_to(i, 20, wv, Vector3(-4.0, 0.8, 1.5))
+	var chest: Vector3 = wv.global_position + Vector3.UP * PlayerNode.CATCH_HEIGHT
+	var by_distance := clampf((PlayerNode.REACH_FAR - game.ball_view.global_position.distance_to(chest)) / (PlayerNode.REACH_FAR - PlayerNode.REACH_NEAR), 0.0, 1.0)
+	check(wv.replay_flags & Replay.F_REACH != 0 and wv.replay_flags & Replay.F_CATCH == 0,
+		"the recording has the held reach, and the ball is outside the automatic catch window")
+	check(not wr.reaching, "live he isn't reaching")
+	check(wv.pose.catch_weight > 0.9, "replayed receiver raises his hands: %.2f" % wv.pose.catch_weight)
+	check(wv.pose.catch_reach == 1.0 and by_distance < 0.95,
+		"at full extension (%.2f), where the distance alone gives %.2f" % [wv.pose.catch_reach, by_distance])
+	await capture("replay-held-reach")
 	await _end_replay()
 
 ## A returner stands under a kick signalling a fair catch. Live the signal is cleared.
