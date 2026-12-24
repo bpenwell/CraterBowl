@@ -13,6 +13,7 @@ case "$(uname -s)" in
 esac
 host_profile="$godot_profile_dir/host.json"
 client_profile="$godot_profile_dir/client.json"
+watch_profile="$godot_profile_dir/watch.json"
 . scripts/wait_lib.sh   # wait_for / log_has / show_logs / kill_tree: deadline polls, never fixed counts (#283)
 source scripts/engine_errors.sh   # the one ERROR: matcher (#280); every log is checked at the end
 # host_up PID PORT LOG: wait for the host's "NET host on PORT: ..." line; true only if it says OK.
@@ -32,12 +33,27 @@ if ! wait_for "$WAIT_SECS" "$HOST" log_has "$CODE_RE" .net-host.log; then
 fi
 CODE=$(grep -oE "$CODE_RE" .net-host.log | head -1 | awk '{print $3}')
 echo "invite code: $CODE"
+# #868: the game joins by the same code with --watch (the menu's WATCH) and waits in the lobby
+# before the player arrives; it watches the start, then leaves through the Esc menu.
+WATCH_LOBBY="$(mktemp -u)"
+timeout $((35 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_client.gd -- --join="$CODE" --watch --lobby-file="$WATCH_LOBBY" --name=Watcher --settings-file=user://test_net_watch_settings.cfg --profile-file="$watch_profile" > .net-watch.log 2>&1 &
+WATCH=$!
+if ! wait_for "$WAIT_SECS" "$WATCH" test -f "$WATCH_LOBBY"; then
+  kill_tree "$WATCH" "$HOST"; wait "$WATCH" "$HOST" 2>/dev/null
+  echo "NET TEST FAIL: the spectator never reached the lobby after ${WAITED}s"; show_logs .net-watch.log .net-host.log; exit 1
+fi
+rm -f "$WATCH_LOBBY"
 timeout $((35 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_client.gd -- --join="$CODE" --name=Ann --equip=number:88 --profile-file="$client_profile" > .net-client.log 2>&1
 status=$?
+wait "$WATCH"; watch_status=$?
 kill_tree "$HOST"; wait "$HOST" 2>/dev/null
 grep -E "NET " .net-client.log
+grep -E "NET (OK|FAIL|WATCH)" .net-watch.log
 if [ $status -ne 0 ]; then
   show_logs .net-client.log .net-host.log; echo "NET TEST FAIL"; exit 1
+fi
+if [ $watch_status -ne 0 ]; then
+  show_logs .net-watch.log .net-host.log; echo "NET TEST FAIL (spectator)"; exit 1
 fi
 # #102: the host keys ranked records by the joiner's install id, sent as a lobby action.
 CID=$(grep -oE "NET client install id [0-9a-f]{16,32}" .net-client.log | awk '{print $5}')
@@ -143,7 +159,7 @@ if [ $status -ne 0 ] || ! grep -q "NET DUEL HOST PASS" .net-host5.log; then
 fi
 # Any engine ERROR: fails, script errors included. Hosts end by kill_tree (no engine teardown, #622);
 # Clients quit normally; net_client.gd drains its sounds first, or one still playing leaks at exit (#659).
-for log in .net-client.log .net-hostloss.log .net-lobbyloss.log .net-version.log .net-late-join.log .net-carrier-drop.log .net-text-chat.log .net-duel.log \
+for log in .net-client.log .net-watch.log .net-hostloss.log .net-lobbyloss.log .net-version.log .net-late-join.log .net-carrier-drop.log .net-text-chat.log .net-duel.log \
     .net-host.log .net-host2.log .net-host3.log .net-host4.log .net-host5.log; do
   engine_errors "$log" && { echo "NET TEST FAIL: engine errors in $log"; exit 1; }
 done

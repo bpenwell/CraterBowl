@@ -18,6 +18,7 @@ The social features that do ship sit around a match: names, invite codes, partie
 | Invite friends: share an invite code `XXXXX-XXXXX` (out of band, e.g. a chat app) | [online.md](online.md#invite-codes) |
 | Queue together as a party (same code + size) | [online.md](online.md#parties) |
 | Private lobby with ready-up and host settings | [online.md](online.md#private-lobby-in-the-match-scene-text-hud) |
+| Watch a friend's private match from its invite code: **WATCH** next to JOIN, no seat taken (#868) | [Watching a match](#watching-a-match-868) |
 | Public match browser | [online.md](online.md#match-browser-srcuiserver_browsergd-srcnetlobby_registrygd) |
 | Taunts: hold X, drag toward one of 8 on a radial wheel, release (everyone sees the animation and bubble) | [CONTROLS.md](../CONTROLS.md#taunt-wheel-139) |
 | Self-expression: jersey number, trim, helmet, TD celebration | [progression.md](progression.md#cosmetics-locker-room) |
@@ -49,10 +50,28 @@ The social features that do ship sit around a match: names, invite codes, partie
   everyone, NAME included; `/unmute NAME` undoes your mute (and, on the host, the host mute).
 - Works offline too, where only you see your lines. Spectators don't see or send chat yet.
 
+### Watching a match (#868)
+- Online tab → Private match: type the invite code (or IP) and press **WATCH** instead of JOIN
+  (`--join=CODE --watch` from the command line). Up to four spectators per direct-hosted lobby; a
+  queue match or a full set of places turns the spectator away with the reason on the lobby screen.
+- While the host waits, the spectator sees the lobby (settings, players, ready marks) with
+  `SPECTATING. The broadcast starts when every player is ready.` instead of a ready key. Spectators
+  never count toward the ready check or the seats. Someone can also start watching a match that's
+  already running.
+- In the match, the camera sits high on the near sideline and pans with the ball (the broadcast
+  view; wider than the replay's Broadcast angle). The scorebug shows the game clock, score and down.
+  A `SPECTATING · ESC MENU` tag sits top left, and the dead-ball line (`TACKLED · +3`) still shows.
+  The view has no play-call menu, prompts, stamina panel, controlled ring, aim, or coin-toss cards.
+- Keys: **V** replays the last play (with the replay keys inside it), **Tab** holds the scoreboard,
+  **Esc** opens the match menu, and **Leave match** returns to the menu and frees the place. No other
+  key acts. Spectators get no stats, XP, rating, or rematch vote, and the game overview reads
+  `FINAL` without a side.
+- Camera controls (cycle athletes, jump to the QB) are #869.
+
 ### What doesn't exist
-- In-match voice (#31) and pings (#862). Chat in the private lobby, chat for spectators, and a mute
-  button on a player list (mutes are typed commands today).
-- Watching by invite code and spectator camera controls are tracked in #868 and #869.
+- In-match voice (#31) and pings (#862). Text chat in the private lobby and for spectators, and a mute
+  button on a player list (text chat mutes are typed commands today).
+- Spectator camera controls (#869). The lobby doesn't show who is watching (#898).
 - Friends lists, presence, or invites sent from inside the game. The home-screen "invite" pads just open the Online tab.
 - Moderation beyond the text chat mutes: no kick or report (#27).
 
@@ -65,6 +84,14 @@ The social features that do ship sit around a match: names, invite codes, partie
 - Direct-hosted lobbies reserve four transport places for spectators (#867). Viewer connections
   are separate from the ready check and roster and follow the host's snapshots once play starts.
   The host only accepts move and play input from a seated athlete. [Protocol details](../design/netcode.md#peer--athlete-assignment).
+- **Watch is a separate button, not a join that falls back to watching (#868).** A full lobby still
+  says why a player can't join, and nobody ends up watching when they meant to play. The spectator's
+  game keeps the athlete its own `configure()` seats locally, because the camera, HUD and post-game
+  code read one, but `main.spectating()` turns off everything that athlete would do. It doesn't
+  predict, send input or own the ring, and components read `ctx.my_id == -1`. Rejected: running a
+  spectator without any local athlete, which crashes the post-game, overlay and coin-toss code that
+  read `my_id`'s team. The coin-toss cutscene is skipped for spectators because its cards and
+  "YOU WON THE TOSS" belong to a team.
 - Coordinate through the game first: play art and the play picker carry intent without chat, which fits the 3v3–7v7 pick-up format.
 - Voice before text: during a live play, typing isn't possible, and speaking is.
 - Text chat (#863) is for the gaps between plays, so it's keyboard only: a pad has quick chat instead.
@@ -82,6 +109,13 @@ The social features that do ship sit around a match: names, invite codes, partie
   spoofing, oversize, rate cap, host and local mute), `tests/net_client.gd` (a real joiner's line round trip),
   `tests/flow/segments/text_chat.gd` (real input: typing doesn't move the athlete), `tests/visual/text_chat_test.gd`
   (captures `text-chat-open`, `text-chat-log`).
+- Watching (#868): `src/game/components/spectator.gd` (broadcast camera, tag, lobby line), `main.spectating()`
+  and `GameContext.spectating()`, the WATCH button in `src/ui/main_menu.gd` (`_screen_online`). Tests:
+  `tests/menu_flow.gd` (WATCH launches `{"join": code, "watch": true}`), `tests/flow/segments/spectator_view.gd`
+  (keys, prompts, menu, ring, aim and camera on a welcomed viewer), `net_test.sh` phase 1 (`net_client.gd --watch`:
+  a real spectator waits in the lobby, follows the 5v5, leaves through the Esc menu),
+  `tests/visual/spectator_watch_test.gd` (`watch-online-screen`, `spectator-waiting-lobby`,
+  `spectator-broadcast-view`, `spectator-leave-menu`; the host frees the place).
 - Name handling: `src/ui/settings_store.gd` (`clean_name`), `src/net/lobby.gd` (`set_name`).
 - Parties, lobby and browser code and tests: see [online.md](online.md#code-and-tests).
 
@@ -89,3 +123,5 @@ The social features that do ship sit around a match: names, invite codes, partie
 - #19 C13 Communication: quick-chat wheel, pings, text chat
 - #20 C14 Spectators
 - #31 Team voice chat (team-only, host-relayed)
+- #869 Cycle spectator cameras and jump to the quarterback
+- #898 Private lobby: show who is watching

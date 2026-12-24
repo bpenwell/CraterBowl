@@ -395,7 +395,7 @@ func _can_see_pass_marker(w) -> bool:
 var _ring_team := -1
 
 func _update_rings(w) -> void:
-	var pv: Node3D = main.player
+	var pv: Node3D = null if main.spectating() else main.player   # #868: a spectator steers nobody: no ring
 	ring.visible = pv != null
 	if pv:
 		ring.position = pv.ground_position() + Vector3(0, 0.035, 0)   # under the body, also while he's down

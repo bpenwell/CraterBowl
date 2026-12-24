@@ -179,6 +179,9 @@ func _setup() -> void:
 			rec.opts = {}
 			_btn(menu.content, "Join").pressed.emit()
 			check(rec.opts == {"join": real_code}, "manual join normalizes code %s" % str(rec.opts))
+			rec.opts = {}
+			_btn(menu.content, "Watch").pressed.emit()   # #868: the same code, as a seatless spectator
+			check(rec.opts == {"join": real_code, "watch": true}, "WATCH joins the same code as a spectator %s" % str(rec.opts))
 			_btn(menu.content, "Quick match").pressed.emit()
 			check(rec.opts.get("queue") == "casual" and rec.opts.get("mm") == "127.0.0.1:%d" % MM_PORT and rec.opts.get("host-port") == "24566", "quick match -> casual queue %s" % str(rec.opts))
 			_btn(menu.content, "Ranked").pressed.emit()
