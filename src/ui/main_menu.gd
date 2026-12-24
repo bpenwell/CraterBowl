@@ -745,7 +745,7 @@ func _screen_settings() -> void:
 	var mm := _line("Matchmaker address", s.matchmaker)
 	mm.text_submitted.connect(func(t): s.matchmaker = t.strip_edges(); launch.save_settings(); _status("Matchmaker set"))
 	mm.focus_exited.connect(func(): s.matchmaker = mm.text.strip_edges(); launch.save_settings())
-	_check("Open my router port automatically when hosting (UPnP)", s.upnp, func(v): s.upnp = v; launch.save_settings())
+	for c in Settings.ONLINE_CHECKS: _check(c[1], s.get(c[0]), func(v): s.set(c[0], v); launch.save_settings()).name = c[2]   # UPnP, #885 tag warnings
 	content.add_child(UITheme.heading("Controls", 22, UITheme.CYAN))
 	_text("Click an action, then press a key. Gamepads work automatically. Pressing a key that's already used swaps the two actions.")
 	for a in Controls.ACTIONS:

@@ -100,6 +100,7 @@ var _last_phase := -1
 var crosshair: Control
 var taunt_wheel: TauntWheel
 var quick_chat
+var net_hud   # components/net_quality_hud.gd: ping, jitter and loss (#885)
 var ai := AI.new()
 var last_whistle := ""
 var banner := ""
@@ -262,6 +263,7 @@ func _ready() -> void:
 		series.clock.quarter_length = quarter_minutes * 60.0
 		series.clock.reset()
 	quick_chat = add_component(preload("res://src/game/components/quick_chat.gd").new())
+	net_hud = add_component(preload("res://src/game/components/net_quality_hud.gd").new())
 	_setup_net()
 	if args.has("replay"):
 		var why := open_replay(str(args["replay"]))

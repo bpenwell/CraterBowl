@@ -361,6 +361,7 @@ func _physics_process(_dt: float) -> bool:
 		check(aid >= 0, "readied up -> match started -> welcomed with athlete %d" % aid)
 		check(first_team == 1, "joiner initially placed on the opponent team")
 		check(quick_chat_echoes == ["nice_catch"], "the host rejects invalid and repeated presets and echoes the accepted one")
+		_check_link_quality()
 		check(main.match_size == 5 and main.world.athletes.size() == 10, "client adopted host's 5v5 (%d athletes)" % main.world.athletes.size())
 		check(snaps > 20, "receiving snapshots (%d)" % snaps)
 		check(input_acks_valid and echoed_input_seq > 0, "host acknowledges movement inputs in sequence")
@@ -421,6 +422,23 @@ func _physics_process(_dt: float) -> bool:
 		print("NET FLOW " + ("PASS" if ok else "FAIL"))
 		_quit_quietly(0 if ok else 1)
 	return false
+
+## #885: the host's once-a-second `nq` table names both humans, a real non-zero round trip for us and
+## rtt 0 for the host itself, every value clamped; our own ENet link to the host reads non-zero too;
+## the Tab board's ping rows match it (one per human, no bots).
+func _check_link_quality() -> void:
+	var q = main.net.quality
+	var clamped: bool = q.table.keys().all(func(k): return q.clean(q.table[k]) == q.table[k])
+	check(q.mine.size() == 3 and q.mine[0] > 0 and q.clean(q.mine) == q.mine,
+		"the client reads its own link to the host from ENet: %s (#885)" % [q.mine])
+	check(q.table.size() == 2 and q.table.get(aid, [0])[0] > 0 and q.table.values().has([0, 0, 0]) and clamped,
+		"the host's connection table: a non-zero rtt for us and the host's own row %s (#885)" % [q.table])
+	var shown: PackedStringArray = main.net_hud.lines()
+	var built: Dictionary = main.net_hud._shown   # the rows may be a frame behind a table that just landed
+	# Names aren't checked: a client doesn't know who sits where yet (#915), so its own row reads Bot.
+	check(shown.size() == 2 and Array(shown).any(func(l): return l.ends_with(" %d ms" % built.get(aid, [0])[0]))
+		and Array(shown).any(func(l): return l.ends_with(" HOST")),
+		"the Tab board's ping table lists both humans and no bots: %s (#885)" % [shown])
 
 ## #26: at FINAL the vote is open to both humans; our F (#695: Shuffle) makes it 2 of 2 with the host's.
 func _vote_rematch() -> void:
