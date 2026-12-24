@@ -153,7 +153,8 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
   `src/game/components/net_quality_hud.gd` (pill, Tab column, name-tag badge), `settings_store.gd` `net_tag_icons`.
   Tests: `tests/test_net_quality.gd` (thresholds, hysteresis, clamping and rejecting a bad table, the host's send),
   `net_test.sh` ("the host's connection table: a non-zero rtt for us and the host's own row"), and
-  `tests/visual/net_quality_test.gd` (`net-quality-warning`, `net-quality-tab-board`, fixed injected numbers).
+  `tests/visual/net_quality_test.gd` (`net-quality-warning`, `net-quality-tab-board`, fixed injected numbers),
+  `tests/visual/net_settings_test.gd` (`settings-online`: the switch, default on, saved off), `tests/test_out_of_game.gd` (settings round trip).
 - Rematch (#26) and Shuffle (#695): `src/game/components/rematch.gd` (vote panel, keys, host broadcast), `src/net/rematch_vote.gd` (tally, `shuffles()`, the rating draft `shuffle_moves`), `game_context.gd:ratings` (the host's ranked records), `NetSession.move_athletes`, `main.gd:start_rematch` (rebuild, re-seat) and the `finish_postgame` hold. Tests: `tests/test_rematch_vote.gd` (majority, ties, leavers, Shuffle vs Rematch, the rating draft, a stacked team split, role kept), `tests/test_netcode.gd` `test_move_athletes_carries_each_peer_own_ack`, `net_test.sh` phase 1 (both vote Shuffle with the joiner rated above the host; the client checks its new athlete on team 0, #88 look and input acks in the new match, the host prints `NET host rematch shuffled by rating: host team 0 -> 1, peer team 1 -> 0`), `tests/visual/rematch_vote_test.gd` (`rematch-vote-open`: both choices, `rematch-vote-waiting`: the voter holds on the stage, `rematch-vote-shuffle`), and `tests/visual/rematch_scorebug_test.gd` (both team scores stay clear during FINAL).
 
 ## Open issues
