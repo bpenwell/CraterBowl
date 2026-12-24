@@ -555,12 +555,9 @@ func _screen_online() -> void:
 	var host_row := HBoxContainer.new()
 	host_row.add_theme_constant_override("separation", 10)
 	content.add_child(host_row)
-	var pub := CheckButton.new()
-	pub.text = "List publicly in the match browser"
+	var pub := _check("List publicly in the match browser", list_public, func(v): list_public = v)
 	pub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pub.button_pressed = list_public
-	pub.toggled.connect(func(v): list_public = v)
-	host_row.add_child(pub)
+	pub.reparent(host_row)
 	_button("Host a match", func(): host_match(), host_row)
 	var j := HBoxContainer.new()
 	j.add_theme_constant_override("separation", 10)
@@ -570,6 +567,7 @@ func _screen_online() -> void:
 	code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var join := _button("Join", func(): _join(code.text), j)
 	code.text_submitted.connect(func(_t): join.pressed.emit())
+	_button("Watch", func(): _join(code.text, {"watch": true}), j)   # #868: as a seatless spectator
 	content.add_child(UITheme.heading("Open matches", 22, UITheme.CYAN))
 	browser = Browser.new()
 	browser.name = "Browser"
@@ -887,7 +885,7 @@ func _with_port(port: int, cb: Callable) -> void:
 func _open_port_async(port: int, cb: Callable) -> Thread:
 	return PortMapper.open_port_async(port, cb)
 
-func _join(target: String) -> void:
+func _join(target: String, extra := {}) -> void:
 	target = target.strip_edges()
 	if target == "":
 		_status("Enter an invite code or IP address.")
@@ -895,7 +893,7 @@ func _join(target: String) -> void:
 	if not InviteCode.looks_like_code(target) and not target.is_valid_ip_address():
 		_status("That doesn't look like an invite code (XXXXX-XXXXX) or an IP.")
 		return
-	launch.start_game({"join": target.to_upper() if InviteCode.looks_like_code(target) else target})
+	launch.start_game({"join": target.to_upper() if InviteCode.looks_like_code(target) else target}.merged(extra))
 
 func _equip(slot: String, id) -> void:
 	if profile.equip(slot, id):

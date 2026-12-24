@@ -89,7 +89,7 @@ func _on_peer_left(peer: int, _aid: int) -> void:
 
 ## Client: the host's tally (the first one opens the vote), then its go.
 func on_world_event(n: String, d: Dictionary) -> void:
-	if n == "rematch_vote" and d.get("yes") is int and d.get("of") is int:
+	if n == "rematch_vote" and d.get("yes") is int and d.get("of") is int and not ctx.spectating():   # #868: no vote
 		_show(d)
 	elif n == "rematch" and ctx.is_client():
 		var moves = d.get("moves")

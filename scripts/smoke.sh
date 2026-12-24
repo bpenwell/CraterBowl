@@ -34,7 +34,7 @@ esac
 # Every single-process run below fails on any engine `ERROR:` line and prints it with its `at:`
 # line (#280); the boot also fails on a warning's `at:` line. That includes the dummy renderer's
 # mesh spam (`Parameter "m" is null`), which src/game/headless_mesh_guard.gd removes (#92).
-# net_test.sh checks its host logs with it (#622); its client logs and the mm scripts don't yet (#659).
+# net_test.sh, mm_test.sh and mm_coop_test.sh check every host, client and matchmaker log with it too (#659).
 source scripts/engine_errors.sh
 if grep -E "SCRIPT ERROR|Parse Error|ERROR:|at: " .smoke-output.log | grep -q .; then
   echo "SMOKE FAIL: errors during boot"; exit 1
