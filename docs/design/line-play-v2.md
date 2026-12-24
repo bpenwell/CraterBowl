@@ -91,8 +91,15 @@ An engaged pair has `leverage` in [-1, +1]: -1 = rusher sheds, +1 = blocker panc
   juke, `LinePlay.struggle` uses that profile to settle the same window that human blockers play through.
   The window's opening tick is derived from engagement time and time remaining. Together with the blocker,
   rusher and snap spot, it gives one deterministic miss roll across the full window. This input stays on the host.
-- The planned opening-read memory (#840) weights each bot's deterministic height and side choice by the
-  opponent's recent reads. Purposeful bot rusher jukes and their cadence are tracked in #839.
+- Opening reads (#840, `ai_line_reads.gd`): `AI.think` tags the inputs of bot C/OL (team with the ball) and DL
+  with `bot_read`. `LinePlay.read_pair` reads both athletes' natural height and side from their inputs as before
+  (a pass blocker's LOW already counted as MID), then a tagged bot's `ReadAI.choose` pick replaces his: a draw
+  over weights (the natural read `AI_READ_NATURAL_W`; `AI_READ_COUNTER_W` for each option that beats one of the
+  opponent's last `AI_READ_MEMORY` reads; 0 for illegal options) with `hash([id, jam_serial, read_reps, salt])`.
+  Both reads are then remembered (`Athlete.read_hist` / `read_reps`, host-only, kept across plays) and
+  `LinePlay.read` resolves the hit, so humans and bots share one resolver. The blocking station strips the tag
+  from its bots (`drills.gd`): its scripted rush and calibrated linemates (#534) read as before. No wire change: the tag and the memory stay on the host and the
+  outcome already rides `last_read`. Purposeful bot rusher jukes and their cadence are tracked in #839.
 
 ## Phase 6: Feedback
 - Leverage bar above the engaged pair (team-coloured fill toward the winner) for the local player's engagement, and
