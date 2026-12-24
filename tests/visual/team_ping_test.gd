@@ -1,7 +1,7 @@
 extends "res://tests/visual/harness.gd"
-## #862: two team pings on the field, as a teammate sees them: the local player's B on open turf
-## (a ring on the spot) and a bot teammate's ping on an athlete (the marker stands on him).
-## The sim is paused and the camera settles before the capture.
+## #862: two team pings on the field, as a teammate sees them: the local quarterback's B marks the
+## defender at the centre of the screen (the marker stands on him), and a teammate marks open turf
+## downfield (a ring on the spot). The sim is paused and the camera settles before the capture.
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -18,45 +18,32 @@ func _run() -> void:
 	game.mouse_captured_override = false
 	game.play_picker_open = false
 	game.pov_enabled = false   # the follow camera: the field ahead, not the passer's shoulder view
+	game._render()   # the paused sim: draw everyone where series.start() lined them up
 	await _frames(45)
 	var event := InputEventKey.new()
 	event.keycode = KEY_B
 	event.pressed = true
 	game._unhandled_key_input(event)
-	var mine: Dictionary = game.team_ping.pings.get(game.my_id, {})
-	check(mine.get("target", -2) == -1, "B on open turf at the screen centre marks the spot (%s)" % [mine])
 	var me = game.world.get_athlete(game.my_id)
-	var mate = _visible_teammate(game, me)
-	check(mate != null, "a teammate is on screen to mark")
-	var bot := -1
+	var mine: Dictionary = game.team_ping.pings.get(me.id, {})
+	var marked = game.world.get_athlete(mine.get("target", -1))
+	check(marked != null and marked.team != me.team, "B marks the defender at the screen centre (%s)" % [mine])
+	var mate = null
 	for a in game.world.athletes:
-		if a.team == me.team and a.id != me.id and a != mate:
-			bot = a.id
+		if a.team == me.team and a.id != me.id:
+			mate = a
 			break
-	check(game.team_ping.relay(bot, mate.id, Vector2.ZERO), "a bot teammate marks the receiver")
+	var spot := Vector2(me.position.x + 8.0, game.world.los_y + 18.0)
+	check(game.team_ping.relay(mate.id, -1, spot), "a teammate marks open turf downfield")
 	await _frames(12)
-	var marker: Node3D = game.team_ping.find_child("Ping%d" % bot, false, false)
-	var at: Vector3 = game.views[mate.id].global_position
-	check(marker.visible and Vector2(marker.position.x, marker.position.z).distance_to(Vector2(at.x, at.z)) < 0.01,
+	var on_him: Node3D = game.team_ping.find_child("Ping%d" % me.id, false, false)
+	var at: Vector3 = game.views[marked.id].global_position if marked != null else Vector3.INF
+	check(on_him.visible and Vector2(on_him.position.x, on_him.position.z).distance_to(Vector2(at.x, at.z)) < 0.01,
 		"the athlete ping stands on him")
-	check(game.team_ping.find_child("Ping%d" % game.my_id, false, false).visible, "the spot ping still shows")
-	await capture("team-ping-spot-and-athlete")
+	var on_spot: Node3D = game.team_ping.find_child("Ping%d" % mate.id, false, false)
+	check(on_spot.visible and Vector2(on_spot.position.x, -on_spot.position.z).distance_to(spot) < 0.01, "the spot ping sits on the spot")
+	await capture("team-ping-athlete-and-spot")
 	await finish()
-
-## The local team's receiver drawn nearest the middle of the screen.
-func _visible_teammate(game, me):
-	var best = null
-	var best_d := INF
-	var size: Vector2 = game.get_viewport().get_visible_rect().size
-	for a in game.world.athletes:
-		var at: Vector3 = game.views[a.id].global_position
-		if a.team != me.team or a.id == me.id or game.camera.is_position_behind(at):
-			continue
-		var d := absf(game.camera.unproject_position(at).x - size.x * 0.5)
-		if a.role == game.Athlete.Role.WR and d < best_d:
-			best = a
-			best_d = d
-	return best
 
 func _frames(count: int) -> void:
 	for i in count:
