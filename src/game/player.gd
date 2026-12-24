@@ -22,6 +22,7 @@ const Ball := preload("res://src/sim/ball.gd")
 const TackleFall := preload("res://src/game/art/tackle_fall.gd")
 const Replay := preload("res://src/sim/replay.gd")
 const LinePose := preload("res://src/game/line_pose.gd")
+const BoneFollow := preload("res://src/game/art/bone_follow.gd")
 ## A view that moves more than this (yards) in one tick teleported (new play, replay
 ## seek, swap): snap instead of gliding across the field.
 const TELEPORT_DIST := 2.0
@@ -269,7 +270,7 @@ func _set_uniform(n: String, v) -> void:
 ## Gear sized in yards: a child of the bone that undoes the model scale.
 func _attach(skel: Skeleton3D, bone: String) -> Node3D:
 	var ba := _bone(skel, bone)
-	if not ba is BoneAttachment3D:
+	if not ba is BoneFollow:
 		return ba
 	var holder := Node3D.new()
 	holder.scale = Vector3.ONE / MODEL_SCALE
@@ -283,9 +284,7 @@ func _bone(skel: Skeleton3D, bone: String) -> Node3D:
 		n.position.y = {"Head": 1.7, "spine_03": 1.35, "hand_r": 1.0}.get(bone, 1.0)
 		body.add_child(n)
 		return n
-	var ba := BoneAttachment3D.new()
-	ba.name = bone + "Bone"
-	ba.bone_name = bone
+	var ba := BoneFollow.new(skel, bone)
 	skel.add_child(ba)
 	return ba
 

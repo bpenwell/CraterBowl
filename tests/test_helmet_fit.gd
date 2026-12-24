@@ -5,6 +5,7 @@ extends "res://tests/test_case.gd"
 ## the cranium is skinned by hand into Head-bone space, where the helmet is rigid.
 
 const PlayerNode := preload("res://src/game/player.gd")
+const BoneFollow := preload("res://src/game/art/bone_follow.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const Emotes := preload("res://src/sim/emotes.gd")
 const BODY_GLB := "res://assets/characters/UAL1_Standard.glb"
@@ -30,9 +31,9 @@ static var _bind_bones: PackedInt32Array      # skin bind index -> skeleton bone
 func test_helmet_follows_the_head_bone() -> void:
 	var v = _view(false)
 	var ba := _bone_attachment(v._open_helmet)
-	assert_true(ba != null, "helmet hangs under a BoneAttachment3D")
+	assert_true(ba != null, "helmet hangs under a bone follower")
 	if ba:
-		assert_eq(ba.bone_name, "Head", "helmet bone")
+		assert_eq(ba.name, &"HeadBone", "helmet bone")
 		assert_true(ba.get_parent() == v.mesh_i.get_parent(), "attached to the body's own skeleton")
 	assert_true(v._open_helmet.visible, "local team wears the open helmet")
 	v.set_opponent(true)
@@ -99,16 +100,16 @@ func _view(opponent: bool):
 	v._ready()   # unit tests run before the tree processes; build the rig directly
 	return v
 
-func _bone_attachment(n: Node) -> BoneAttachment3D:
-	while n != null and not n is BoneAttachment3D:
+func _bone_attachment(n: Node) -> BoneFollow:
+	while n != null and not n is BoneFollow:
 		n = n.get_parent()
 	return n
 
-## Helmet mesh space -> Head-bone space (the BoneAttachment's frame).
+## Helmet mesh space -> Head-bone space (the bone follower's frame).
 func _helmet_to_bone(mesh: Node3D) -> Transform3D:
 	var xf := Transform3D()
 	var n: Node = mesh
-	while n != null and not n is BoneAttachment3D:
+	while n != null and not n is BoneFollow:
 		xf = (n as Node3D).transform * xf
 		n = n.get_parent()
 	return xf
