@@ -305,12 +305,20 @@ disagree:
 Don't bump for presentation-only, AI-only (host-side bots), docs, test or tooling changes.
 Why a single integer rather than semver or the build string: the check must be exact and cheap, and
 "compatible" is a property of the wire and the sim, not of the release number. Bumping when unsure
-costs one forced update; not bumping costs broken online play for everyone mixed. Two PRs that both
-bump will conflict on the constant, which is the point: the second one re-bumps after merging.
+costs one forced update; not bumping costs broken online play for everyone mixed. Two PRs that bump
+to **different** numbers conflict on the constant. Two that pick the **same** number merge cleanly,
+because git takes an identical edit on both sides without a conflict, so main would ship two wire
+changes under one number (#886). The check below catches that: whichever lands second must merge main
+and bump again.
 CI enforces it (#223): the `Protocol version` workflow (`.github/workflows/protocol-check.yml`) runs
-`scripts/protocol_check.sh BASE HEAD`, which fails the PR when anything under `src/sim`, or
+`scripts/protocol_check.sh origin/main HEAD`, which fails the PR when anything under `src/sim`, or
 `src/net/protocol.gd`, `wire_check.gd`, `net_session.gd` or `mm_*.gd`, changed since the merge base and
-`const VERSION` didn't go up. Run it locally with `./scripts/protocol_check.sh origin/main`. The paths
+`const VERSION` isn't above both the merge base's and main's current tip's. Every push to main also
+re-runs the check on open PRs that edit `protocol.gd`, so a green result goes red as soon as another PR
+takes its number (#886). That re-run was picked over the two other fixes: "require branches to be up to
+date" needs branch protection, which main doesn't have (2026-12-23), and would force every PR to re-sync
+and re-run the full suite before merging. Bumping at release time instead would let dev builds with
+different wire formats play each other. Run it locally with `./scripts/protocol_check.sh origin/main`. The paths
 are whole files, so a change there that provably never reaches a client (host-side bot AI, a tuning
 value only the host reads) opts out with a `[no-protocol-bump]` line in the PR body or the
 `protocol-unchanged` label, plus a sentence in the PR saying why. Editing the body or labels re-runs
