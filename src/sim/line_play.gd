@@ -6,6 +6,7 @@ extends RefCounted
 
 const T := preload("res://src/sim/tuning.gd")
 const LineAI := preload("res://src/sim/ai_line.gd")
+const ReadAI := preload("res://src/sim/ai_line_reads.gd")
 
 ## Height at contact. LOW beats MID, MID beats HIGH, HIGH beats LOW.
 enum Height { MID, LOW, HIGH }
@@ -62,14 +63,23 @@ static func grabs(outcome: int) -> bool:
 static func start_leverage(outcome: int) -> float:
 	return T.READ_WIN_LEVERAGE if outcome == Outcome.WIN else 0.0
 
-## Read blocker `b` against rusher `d` from their live state and this tick's inputs.
+## Read blocker `b` against rusher `d` from their live state and this tick's inputs. A bot
+## lineman (input tagged `ReadAI.KEY`) brings the height and side `ReadAI.choose` picks (#840);
+## both sides' reads are remembered for the bots' next picks.
 static func read_pair(b, d, b_input: Dictionary, d_input: Dictionary, mode: int = Mode.DRIVE) -> int:
 	var axis: Vector2 = (d.position - b.position).normalized()
-	var bh := height(b_input.get("low", false) == true, b.is_jumping())
-	var rh := height(d_input.get("low", false) == true, d.is_jumping())
-	var bs := side(b_input.get("dir", Vector2.ZERO), axis)
-	var rs := side(d_input.get("dir", Vector2.ZERO), axis, d.velocity.length())
-	return read(bh, bs, rh, rs, mode)
+	var bhs := [height(b_input.get("low", false) == true, b.is_jumping()), side(b_input.get("dir", Vector2.ZERO), axis)]
+	var rhs := [height(d_input.get("low", false) == true, d.is_jumping()),
+		side(d_input.get("dir", Vector2.ZERO), axis, d.velocity.length())]
+	if mode == Mode.ANCHOR and bhs[0] == Height.LOW:
+		bhs[0] = Height.MID   # pass pro reads a LOW blocker as MID (`read`): remember what counted
+	if b_input.has(ReadAI.KEY):
+		bhs = ReadAI.choose(b, d, true, mode, bhs)
+	if d_input.has(ReadAI.KEY):
+		rhs = ReadAI.choose(d, b, false, mode, rhs)
+	ReadAI.remember(b, bhs[0], bhs[1])
+	ReadAI.remember(d, rhs[0], rhs[1])
+	return read(bhs[0], bhs[1], rhs[0], rhs[1], mode)
 
 ## Apply a read to the pair. Returns true when they engage (grab); the caller links them.
 ## Chop / flip knock the rusher down; hurdle grounds the blocker; slip and hurdle free the rusher

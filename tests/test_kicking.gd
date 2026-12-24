@@ -748,6 +748,61 @@ func test_blocked_punt_out_of_bounds() -> void:
 	assert_eq(p["summary"], "BLOCKED PUNT: punt for a loss of %d, out of bounds" % int(round(lost)))
 	assert_true(p["highlight"])
 
+## #887: kick a `kind` ("punt" / "fg") at a DL 1.5 yd in front of the kicker who is mid-dive at him
+## (`down` = false) or lying on the ground after a dive (`down` = true). Returns [DL, diving at the block, world].
+func _kick_at_rusher(kind: String, down: bool) -> Array:
+	var los := 70.0 if kind == "fg" else 30.0
+	var m := _match(los)
+	var w := m.world
+	_fourth_down(m, los)
+	m.call_kick(kind)
+	w.snap()
+	_steps(w, 30)
+	var k := w.kicker()
+	var dl := w.find_role(1, R.DL)
+	_park_all_but(w, [k.id, dl.id])
+	dl.position = k.position + Vector2(0, 1.5)
+	dl.facing = Vector2(0, -1)
+	if down:
+		dl.recover_t = T.DIVE_RECOVER
+	else:
+		assert_true(w.tackle(dl.id), "F: the DL dives at the kicker")
+	var cx := w.field.width / 2.0
+	w.kick(k.id, Vector2(cx, w.field.posts_y() if kind == "fg" else 70.0), 0.8)
+	var diving_at_block := false
+	for i in 40:
+		w.step({}, DT)
+		if events.has("kick_blocked"):
+			diving_at_block = dl.is_diving()
+			break
+	return [dl, diving_at_block, w]
+
+func test_diving_rusher_blocks_punt_and_field_goal() -> void:
+	for kind in ["punt", "fg"]:
+		var r := _kick_at_rusher(kind, false)
+		assert_true(events.has("kick_blocked"), "%s: a diving rusher within reach blocks (%s)" % [kind, events])
+		assert_true(r[1], "%s: blocked mid-dive" % kind)
+		assert_eq(ev_data.get("kick_blocked", {}).get("by"), r[0].id, kind)
+		assert_true(r[2].kick_blocked and r[2].ball.state == r[2].ball.State.LOOSE, "%s: the same live ball as a standing block" % kind)
+
+func test_grounded_rusher_cannot_block() -> void:
+	for kind in ["punt", "fg"]:
+		_kick_at_rusher(kind, true)
+		assert_true(not events.has("kick_blocked"), "%s: a rusher on the ground doesn't block (%s)" % [kind, events])
+
+func test_diving_rusher_cannot_block_a_kickoff() -> void:
+	var m := _kickoff_match(0)
+	var w := m.world
+	var k := w.kicker()
+	var r := w.returner()
+	_park_all_but(w, [k.id, r.id])
+	r.position = k.position + Vector2(0, 1.5)
+	r.facing = Vector2(0, -1)
+	assert_true(w.kick(k.id, Vector2(w.field.width / 2.0, 90.0), 0.85))
+	assert_true(w.tackle(r.id), "the returner dives at the tee")
+	_steps(w, 40)
+	assert_true(not events.has("kick_blocked"), "kickoffs still can't be blocked (%s)" % [events])
+
 # --- Bots -------------------------------------------------------------------
 
 func test_fourth_down_call_rule() -> void:
