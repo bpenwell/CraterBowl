@@ -5,8 +5,9 @@ extends "res://tests/visual/harness.gd"
 ## (`spectator-leave-menu`) frees the place on the host. `watch-online-screen` is the invite-code
 ## row with its new WATCH button. The host is a second main scene inside a SubViewport with its
 ## own 3D world that is never drawn, so the captures show only the spectator's screen. Before the
-## live capture the host freezes on an exact down (Q2 1:23, 7-3, lined up at the 30) and keeps
+## live capture the host freezes on an exact down (Q1 1:23, 7-3, lined up at the 30) and keeps
 ## resending it, so the snapshots, the interpolation and the camera all settle on the same frame.
+## It stays in Q1: a quarter change would fade a SWITCH ENDS banner through the capture.
 
 const NetSession := preload("res://src/net/net_session.gd")
 const Protocol := preload("res://src/net/protocol.gd")
@@ -80,7 +81,7 @@ func _run() -> void:
 			and spec.world.athletes.all(func(a): return a.position.distance_to(host.world.athletes[a.id].position) < 0.01)),
 		"the broadcast camera settles on the frozen down, every athlete where the host put it (snapshots carry cm)")
 	var overlay = spec.pres.overlay
-	check(overlay.bug.visible and overlay.clock_l.text == "Q2 1:23" and overlay.team_score[0].text == "7" and overlay.team_score[1].text == "3",
+	check(overlay.bug.visible and overlay.clock_l.text == "Q1 1:23" and overlay.team_score[0].text == "7" and overlay.team_score[1].text == "3",
 		"the scorebug shows the game clock and score (%s, %s-%s)" % [overlay.clock_l.text, overlay.team_score[0].text, overlay.team_score[1].text])
 	check(not overlay.picker.visible and not overlay.me_panel.visible and not spec.pres.ring.visible and not spec.pov_active(),
 		"no play-call menu, stamina panel, ring or aim is the spectator's")
@@ -135,7 +136,7 @@ func _freeze_host() -> void:
 	for a in host.world.athletes:
 		a.velocity = Vector2.ZERO
 	s.score = [7, 3]
-	s.clock.quarter = 2
+	s.clock.quarter = 1
 	s.clock.remaining = 83.0
 
 ## The same frozen state, one tick on: it keeps the spectator's silence watchdog quiet.
