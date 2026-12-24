@@ -199,7 +199,7 @@ your change**, and stage only your own paths (`AGENTS.md` "Shipping").
    (`scripts/engine_errors.sh`, #280). net_test.sh, mm_test.sh and mm_coop_test.sh use the same
    matcher on every log they write, hosts and clients (#622, #659). A sound still playing
    when a run quits leaks its playback in Godot 4.3's audio teardown (`resources still in use at
-   exit`, #650). So the menu music and the crowd bed (#875) stay silent under `--headless`, and game_flow, every visual
+   exit`, #650). So the menu music and the crowd bed (#875) stay silent under `--headless` (and in visual cases, `VISUAL_FREEZE`), and game_flow, every visual
    case (`harness.finish()`, #657) and `tests/net_client.gd` (#659) end through
    `tests/audio_drain.gd`, which stops every player and waits until the audio server has dropped
    each playback. A new runner that quits mid-match should do the same.

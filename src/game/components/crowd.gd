@@ -9,6 +9,7 @@ extends "res://src/game/component.gd"
 
 const BED := preload("res://assets/sfx/crowd_bed.wav")   # loops (edit/loop_mode in its .import)
 const BUS := &"Crowd"
+const VisualFreeze := preload("res://src/game/visual_freeze.gd")
 const SWELLS := {"touchdown": 1.0, "interception": 0.8, "fumble": 0.8, "kick_blocked": 0.8}
 const BIG_PLAY := 0.5      # a made kick, or a highlight play at its whistle
 const BED_DB := -12.0      # the bed at rest
@@ -21,10 +22,12 @@ var bed: AudioStreamPlayer
 var target := 0.0   # 0 = the bed, 1 = a full roar
 var level := 0.0    # what's playing: chases target
 var swells := 0     # times a big play swelled it (tests read it)
-## #650: a sound still playing when a --headless run quits leaks in Godot 4.3's audio teardown, and
-## the bed always is, so it stays silent there like the menu music. game_flow (which drains audio
-## before quitting) turns it on to check the real playback.
-var silent := DisplayServer.get_name() == "headless"
+## #650: a sound still playing when a Dummy-driver run quits leaks in Godot 4.3's audio teardown, and
+## the bed always is, so it stays silent under --headless and in visual cases (VISUAL_FREEZE), like the
+## menu music. A visual case that frees the main scene before harness.finish() leaves the freed bed's
+## playback where audio_drain.gd can't see it. game_flow (which drains audio before quitting) turns it
+## on to check the real playback.
+var silent := DisplayServer.get_name() == "headless" or VisualFreeze.on
 var _last_play := -1   # the replay play last checked for a highlight
 
 func _ready() -> void:
