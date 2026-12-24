@@ -4,7 +4,7 @@ extends "res://src/game/component.gd"
 ## online clients get the same events over the wire. The huddle break comes from the huddle flags,
 ## which clients also get in snapshots. Replays fire no events, and the live match's events (online
 ## it runs on under a replay) stay unheard while one is on screen (#567).
-## Cues play on the SFX bus (default_bus_layout.tres), so the Master volume setting covers them.
+## Cues play on the SFX bus (default_bus_layout.tres), so the Master and Effects volume settings cover them (#874).
 ## Files and licences: assets/sfx/CREDITS.md.
 
 const EVENT_CUES := {
