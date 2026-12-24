@@ -1,6 +1,6 @@
 extends "res://src/game/component.gd"
-## Connection quality on screen (#885), online only. A pill in the top-left corner while your own
-## link to the host crosses a threshold (lag, jitter or loss: src/net/net_quality.gd has the numbers
+## Connection quality on screen (#885), online only. An amber pill in the top-left corner while your
+## own link to the host crosses a threshold (lag, jitter or loss: src/net/net_quality.gd has the numbers
 ## and the hysteresis), and a PING table with the hold-Tab scoreboard: one row per human, each team
 ## on its own side like the board's logos, the host first on its side (HOST), bots left out.
 ## Teammates' name tags name the worst flag (badge(), read by components/nameplates.gd through
@@ -31,7 +31,7 @@ func _ready() -> void:
 	warn = _panel("LinkWarning", WARN)
 	warn.position = Vector2(MARGIN, MARGIN)   # clear of the centered pills and banners at the top
 	layer.add_child(warn)
-	warn_label = _label(WARN)
+	warn_label = _label(WARN, 16)   # small: all three flags must stay clear of the centered top pills
 	warn.add_child(warn_label)
 	board = _panel("PingBoard", UITheme.CYAN.darkened(0.4))
 	layer.add_child(board)
@@ -89,7 +89,7 @@ func _refresh(q) -> void:
 			parts.append("JITTER %d ms" % q.mine[1])
 		if q.my_flags & Quality.LOSS:
 			parts.append("LOSS %d%%" % q.mine[2])
-	warn_label.text = "CONNECTION   " + "  ·  ".join(parts)
+	warn_label.text = " · ".join(parts)
 	warn.reset_size()
 	var sides := [[], []]
 	for aid in q.table:
@@ -159,11 +159,11 @@ func _panel(id: String, border: Color) -> PanelContainer:
 	p.visible = false
 	return p
 
-func _label(c: Color) -> Label:
+func _label(c: Color, size := 18) -> Label:
 	var l := Label.new()
 	var ls := LabelSettings.new()
 	ls.font = Mats.ui_font(700)
-	ls.font_size = 18
+	ls.font_size = size
 	ls.font_color = c
 	l.label_settings = ls
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE

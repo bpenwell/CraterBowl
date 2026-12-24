@@ -105,9 +105,10 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 - **Host can't open its port (#299):** if another program (or a second Crater Bowl) already holds the UDP port, hosting stops there. No lobby opens and no invite code is issued, since that code would send friends to whatever holds the port. A menu host goes back to the menu and the footer reads **Couldn't host on port N. Is another game using it?**; a CLI/headless `--host` exits with code 1. A matchmade host that hits this leaves its joiners waiting (#303). Tests: `tests/test_host_port_in_use.gd` (CLI exit code), `tests/visual/host_port_in_use_test.gd` (menu).
 
 ### Connection quality (#885)
-- **Your link:** while your own connection to the host is bad, a **CONNECTION** pill shows in the top-left corner
-  with what is wrong: `PING 176 ms` (round trip over 150 ms), `JITTER 55 ms` (round-trip variance over 40 ms),
-  `LOSS 4%` (over 2 % of packets lost). Each part clears once its value is back at 120 ms, 30 ms or 1 %, so a
+- **Your link:** while your own connection to the host is bad, a small amber pill shows in the top-left corner
+  with what is wrong, e.g. `PING 176 ms · LOSS 4%`: `PING` (round trip over 150 ms), `JITTER` (round-trip
+  variance over 40 ms), `LOSS` (over 2 % of packets lost). It stays small so all three fit beside the centered
+  hot-route pill. Each part clears once its value is back at 120 ms, 30 ms or 1 %, so a
   link sitting on a line doesn't make it blink. It never shows offline, in the lobby or during a replay, and the
   host never sees one (the host has no link of its own); nor does a spectator (#868), whose lag hurts no play.
 - **Everyone's ping:** holding **Tab** online hangs a **PING** column under the scoreboard: one row per human,

@@ -1,7 +1,7 @@
 extends "res://tests/visual/harness.gd"
 ## #885: connection quality with fixed, injected numbers (no real network, so the pixels don't
 ## depend on this machine's ping). A joiner whose own link lags and drops packets sees the
-## top-left CONNECTION pill; a lagging teammate's name tag names the flag (and doesn't with the
+## top-left amber pill (`PING 176 ms · LOSS 4%`, all three flags in the Tab capture); a lagging teammate's name tag names the flag (and doesn't with the
 ## Settings switch off); holding Tab hangs the PING table under the scoreboard, each team on its
 ## own side, no rows for bots. Back offline, none of it shows.
 ## Captures `net-quality-warning` and `net-quality-tab-board`.
@@ -59,7 +59,7 @@ func _run() -> void:
 		await process_frame
 	tags = game.get_node_or_null("AthleteNameplates/Overlay")
 	check(q.table.size() == 3 and q.flags[mate] == q.LAG and q.flags[host_aid] == 0, "the host's table landed: %s" % [q.table])
-	check(hud.warn.visible and hud.warn_label.text == "CONNECTION   PING 176 ms  ·  LOSS 4%",
+	check(hud.warn.visible and hud.warn_label.text == "PING 176 ms · LOSS 4%",
 		"our lagging, lossy link shows the warning pill: '%s'" % hud.warn_label.text)
 	var pill: Rect2 = hud.warn.get_global_rect()
 	check(root.get_visible_rect().encloses(pill) and pill.position == Vector2(16, 16), "the pill sits in the top-left corner %s" % [pill])
@@ -75,6 +75,17 @@ func _run() -> void:
 		await process_frame
 	check(_tag(mate).text == "Mia", "Settings off: the teammate's tag drops the warning")
 	hud.tag_icons = true
+
+	# All three flags at once still clear the QB's centered hot-route pill.
+	q.mine = [176, 55, 4]
+	q.my_flags = q.grade(q.mine, q.my_flags)
+	hud._refresh(q)
+	for frame in 4:
+		await process_frame
+	pill = hud.warn.get_global_rect()
+	check(hud.warn_label.text == "PING 176 ms · JITTER 55 ms · LOSS 4%", "every flag named: '%s'" % hud.warn_label.text)
+	check(game.hot_route.pill.visible and not pill.intersects(game.hot_route.pill.get_global_rect()),
+		"the widest pill %s clears the hot-route pill %s" % [pill, game.hot_route.pill.get_global_rect()])
 
 	game.scoreboard_held = true
 	for frame in 12:
