@@ -135,7 +135,9 @@ static func step_air(w, dt: float) -> void:
 	var travel := bp.distance_to(w.kick_spot)
 	if w.kick_play != "kickoff" and travel <= T.KICK_BLOCK_WINDOW and ball.position.z <= T.KICK_BLOCK_HEIGHT:
 		for a in w.athletes:
-			if a.team != w.offense_team and a.can_act() and a.position.distance_to(bp) <= T.KICK_BLOCK_REACH:
+			# A rusher mid-dive can block (#887), like a diving defender breaking up a pass; one lying
+			# on the ground (after a dive, a cut or a knockdown) can't.
+			if a.team != w.offense_team and not a.is_grounded() and a.position.distance_to(bp) <= T.KICK_BLOCK_REACH:
 				block_kick(w, a)
 				return
 	if w.kick_play == "fg":
