@@ -87,7 +87,7 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
 | `ev` | S→each admitted peer | reliable, ch 0 | `n` (event name), `d` | from peer 1; `d` forced to Dictionary |
 | `lobby` | S→each admitted peer | reliable, ch 0 | `s` = `lobby.to_dict()`, with host settings including booleans `pass_marker` (#108) and `opponent_names` (#505); `v` (host's protocol version, #317) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host as on `welcome`; `s` is a Dictionary |
 | `hb` | S→each admitted peer | reliable, ch 0, every `LOBBY_BEAT` (1 s) while the lobby is in `Phase.LOBBY` | none | from peer 1; arms the client's host-silence watchdog in the lobby (#175). Added in protocol 27 |
-| `nq` | S→seated and live viewer peers | unreliable-ordered, ch 1, once a second (`NetQuality.SAMPLE_EVERY`) | `q` = `{athlete id: [rtt ms, jitter ms, loss %]}` for every human, the host's own seat at `[0, 0, 0]` | from peer 1, client only; `q` a Dictionary of at most `host_athletes` entries, each key an athlete index, each value three numbers, else the whole packet is dropped; values clamped to 0–9999 ms and 0–100 % (`NetQuality.clean`). See [Connection quality](#connection-quality-885). Added in protocol 42 |
+| `nq` | S→seated and live viewer peers | unreliable-ordered, ch 1, once a second (`NetQuality.SAMPLE_EVERY`) | `q` = `{athlete id: [rtt ms, jitter ms, loss %]}` for every human, the host's own seat at `[0, 0, 0]` | from peer 1, client only; `q` a Dictionary of at most `host_athletes` entries, each key an athlete index, each value three numbers, else the whole packet is dropped; values clamped to 0–9999 ms and 0–100 % (`NetQuality.clean`). See [Connection quality](#connection-quality-885). Added in protocol 43 |
 
 `snap` and `ev` are broadcast once at least one peer holds an athlete or is watching live.
 `ev` and `lobby` go to each admitted peer, one send each (`NetSession._send_admitted`, #667, #675).
@@ -307,7 +307,7 @@ Why its own packet: snapshots must fit one ENet packet ([Snapshot size](#snapsho
 about 610 bytes for a full 7v7 (14 rows of 40 bytes in `var_to_bytes`); as an `ev` event it would be reliable (stale numbers retransmitted under the very loss it
 reports) and every client would record it into its replay. Unreliable on channel 1: a lost table is replaced a
 second later. Measured 2026-12-23 on WSL localhost (one process, frame-polled): the first ENet ack sets the
-RTT directly (7–14 ms), so a fresh connection doesn't start with a false warning from ENet's 500 ms default.
+RTT directly (7–14 ms), so a fresh connection doesn't start with a false warning from ENet's 500 ms default. The `nq` packet advances `Protocol.VERSION` to 43.
 
 ### When to bump `Protocol.VERSION`
 
