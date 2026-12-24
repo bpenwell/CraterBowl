@@ -72,8 +72,8 @@ rendered suite alone took 15-26 min, so one shared job got cancelled on slow run
 annotations say "Node.js 20 is deprecated", one of them has fallen behind; check with
 `gh api repos/bpenwell/CraterBowl/check-runs/<job-id>/annotations`.
 A separate small workflow, `Protocol version` (`.github/workflows/protocol-check.yml`, #223), fails a PR that
-changes `src/sim` or the wire without bumping `Protocol.VERSION`; `bash tests/protocol_check_test.sh` checks
-it on fixture diffs in a temp git repo. Rule and opt-out: `docs/design/netcode.md` "When to bump `Protocol.VERSION`".
+changes `src/sim` or the wire without bumping `Protocol.VERSION` past main's, and re-runs on open PRs that edit
+`protocol.gd` after every push to main (#886); `bash tests/protocol_check_test.sh` checks it on fixture diffs in a temp git repo. Rule and opt-out: `docs/design/netcode.md` "When to bump `Protocol.VERSION`".
 
 | Tier | Steps | Catches |
 |---|---|---|
