@@ -16,11 +16,17 @@ var pings := {}        # sender athlete -> {"target": athlete or -1, "spot": Vec
 var _markers := {}     # sender athlete -> Node3D, reused (never freed mid-match: headless_mesh_guard.gd)
 var _last_send := {}   # host: sender athlete -> ms of their last accepted ping
 var _ring_mat: ShaderMaterial
+var _cone_mat := StandardMaterial3D.new()
 
 func _ready() -> void:
 	_ring_mat = ArtMats.shader("res://src/game/art/ring.gdshader")
 	_ring_mat.set_shader_parameter("color", Color(COLOR, 0.95))
 	_ring_mat.set_shader_parameter("dashes", 0.0)
+	_cone_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_cone_mat.albedo_color = COLOR
+	_cone_mat.fixed_size = true   # the same size on screen at any range: a ping is for across the field
+	_cone_mat.no_depth_test = true
+	_cone_mat.render_priority = 2
 
 func attach(session) -> void:
 	session.team_ping.requested.connect(relay)
@@ -119,7 +125,8 @@ func _place(m: Node3D, p: Dictionary) -> void:
 		at = Vector3(g.x, 0.0, g.z)
 	m.position = at
 
-## Ring on the turf, a cone pointing down at it, the sender's name above.
+## Ring on the turf, a cone pointing down at it and the sender's name above. The cone and the name
+## keep their screen size (fixed_size: their units are screen heights at 1 m), the ring is on the turf.
 func _marker(sender_id: int) -> Node3D:
 	if _markers.has(sender_id):
 		return _markers[sender_id]
@@ -130,20 +137,24 @@ func _marker(sender_id: int) -> Node3D:
 	ring.material_override = _ring_mat
 	ring.position.y = 0.04
 	var cone := MeshInstance3D.new()
-	cone.mesh = RenderCache.cone(0.32, 0.0, 0.6)
-	cone.material_override = RenderCache.mat(COLOR, true)
+	cone.mesh = RenderCache.cone(0.02, 0.0, 0.04)
+	cone.material_override = _cone_mat
 	cone.position.y = 3.3   # above an athlete's name tag (nameplates.gd TAG_HEIGHT)
 	var label := Label3D.new()
 	label.name = "Name"
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
-	label.pixel_size = 0.0042
+	label.fixed_size = true
+	label.pixel_size = 0.0007
 	label.font = ArtMats.ui_font(700)
-	label.font_size = 80
-	label.outline_size = 18
+	label.font_size = 64
+	label.outline_size = 14
 	label.modulate = COLOR
 	label.outline_modulate = Color(0.02, 0.04, 0.09, 0.92)
-	label.position.y = 3.95
+	label.render_priority = 2
+	label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	label.offset = Vector2(0.0, 40.0)   # just above the cone (+y is up)
+	label.position.y = cone.position.y
 	for n in [ring, cone, label]:
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		m.add_child(n)

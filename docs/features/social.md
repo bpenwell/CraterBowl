@@ -67,7 +67,7 @@ The social features that do ship sit around a match: names, invite codes, partie
 - Team pings: `src/game/components/team_ping.gd` and the packets in `src/net/ping_net.gd` (`NetSession.team_ping`).
   Tests: `tests/test_team_ping.gd` (host checks and team routing), `tests/net_client.gd` (a real client's bad,
   spoofed and over-rate pings; the other team's ping never arrives), the `team_ping` game_flow segment (B and
-  RB + Back through the input handler) and `tests/visual/team_ping_test.gd` (capture `team-ping-athlete-and-spot`).
+  RB + Back through the input handler) and `tests/visual/team_ping_test.gd` (capture `team-ping-presnap`).
 - Name handling: `src/ui/settings_store.gd` (`clean_name`), `src/net/lobby.gd` (`set_name`).
 - Parties, lobby and browser code and tests: see [online.md](online.md#code-and-tests).
 
