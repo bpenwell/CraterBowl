@@ -51,6 +51,10 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
   and emits `spectator_started`. Live viewers receive the same snapshots with an empty `ack`.
   The host gates gameplay input and actions on athlete assignment and lobby actions on player
   membership, so viewers take no seat or ready vote. Disconnecting releases the viewer place.
+  The game joins as a viewer from the menu's WATCH or `--join=CODE --watch` (#868): `main._join_game`
+  passes the flag to `join()`, `in_lobby()` holds until `watching`, `spectator_started` runs
+  `adopt_host_rules()` (the host's size and rules, as a seat's `welcome` does), and `main.spectating()`
+  skips prediction, input and reconcile.
 - Client side, `join()` hooks `SceneMultiplayer.server_disconnected`. If the client wasn't refused (a refused
   client hangs up on purpose), `NetSession` emits `host_lost`, and `main.gd:_on_host_lost` calls
   `Launch.go_to_menu("Host disconnected")`. It keeps the match overview if the post-game had already started (#56).
@@ -466,7 +470,7 @@ and full rollback of the whole sim is overkill when the host owns every contact.
 - `main.gd:_apply_interpolation` samples at `interp.draw_time(...)`: `latest_snap_tick/60 + (now - latest_snap_at) - 0.1`,
   never earlier than the last draw (a hitch runs the wall clock ahead, and the next snapshot used to pull it back,
   replaying flags: a landed diver standing up again, #421). It
-  writes positions for every athlete except ours, and the ball unless we hold it. Position is
+  writes positions for every athlete except ours, and the ball unless we hold it (a spectator, #868, has no "ours": all of them and the ball). Position is
   interpolated; every other athlete field (velocity, facing, role, flags, dive/ground/jump/move
   timers) comes from the buffered snapshot **nearest** the sample time
   (`Protocol.apply_athlete_state`), so a remote dive clip starts with the drawn lunge and the diver
