@@ -121,7 +121,8 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   from contact until he is back on his spot. A sample has the pelvis in the world, the turn of each body bone (not the
   fingers), where the ragdoll's joints sit, and how tightly he hugs the ball. It takes 270 bytes. A fall took
   9 to 14 KB compressed (2026-11-30, Windows, `replay_fall_test.gd`). `src/game/art/replay_fall.gd` records it, then puts
-  it back as the last skeleton modifier, on the replay's clock. It blends in over the 3 frames before contact, and out
+  it back as the last skeleton modifier, on the replay's clock. A new replay or a new match mid-fall stops the recording
+  into the old replay, so his next fall records (#889). It blends in over the 3 frames before contact, and out
   over the 3 frames after the fall if he is up. A play with no recorded fall looks as it did before v10. While it shows
   one, the view's `replay_falling` is set, so `components/body_spacing.gd` leaves that body alone as it does a live fall.
 - Flags (`Replay.F_*` bits) drive the replayed view's clips and poses (`src/game/replay_anim.gd` `choose`, called by `player.gd` `_choose_replay_anim`), never the live sim:
@@ -301,8 +302,9 @@ post-game overview or the command line. Online skip votes, a free camera and cli
     `tests/visual/replay_fall_test.gd`: a tackle, a fumble and touchdowns by a runner and a diver, each measured live and
     replayed (pause, seek, blends, exit). Captures `replay-fall`, `replay-get-up`, `replay-fumble-fall` and
     `replay-celebration`, each with a `-live` one
-  - flow segments `replay_tail` (an automatic replay shows him fall and get up; V mid-fall ends the clip there) and
-    `replay_tail_host` (no tail for a play that ends while the host watches a replay)
+  - flow segments `replay_tail` (an automatic replay shows him fall and get up; V mid-fall ends the clip there),
+    `replay_tail_host` (no tail for a play that ends while the host watches a replay) and `replay_fall_reconfigure`
+    (a reconfigure or a new replay mid-fall: his next fall records into the new replay, #889)
   - `tests/visual/replay_arms_test.gd`: replayed views run, not the live sim's clips
   - `tests/visual/replay_handoff_test.gd` and the `replay_pose_handoff` flow segment: a prone diver and a live taunt
     across V open and close (no blend, prone again, bubble hidden then back, no jog on the spot): captures
