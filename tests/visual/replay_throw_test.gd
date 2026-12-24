@@ -3,8 +3,8 @@ extends "res://tests/visual/harness.gd"
 ## FRAMES_IN frames into the throw, then the same moment is replayed, paused on that frame. Captures:
 ## replay-throw-live, replay-throw.
 
-const PlayerNode := preload("res://src/game/player.gd")
-const THROW_CLIP := PlayerNode.THROW_CLIP
+const ThrowPose := preload("res://src/game/throw_pose.gd")
+const THROW_CLIP := ThrowPose.THROW_CLIP
 const FRAMES_IN := 6   # replay frames after the release: 0.2 s
 const SETTLE := 0.5    # s for the clip cross-fade to finish
 
@@ -54,7 +54,7 @@ func _run() -> void:
 	check(world.forward_pass_thrown, "he throws on the run")
 	var release: int = game.replay.frames.size()   # the next frame recorded: the ball is out of his hands
 	var into: float = float(FRAMES_IN) / game.Replay.FPS
-	while view._release_t > PlayerNode.THROW_TIME - into:   # a fixed point of the throw, not a frame count
+	while view._release_t > ThrowPose.THROW_TIME - into:   # a fixed point of the throw, not a frame count
 		await process_frame
 	check(view._cur == THROW_CLIP, "live, the throw plays: %s" % view._cur)
 	_aim(view)
@@ -77,7 +77,7 @@ func _run() -> void:
 		t += maxf(root.get_process_delta_time(), 1.0 / 240.0)
 	var pos: float = view.anim.current_animation_position
 	check(view._cur == THROW_CLIP, "replayed, the throw plays: %s" % view._cur)
-	var want_pos: float = view.anim.get_animation(THROW_CLIP).length * PlayerNode.THROW_FROM + into * PlayerNode.THROW_RATE
+	var want_pos: float = view.anim.get_animation(THROW_CLIP).length * ThrowPose.THROW_FROM + into * ThrowPose.THROW_RATE
 	check(absf(pos - want_pos) < 0.005, "at the recorded point of the clip, held while paused (%.3f s, expected %.3f s)" % [pos, want_pos])
 	var off := absf(angle_difference(view.rotation.y, want))
 	check(off < deg_to_rad(20.0), "he faces the throw (%.0f deg off)" % rad_to_deg(off))
