@@ -54,7 +54,8 @@ can't move at all before the snap. Tackling is in
   squarely with the ball can intercept by winning the closest-contact margin. See [catching](offense.md#catching).
 - In offline Classic, hold **left click**, the **Throw** key, or **RT** during a pass to reach as a defender
   (#821). The extra 0.5 yd applies to touches and clean interception reach. Reaching slows your run to 80%,
-  and short defensive tips still rule the pass incomplete.
+  and short defensive tips still rule the pass incomplete. Bot defenders reach too, facing the throw, when a
+  receiver contests the ball and their automatic reach falls short (#823, [bots](bots.md#defense)).
 
 ### Pre-snap stance and roam
 - The defense first huddles past the ball while its call is picked; a defender roams only once his team's huddle
