@@ -133,14 +133,19 @@ the host clears the peer input and the bot finishes the down.
 Its host-loss case SIGKILLs the host godot under `timeout` with `kill_tree` (`scripts/wait_lib.sh`): `pkill -9 -P` on
 Linux/WSL/CI, and `taskkill //F //T` on timeout's Windows pid (`/proc/<pid>/winpid`) under Git Bash,
 which ships no `pkill`. The old bare `pkill` failed there with "command not found", hidden by
-`2>/dev/null`, so the host never died and the case failed (#248). Every godot that `net_test.sh`,
-`mm_test.sh` and `mm_coop_test.sh` start ends with `kill_tree`, not a plain `kill`. Under Git Bash
+`2>/dev/null`, so the host never died and the case failed (#248). When these scripts stop a
+background godot themselves, they use `kill_tree`, not a plain `kill`: every `net_test.sh` host, and
+the matchmaker and both clients in `mm_test.sh` and `mm_coop_test.sh`. Under Git Bash
 a plain `kill` makes the native godot call `ExitProcess` from an injected thread, so C++ statics
 tear down under a live engine and the log fills with bogus `BUG: Unreferenced static string` /
-`Pages in use exist at exit` errors (#622). A godot that quits normally logs none of them. Because
-no killed godot runs engine teardown, `net_test.sh`, `mm_test.sh` and `mm_coop_test.sh` fail on any
-`ERROR:` line in any of their logs, host, client and matchmaker (#659): such a line was printed while
-the process was running. It also fails on Godot's `Sending N bytes unreliably which is
+`Pages in use exist at exit` errors (#622). A godot that quits normally logs none of them.
+`net_test.sh`'s clients and its one-process late-join and carrier-drop cases exit on their own (the
+host-loss clients run in the background, but quit once their host dies). `net_client.gd`,
+`net_duel_client.gd` and `net_carrier_drop.gd` stop their sounds first (`tests/audio_drain.gd`):
+one still playing at exit leaks in Godot 4.3's teardown and logs an `ERROR:` (#659). A killed godot
+runs no engine teardown and a clean exit logs no errors, so `net_test.sh`, `mm_test.sh` and
+`mm_coop_test.sh` fail on any `ERROR:` line in any of their logs, host, client and matchmaker
+(#659). `net_test.sh` also fails on Godot's `Sending N bytes unreliably which is
 above the MTU` warning in a host log (#645): a snapshot that big is split into ENet fragments. That
 warning only fires past 1392 bytes; the real limit (1364) is asserted by
 `test_protocol.gd::test_worst_case_snapshot_fits_one_enet_packet` (see netcode.md "Snapshot size").
