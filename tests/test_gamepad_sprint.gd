@@ -1,6 +1,7 @@
 extends "res://tests/test_case.gd"
 ## #404: Gamepad state is idempotent across repeated trigger and button events.
 ## #517: LT is Grab now (it used to be a second sprint); L3 still sprints and LB holds Low.
+## #892: a chord press lets go of the shoulder's own action (LB + Back quick chat doesn't hold Low).
 
 const Controls := preload("res://src/ui/controls.gd")
 
@@ -138,6 +139,7 @@ func test_lb_dpad_chords_spike_and_kneel() -> void:
 	_button(launch, JOY_BUTTON_LEFT_SHOULDER, true)
 	_button(launch, JOY_BUTTON_DPAD_DOWN, true)
 	assert_true(Input.is_key_pressed(KEY_R), "LB + D-Down: dash, no chord")
+	assert_true(Input.is_key_pressed(KEY_C), "and Low stays held: a rusher dips and dashes (#892)")
 	_button(launch, JOY_BUTTON_DPAD_DOWN, false)
 	_button(launch, JOY_BUTTON_RIGHT_SHOULDER, true)
 	_button(launch, JOY_BUTTON_DPAD_LEFT, true)
@@ -145,6 +147,24 @@ func test_lb_dpad_chords_spike_and_kneel() -> void:
 	for b in [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_LEFT_SHOULDER]:
 		_button(launch, b, false)
 	assert_true(not Input.is_key_pressed(KEY_TAB) and not Input.is_key_pressed(KEY_C), "all released")
+	launch.free()
+
+## #892: a chord press lets go of the shoulder's own action, so LB + Back (team quick chat, used
+## mid-play) doesn't also hold Low and chop a carrier into contact. RB chords let go of Lob the same way.
+func test_chord_press_releases_the_shoulder_action() -> void:
+	var launch := MatchLaunch.new()
+	for c in [[JOY_BUTTON_LEFT_SHOULDER, KEY_C, JOY_BUTTON_BACK, KEY_U], [JOY_BUTTON_LEFT_SHOULDER, KEY_C, JOY_BUTTON_DPAD_LEFT, KEY_L],
+			[JOY_BUTTON_RIGHT_SHOULDER, KEY_CTRL, JOY_BUTTON_DPAD_DOWN, KEY_X]]:
+		_button(launch, c[0], true)
+		_button(launch, c[2], true)
+		assert_true(Input.is_key_pressed(c[3]), "%s presses %s" % [Controls.PAD_NAMES[c[2]], Controls.key_name(c[3])])
+		assert_true(not Input.is_key_pressed(c[1]), "and lets go of %s" % Controls.key_name(c[1]))
+		_button(launch, c[2], false)
+		assert_true(not Input.is_key_pressed(c[3]) and not Input.is_key_pressed(c[1]), "still released with the shoulder held")
+		_button(launch, c[0], false)
+		_button(launch, c[0], true)
+		assert_true(Input.is_key_pressed(c[1]), "pressing the shoulder again holds %s" % Controls.key_name(c[1]))
+		_button(launch, c[0], false)
 	launch.free()
 
 func _button(launch: MatchLaunch, button: JoyButton, down: bool) -> void:
