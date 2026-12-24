@@ -47,6 +47,8 @@ func _ready() -> void:
 	log_view.add_theme_font_size_override("normal_font_size", 18)
 	log_view.add_theme_color_override("font_outline_color", UiTheme.SPACE)
 	log_view.add_theme_constant_override("outline_size", 6)
+	# A dim backdrop the size of the lines (fit_content, bottom-aligned), so field lines don't cut the text.
+	log_view.add_theme_stylebox_override("normal", UiTheme.box(Color(UiTheme.SPACE, 0.55), Color.TRANSPARENT, 0))
 	panel.add_child(log_view)
 	_entry = HBoxContainer.new()
 	channel = Label.new()
@@ -204,6 +206,7 @@ func _render() -> void:
 			log_view.push_color(line[1])
 			log_view.add_text(line[0])   # add_text, not BBCode: a player's "[b]" stays text
 			log_view.pop()
+	log_view.visible = not first   # no empty backdrop
 
 func _show_channel() -> void:
 	channel.text = "ALL:" if to_all else "TEAM:"
