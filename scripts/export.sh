@@ -47,10 +47,12 @@ for p in "${PLATFORMS[@]}"; do
   if ! timeout 600 "$GODOT" --headless --path . --export-release "$p" "$out" > "build/export-$lower.log" 2>&1 || [ ! -s "$out" ]; then
     echo "EXPORT FAIL $p (build/export-$lower.log)"; fail=1; continue
   fi
-  if [ "$p" = Windows ]; then   # Godot prints "rcedit (<exe>):" after running it, warnings under this category
+  if [ "$p" = Windows ]; then
+    # Godot logs "rcedit (<exe>): <its output>" and flags only some failures ("sh: wine: Permission denied"
+    # passes), so success = rcedit printed nothing and no "Resources Modification" warning.
     log="build/export-$lower.log"
-    if grep -q "^rcedit (" "$log" && ! grep -q "Resources Modification" "$log"; then echo "WINDOWS ICON SET (rcedit)"
-    else grep -h "Resources Modification" "$log"; echo "WARN: the Windows exe keeps Godot's default icon ($log, #46)"; fi
+    if grep -qE '^rcedit \(.*\): ?$' "$log" && ! grep -q "Resources Modification" "$log"; then echo "WINDOWS ICON SET (rcedit)"
+    else grep -hE '^rcedit \(|Resources Modification' "$log"; echo "WARN: the Windows exe keeps Godot's default icon ($log, #46)"; fi
   fi
   zip="build/dist/CraterBowl-$VERSION-$lower.zip"
   if [ "$p" = macOS ]; then cp "$out" "$zip"   # Godot already zips the .app
