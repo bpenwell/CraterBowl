@@ -1,17 +1,23 @@
 name: Protocol version
 
-# Fails a PR that changes the wire or the sim without bumping Protocol.VERSION (#223,
+# Fails a PR that changes the wire or the sim without bumping Protocol.VERSION past main's (#223, #886,
 # docs/design/netcode.md "When to bump Protocol.VERSION"). Its own workflow so that editing the PR
 # body or labels for the opt-out re-runs only this, not the rendered suite in pr-tests.yml.
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+  # A green result goes stale when another PR merges the same VERSION first: git takes the identical
+  # edit without a conflict (#886). So every push to main re-runs the check on open PRs that touch
+  # protocol.gd, and the stale one turns red before it can be merged.
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
 jobs:
   protocol:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -20,9 +26,36 @@ jobs:
           fetch-depth: 0
       - name: Check the check on fixture diffs
         run: bash tests/protocol_check_test.sh
-      - name: Protocol.VERSION bumped if the wire or the sim changed
+      # Compares with the base branch as it is now, not the event's base.sha, so a re-run after main
+      # moves sees the VERSION main has now.
+      - name: Protocol.VERSION bumped past main's if the wire or the sim changed
         env:
           PROTOCOL_OPT_OUT: ${{ contains(github.event.pull_request.body, '[no-protocol-bump]') || contains(github.event.pull_request.labels.*.name, 'protocol-unchanged') }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.base_ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: ./scripts/protocol_check.sh "$BASE_SHA" "$HEAD_SHA"
+        run: |
+          git fetch -q --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+          ./scripts/protocol_check.sh "origin/$BASE_REF" "$HEAD_SHA"
+
+  recheck:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # Only a PR that edits protocol.gd can hold a bump main just took. A re-run keeps the PR's own
+      # event (body and labels for the opt-out) and runs the workflow file from that event's commit.
+      # ponytail: `gh pr list` sees a PR's first 100 files; a bigger wire PR needs a manual re-run.
+      - name: Re-run the check on open PRs that touch protocol.gd
+        run: |
+          gh pr list --state open --base main --limit 200 --json headRefName,files \
+            -q '.[] | select(any(.files[].path; . == "src/net/protocol.gd")) | .headRefName' |
+          while read -r branch; do
+            id="$(gh run list -w protocol-check.yml -b "$branch" -e pull_request -L 1 --json databaseId -q '.[0].databaseId')"
+            if [[ -n "$id" ]] && gh run rerun "$id"; then echo "re-ran $branch ($id)"; else echo "skipped $branch"; fi
+          done
