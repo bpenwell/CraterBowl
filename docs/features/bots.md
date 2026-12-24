@@ -144,6 +144,8 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 | `jam` (press, #35) | 0 | 0 | 0.15 | share of plays a bot CB jams a receiver at the line |
 | `release` (press, #35) | 0 | 0.5 | 0.75 | share of jam windups a bot receiver dashes through |
 
+- Bot linemen's opening contact reads (#840: straight until they have seen your reads, then leaning to the counters)
+  are the same at every level for now (#902). Rules: [line-play.md](line-play.md#contact-read-518).
 - **Measured** (`tests/test_bot_difficulty.gd`, 7v7 drive shootouts from 8 spots between midfield and the opponent 22,
   each side driving once per spot; 2026-11-29): Hard v Easy 6-1 (+18 pts), Hard v Normal 3-0 (+9), Normal v Easy 3-0 (+9).
   With #208's carrier moves, from 16 spots (midfield to the opponent 20, every 2 yd; 2026-12-04): Hard v Easy 6-2 (+21),
@@ -265,7 +267,8 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 - `src/sim/roster.gd` — slot ownership; `src/game/main.gd` — `_step_authoritative` (snap delay, AI tick).
 - `src/sim/bot_difficulty.gd` — difficulty profiles; `src/ui/difficulty_picker.gd` — the menu's Bot level row.
 - `tools/bot_stats.gd`, `tools/play_stats.gd` — all-bot outcome stats. `bot_stats.gd -- --minutes=12 --size=5 --level=hard
-  --jam=1 --release=0` sets the field, the level and the press knobs (#35) and prints a `RAW` line of counts to sum across runs.
+  --jam=1 --release=0` sets the field, the level and the press knobs (#35) and prints a `RAW` line of counts to sum across runs
+  (blocks, sacks and pancakes too; the `events` line has the contact-read mix as `read_TIE`, `read_BEAT`…, #840).
 - Tests: `tests/test_bot_difficulty.gd` (profiles, Normal bit-identical, win-rate ordering),
   `tests/flow/segments/bot_difficulty.gd` (menu pick → launch → Hard bots in a real match), `tests/visual/bot_difficulty_test.gd`
   (`bots-difficulty-hard`, `host-difficulty-hard`), `tests/test_bots.gd` (incl. a full all-bot game; `test_bot_jumps_to_contest_a_high_pass`,

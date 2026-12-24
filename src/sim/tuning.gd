@@ -161,7 +161,7 @@ const JUKE_GAIN := 0.3             # leverage toward the rusher for a juke the w
 const AI_MIRROR_DELAYS := [0.18, 0.12, 0.08]   # Easy, Normal, Hard reaction seconds (#838)
 const AI_MIRROR_MISS := [40, 25, 10]           # Easy, Normal, Hard miss percentage per juke (#838)
 # Bot opening reads (#840, src/sim/ai_line_reads.gd): integer weights of a hashed draw at contact.
-const AI_READ_NATURAL_W := 8    # his natural read (what his input gives: MID, the side he moves to)
+const AI_READ_NATURAL_W := 12    # his natural read (what his input gives: MID, the side he moves to)
 const AI_READ_MEMORY := 4       # the opponent's last reads a bot weighs
 const AI_READ_COUNTER_W := 1    # weight each remembered read adds to every option that beats it
 const PANCAKE_DOWN_MIN := 0.75     # s down for a pancake that took the whole hold to fill

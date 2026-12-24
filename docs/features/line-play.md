@@ -69,9 +69,23 @@ The opening hit is a read of both athletes at the engage tick (`LinePlay.read_pa
 | Rusher HIGH over a LOW blocker | **Hurdle**: rusher free with `SHED_BURST` (1.25x speed for 0.5 s) and immunity; blocker down `CHOP_MISS_DOWN` (0.75 s) |
 | Rusher wins otherwise | **Slip** (cue "BEAT"): rusher free with the burst and `BLOCK_IMMUNITY`; blocker can't re-block for `BLOCKER_BEATEN` |
 
-- Bots and humans use the same read from their inputs. Bots don't pick heights or sides yet (#521): in a
-  72 000-tick all-bot 7v7 (classic, 2026-11-29) 373 reads tied and 26 slipped, nothing else, so bot line play
-  still looks like it did.
+- Bots and humans use the same read (`LinePlay.read`). A human brings what his inputs give. A **bot lineman**
+  (a C/OL on the team with the ball, a DL on the other team; `src/sim/ai_line_reads.gd`, #840) picks the height
+  and side he brings with a weighted draw keyed by a hash of the play (`jam_serial`), the athlete and his rep
+  (`read_reps`), so a repeated match repeats every read:
+  - His natural read (MID, and the side his steering moves him to, as his input would read for a human) weighs
+    `AI_READ_NATURAL_W` (12). Each of the opponent's last `AI_READ_MEMORY` (4) reads adds `AI_READ_COUNTER_W` (1)
+    to every option that beats it: HIGH over a dip, LOW (a chop) under a MID grab, MID against a jumper; a bot
+    blocker leans to the side a rusher keeps taking, a bot rusher away from the side a blocker keeps cheating to.
+    A MIDDLE read teaches no side.
+  - So a bot that has seen nothing plays straight, as bots did before #840, and one that has seen you dip four
+    times goes HIGH over the next dip a quarter of the time (4 of 16). Mixing your reads keeps him guessing.
+  - Only legal picks: a pass blocker never goes LOW (the anchor rule below), a bot in the air stays HIGH and a
+    rusher slower than `ENGAGE_FOE_MOVING` reads MIDDLE, as a human would. A bot's HIGH is abstract: he doesn't
+    leave the ground or pay jump stamina; the result clip comes from the outcome.
+  - Every athlete's last reads are kept (`Athlete.read_hist`, host-only, across plays), humans' included. A
+    pass-pro LOW is kept as the MID it counted as, so holding Low in pass pro can't bait a bot rusher into a jump.
+  - All-bot effect: see [Bot reads, all-bot numbers](#bot-reads-all-bot-numbers-840) below.
 - The read takes the play call's block mode (#520): on everything but a run call (`ANCHOR`) a LOW blocker reads as
   MID, so chops only happen on run calls.
 - The world emits a `read` event (`blocker`, `defender`, `outcome`) and both athletes keep `last_read`
@@ -128,7 +142,7 @@ and the pair's movement; the numbers live in `LinePlay` (`hold`, `drive`, `bar_b
   that is the blocker's effort, not the rusher's.
 - No wire change: the client already has the play call (`pl`) and `kick_play` (`kp`) in the snapshot, so it derives
   the same mode.
-- Bots block the same way they did; they just get the mode's numbers. Bot reads (chop on runs) are #521.
+- Bots block the same way; they get the mode's numbers, and their opening reads (#840) chop only on run calls.
 ### Feedback: leverage bar and contact cue (#523)
 `src/game/components/line_hud.gd` (a main-scene component) draws world-space HUD over the line; the cue logic is
 `src/game/line_cues.gd`.
@@ -204,6 +218,28 @@ held block times out and `BLOCKER_BEATEN` keeps him from re-engaging.
 - The 0.5 s-juke rusher who never risks a pancake (above), and the still blocker who loses the pair by distance.
 - The bars are world-space and shrink with distance; at the default follow camera the thin bars of far pairs are
   a few pixels tall. Fine for "something is happening there", not for reading the value.
+
+### Bot reads, all-bot numbers (#840)
+`tools/bot_stats.gd`, 12-minute all-bot games at Easy, Normal and Hard, both kickoffs: 6 games per size, summed.
+`origin/main` `201b2039` against this change with `AI_READ_NATURAL_W` 12 (2026-12-23, WSL headless):
+
+| | 5v5 main | 5v5 #840 | 7v7 main | 7v7 #840 |
+|---|---|---|---|---|
+| Plays | 384 | 401 | 434 | 491 |
+| Blocks (won or tied reads) | 1171 | 1049 | 1880 | 1599 |
+| Sacks | 0 | 0 | 0 | 0 |
+| Yards/play | 12.37 | 11.20 | 11.24 | 9.91 |
+| Interceptions | 17 | 19 | 45 | 48 |
+| Points | 649 | 600 | 326 | 277 |
+| Read mix | TIE 95%, BEAT 5% | TIE 79%, BEAT 18%, CHOP 3%, FLIP and WIN under 1% | TIE 94%, BEAT 6% | TIE 71%, BEAT 23%, CHOP 5%, FLIP 1%, WIN under 1% |
+
+- Bots that remember each other lean to the counters, and in pass pro the rusher's counter (a dip under a MID
+  grab) slips free while the blocker's only answer (HIGH) loses to a straight rush. So more rushers get free early:
+  7v7 offense loses about 12% of its yards per play; 5v5 moves within run-to-run noise. Bot QBs still throw before
+  the rush arrives (no sacks either way).
+- Other weights tried (same games, 7v7): `AI_READ_NATURAL_W` 8 gave BEAT 25%, CHOP 7% and 9.25 yards/play;
+  16 gave BEAT 19% and 9.89 yards/play. 12 keeps the 7v7 offense near the 16 result while a bot still answers a read
+  you repeat four times one rep in four.
 
 ### Animations (#522)
 Each result has its own clip on both athletes (`src/game/line_pose.gd`, called from `player.gd`). Clips are
@@ -285,6 +321,14 @@ pipeline (#388).
 - Bot C/OL mirroring uses a reaction policy on the existing leverage window (#838). Keeping the response in
   the bar calculation allows the bot to contest a juke while it continues to protect the pocket or drive its
   assigned run lane. The snap spot, athlete pair and opening tick supply one repeatable miss roll per juke.
+- Bot opening reads (#840) start from the bot's natural read and add counters to what the opponent did, rather
+  than drawing from fixed weights. Tried first: every bot drew from MID 8 / LOW 1 / HIGH 1 and MIDDLE 6 / 1 / 1.
+  All-bot 7v7 slips went from 6% to 30% of reads, and the single-snap bot tests moved: each runs identical
+  fresh-world reps, so one hashed pick repeated in every rep (7v7 Deep Shot vs Cover 1 lost every deep target,
+  Hard v Normal went 5-5, `test_protection_delays_sack` failed). With natural + counters a bot with no memory plays
+  exactly as before #840 and varies only on what it has seen, which is also what a player can read and play
+  against. The read stays in `LinePlay.read_pair` so humans and bots share one resolver; the chooser is its own
+  file because `ai.gd` and `world.gd` are at their size budgets.
 - Human Grab (then "shield") and spin/dash shedding came with the live-controls rework (commit `ec09b1e`); before that blocking was
   automatic for everyone.
 
@@ -294,6 +338,8 @@ pipeline (#388).
 - `src/sim/player_motion.gd` — Grab speed and frozen facing. `src/sim/athlete.gd` — `blocking`, engagement fields.
 - `src/sim/line_play.gd` — contact read (`height`, `side`, `read`, `read_pair`, `apply`; #518) and leverage bar (`stick_side`, `struggle`, `finish`, `pancake_down`, `quantize_leverage`; #519), block modes (`mode_for`, `hold`, `drive`, `bar_bias`, `slide`; #520). Constants in `src/sim/tuning.gd`.
 - `src/sim/ai.gd` — `_respect_blocking_zone` (#253). `src/sim/ai_steer.gd` — `protect`, `approach_block`, `pursue`, `qb_pocket`.
+- `src/sim/ai_line.gd` — bot C/OL juke mirrors (#838). `src/sim/ai_line_reads.gd` — bot opening reads (#840: `tag`,
+  `weights`, `choose`, `remember`). `tools/bot_stats.gd` prints the all-bot read mix, blocks and sacks.
 - `src/game/line_pose.gd` — the result clips (#522): `kind_of` from synced state, `play`, `apply_body`; `player.gd` calls in.
 - `src/game/main.gd` — Grab (right mouse / LT) and Low (C / LB) input, `World.HUMAN` flag on local and peer inputs, protection/run-block art.
 - `src/game/components/body_spacing.gd` — drawn bodies a body apart (#458); tests `tests/test_body_spacing.gd`,
@@ -301,11 +347,16 @@ pipeline (#388).
 - `src/game/components/line_hud.gd` (leverage bars, cue labels, `cue` signal), `src/game/line_cues.gd` (cues from synced state),
   `src/game/art/leverage_bar.gdshader` (#523). `tools/line_play_reps.gd` — scripted tuning reps.
 - Tests: `tests/test_blocking.gd`, `tests/test_live_controls.gd` (Grab, spin shed), `tests/test_line_play.gd` (contact read table + each outcome, leverage bar: pancake, pancake down-time per mode's hold, shed, timeout, spin/dash; block modes: `block_mode` per call, the mode table, hold, push/give, drive, chop, bar drift), `tests/test_line_pose.gd` (each result's clip kind on both sides, joiner and replay copies, distinct clips), `tests/visual/line_play_clips_test.gd` (a capture per result), `tests/test_low_input.gd` (`low` on the wire), `tests/test_controls.gd` (keys, pad map), `tests/test_line_hud.gd` (cues on host and joiner, bars),
-  `tests/visual/line_hud_test.gd` (bar and cue captures), `tests/test_run_game.gd`
+  `tests/visual/line_hud_test.gd` (bar and cue captures), `tests/test_bot_line_mirror.gd`, `tests/flow/segments/bot_blocker_mirror.gd`
+  and `tests/visual/bot_blocker_mirror_test.gd` (bot mirrors, #838), `tests/test_bot_line_reads.gd` (bot read weights,
+  counters, the pass-pro rule, repeatable picks, the AI tag, outcomes through `LinePlay.read` in a World, a repeated
+  match), `tests/flow/segments/bot_line_read.gd` and `tests/visual/bot_line_read_test.gd` (`bot-read-win`: a bot center
+  that has seen you dip goes HIGH over a real dip; #840), `tests/test_run_game.gd`
   (run-block targets), `tests/test_training.gd` (blocking station), `tests/visual/peer_human_block_test.gd`
   (host flags a joined peer's lineman as human), `tests/test_penalties.gd` (bot linemen stay inside the blocking zone).
 
 ## Open issues
-- #15 Line Play 2.0 umbrella: #521 bot reads (#522 animations shipped)
+- #15 Line Play 2.0 umbrella: #521 bots, with #839 (bot rusher jukes) left
+- #902 bot read adaptation by difficulty
 - #535 `MIRROR_WINDOW` vs reaction time and latency (owner decision after a human playtest)
 - #534 blocking station levels 2-3 near-unwinnable for a Grab blocker
