@@ -301,7 +301,7 @@ uses the peer's seat. The host drops a ping whose athlete doesn't exist, whose s
 off the playable field (`Field.clamp_playable`), or that comes within a second of the sender's last
 accepted one. It then sends `ping_at` (`by`, `t`, `p`) to that team's peers, the sender included. An
 athlete ping carries the host's position for that athlete. Clients take `ping_at` only from the host.
-The two packet types advance `Protocol.VERSION` to 42.
+The two packet types advance `Protocol.VERSION` to 43.
 
 ### When to bump `Protocol.VERSION`
 
