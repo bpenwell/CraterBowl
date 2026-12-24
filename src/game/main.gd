@@ -274,6 +274,7 @@ func _ready() -> void:
 	hot_route = add_component(HotRoute.new())
 	playbooks = add_component(PlaybookCaller.new())
 	sfx = add_component(Sfx.new())
+	add_component(preload("res://src/game/components/crowd.gd").new())   # crowd bed, swells on big plays (#875)
 	play_practice = add_component(PlayPractice.new())
 	replay_motion = add_component(ReplayMotion.new())
 	add_component(StickAim.new())
