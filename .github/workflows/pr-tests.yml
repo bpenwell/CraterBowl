@@ -60,6 +60,8 @@ jobs:
         run: bash tests/pr_evidence_test.sh
       - name: Check visual test case filter and shards
         run: bash tests/visual_test_filter_test.sh
+      - name: Check the gate's visual stage (#232)
+        run: bash tests/check_visual_test.sh
       - name: Install Godot 4.3 and software renderer
         run: |
           bash scripts/install_ci_renderer.sh
@@ -82,6 +84,8 @@ jobs:
           if-no-files-found: ignore
       - name: Run full check
         if: success() || failure()
+        env:
+          CHECK_VISUAL: 0   # the visual shards above run tests/visual side by side (#232)
         run: ./scripts/check.sh
 
   test:
