@@ -124,8 +124,9 @@ redraws when the displayed values change.
 - **Skip:** Space / Enter work once the result shows. If you won, skipping takes the default (receive). Otherwise it closes the cutscene and the HUD pill (`<TEAM> IS CHOOSING`) carries on. Esc stays the pause menu. Before the reveal, Space / J / the other keys do nothing, so nothing fires behind the scene.
 
 **Audio today:**
-- **Menu soundtrack.** It plays `assets/music/tracks.json` in order, loops the playlist, and has a "now playing" widget (prev / pause / next). Credits are in `assets/music/CREDITS.md`. Volume follows the music and master settings.
-- **In-match cues (#543).** A whistle blows once when a play ends (tackle, out of bounds, touchdown, incompletion or breakup, Chaosball explode, and a kick that ends dead). A team breaking its huddle claps once; both sides breaking on the same tick is one clap, and a huddle forming is silent. A throw swishes, a catch, interception or kick catch thuds, a kick thumps and a tackle hits. Online clients hear the same cues, since they get the same world events and huddle flags. Instant replays are silent: replays fire no events, and the live match's cues (online it runs on under a replay) are dropped while one is up, so a huddle that broke under it doesn't clap when it closes either (#567). The cues play on the `SFX` bus under Master (`default_bus_layout.tres`), so the Master volume setting covers them; there's no separate SFX slider yet. Files and CC0 sources are listed in `assets/sfx/CREDITS.md`.
+- **Menu soundtrack.** It plays `assets/music/tracks.json` in order, loops the playlist, and has a "now playing" widget (prev / pause / next). Credits are in `assets/music/CREDITS.md`. Volume follows the Menu music and Master volume settings.
+- **In-match cues (#543).** A whistle blows once when a play ends (tackle, out of bounds, touchdown, incompletion or breakup, Chaosball explode, and a kick that ends dead). A team breaking its huddle claps once; both sides breaking on the same tick is one clap, and a huddle forming is silent. A throw swishes, a catch, interception or kick catch thuds, a kick thumps and a tackle hits. Online clients hear the same cues, since they get the same world events and huddle flags. Instant replays are silent: replays fire no events, and the live match's cues (online it runs on under a replay) are dropped while one is up, so a huddle that broke under it doesn't clap when it closes either (#567). The cues play on the `SFX` bus under Master (`default_bus_layout.tres`), so the Master and Effects volume settings cover them. Files and CC0 sources are listed in `assets/sfx/CREDITS.md`.
+- **Volume buses (#874).** `default_bus_layout.tres` has `SFX`, `Crowd` and `UI` buses, each sending to `Master`, and Settings → Audio has one slider per bus: Master volume (default 80%), Effects volume, Crowd volume and UI volume (each 100% by default, so the SFX bus is at 0 dB as before), then Menu music (a per-player scale on the menu soundtrack, not a bus). A slider at 0% mutes its bus. `SettingsStore.VOLUMES` lists the buses: `apply()` sets each bus's volume at startup and on every Settings change, and the values save as `audio/master`, `audio/sfx`, `audio/crowd` and `audio/ui` in `user://settings.cfg`. A file from before #874 has only `master` and `music`, so the new volumes load at their defaults. Nothing plays on `Crowd` or `UI` yet: the crowd (#875) and UI sounds (#893) set `player.bus = &"Crowd"` / `&"UI"` on their players.
 - **Not yet:** crowd, play feed (#22), stingers (#38), commentary (#43).
 
 ## Design decisions
@@ -256,6 +257,7 @@ redraws when the displayed values change.
 - `src/game/visual_freeze.gd`: `VISUAL_FREEZE=1` (set by `scripts/visual_test.sh`) seeds the RNG behind idle phase, shake and particles, holds shader `TIME` near 0, keeps the menu music silent and the home lobby drift still, so captures repeat run to run (#319; `tests/test_harness.gd`). Without the variable the game is unchanged
 - `src/ui/music_player.gd`: menu soundtrack
 - `src/game/components/sfx.gd`: in-match sound cues (#543); files in `assets/sfx/`, bus in `default_bus_layout.tres`
+- `default_bus_layout.tres`, `src/ui/settings_store.gd` (`VOLUMES`, `apply`): the SFX, Crowd and UI buses and their Settings volumes (#874)
 - Tests:
   - `tests/render_budget.gd` and `tests/test_render_perf.gd` cap tris, instances, shadows, materials and skinned meshes (`./scripts/perf.sh`)
   - Visuals are verified with `./scripts/shot.sh` PNGs (`../TESTING.md`)
@@ -280,6 +282,7 @@ redraws when the displayed values change.
   - `tests/visual/dead_ball_drop_test.gd` and the offline and ENet flows (#341) verify that a broken-up pass drops from its contact height to the turf without altering the dead-ball result.
   - `tests/visual/coin_toss_test.gd` (#129) pins the cutscene with `seek()` and captures `coin-toss-captains`, `coin-toss-coin-in-air`, `coin-toss-you-won` (asserting no key hints), `coin-toss-decided` (KICK clicked through the real GUI), `coin-toss-they-choose` and `coin-toss-online-client` (a client fed host snapshots plays it and shows the host's pick). It checks the lower-third logos and each coin face's logo, and captures `coin-toss-coin-landed` (the winner's logo face up and upright to the camera, #235). `tests/game_flow.gd` frames 14000-16212 drive it through the real keys and card handler.
   - Sound cues (#543): `tests/flow/segments/match_sfx.gd` plays one down through the real input path and checks the cue counts: one clap when the card pick breaks the huddle, none at the snap, one swish on J, one catch, then one hit and exactly one whistle at the tackle, and silence when the next huddle forms. It also checks every cue has a stream on the `SFX` bus, which sends to Master. `tests/visual/match_sfx_test.gd` replays that down rendered and captures each cue's tick (`sfx-1-huddle-break-clap`, `sfx-2-catch`, `sfx-3-tackle-whistle`).
+  - Volume buses (#874): `tests/test_volume_settings.gd` checks one Settings volume per bus, that `SFX`, `Crowd` and `UI` send to Master, the defaults, save/load, clamping, that a pre-#874 file loads the new volumes at their defaults, and that `apply()` sets each bus's volume and mutes one at 0%. `tests/visual/volume_settings_test.gd` moves the real Effects, Crowd and UI rows, checks each bus and the saved file, and captures `settings-audio`.
   - `tests/visual/hud_declutter_test.gd` (#131) asserts a live match shows no mode line while the Tab board does, the toss and kickoff show no phase words or toss key hints (the kicker keeps the kick hint), a bot huddle's play clock isn't red, and no `LOFT` text is drawn beside the QB crosshair.
 
 ## Open issues
@@ -332,7 +335,8 @@ Open `area:presentation` and `area:audio` issues, checked against GitHub on 2026
 - #626 Show recorded down and score in replays
 
 **Audio**
-- #22 C16 Audio foundation + live play feed (simple cues shipped as #543)
+- #22 C16 Audio foundation + live play feed (simple cues shipped as #543, volume buses as #874)
+- #875 Crowd reactions · #876 Event sound cues · #893 UI sounds on the UI bus
 - #38 B06 Juice: hit-stop, screenshake, crowd stingers (the coin-toss roar's sound)
 - #43 C28 Commentary barks
 - #31 Team voice chat (team-only, host-relayed)
