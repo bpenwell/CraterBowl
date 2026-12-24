@@ -309,7 +309,7 @@ sender included as the echo, and to the host's own log when the host qualifies. 
 packet and take the same route. `tc_line` carries the display name the host resolved (`n`) because a client's
 roster only knows its own seat. Clients clean `t` and `n` again. Mutes key on that lower-cased name: the host
 mute lives on the host, a local mute only filters the receiving client's log. The two packet types advance
-`Protocol.VERSION` to 42.
+`Protocol.VERSION` to 43.
 
 ### When to bump `Protocol.VERSION`
 
