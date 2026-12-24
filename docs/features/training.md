@@ -55,6 +55,10 @@ The rusher lined up on you is scripted by the drill (`src/sim/blocking_coach.gd`
   -`JUKE_GAIN`), so the drill needs no extra sim state.
 - Scripted numbers per level are in [line-play.md](line-play.md) "Playtest numbers"; levels 2-3 are too hard for a
   Grab blocker today (#534).
+- The station's bots don't make bot opening reads (#840): `Drills.override_inputs` strips their `bot_read` tag, so
+  the scripted rush and the supporting pairs play as the levels were tuned. With reads on, the supporting rushers'
+  slips left a square (non-mirroring) blocker 8 of 12 clean pockets at level 2, and the drill stopped rewarding
+  the mirror.
 
 ### 1v1 Catching (#23)
 Gridiron's C17 mode: you and a bot rival race to 15 catches (`CatchDuel.WIN`) off a bot QB's contested throws.

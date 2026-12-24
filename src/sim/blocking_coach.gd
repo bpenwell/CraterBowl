@@ -12,6 +12,7 @@ extends RefCounted
 ## bar's steps), and writes the coaching line, banners and session record the overlay shows.
 
 const LinePlay := preload("res://src/sim/line_play.gd")
+const ReadAI := preload("res://src/sim/ai_line_reads.gd")   # drills.gd strips its bot read tag (#840)
 const T := preload("res://src/sim/tuning.gd")
 const Tick := preload("res://src/sim/tick.gd")
 const O := LinePlay.Outcome

@@ -15,6 +15,7 @@ const Kick := preload("res://src/sim/ai_kick.gd")
 const HotRoute := preload("res://src/sim/ai_hot_route.gd")
 const Moves := preload("res://src/sim/ai_moves.gd")
 const LineAI := preload("res://src/sim/ai_line.gd")
+const ReadAI := preload("res://src/sim/ai_line_reads.gd")
 const Press := preload("res://src/sim/press.gd")
 const Reach := preload("res://src/sim/ai_reach.gd")
 
@@ -258,6 +259,7 @@ func think(world, human_ids: Array) -> Dictionary:
 		Reach.apply(world, out)
 	_respect_blocking_zone(world, out)
 	LineAI.prepare_mirrors(world, out, profiles)
+	ReadAI.tag(world, out)   # #840: bot linemen choose their contact read
 	return out
 
 ## #253: bot linemen never drift past the blocking zone before a pass or run. Within

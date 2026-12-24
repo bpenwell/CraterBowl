@@ -39,6 +39,8 @@ var burst_t := 0.0         # s left of the SHED_BURST speed after beating a bloc
 var juke_side := -1        # #519, on the defender, host-only: his stick side last tick (-1 = not read yet)
 var mirror_t := 0.0        # s left of the open mirror window (0 = none)
 var mirror_side := 0       # LinePlay.Side the open window wants the blocker on
+var read_hist := []         # #840, host-only, kept across plays: his last AI_READ_MEMORY reads (height * 3 + side), what bots counter
+var read_reps := 0         # contact reads he has had this match: the rep in a bot's hashed read (src/sim/ai_line_reads.gd)
 # Press / jam (#35, src/sim/press.gd), host-only
 var jam_ticks := 0         # ticks left of a jam windup (0 = none)
 var jam_used := false      # one jam try a play
