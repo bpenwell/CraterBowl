@@ -26,6 +26,7 @@ The social features that do ship sit around a match: names, invite codes, partie
 ### Team quick chat (#861)
 
 - Use the mouse or right stick while holding the Quick chat binding. Release in the center to cancel.
+- On a pad, LB + Back lets go of LB's Low, so a carrier who chats into contact doesn't chop (#892).
 - The top slice is a position callout. Quarterbacks have **Hot route!**, receivers have **I'm open!**,
   and defenders have **Blitz!**. The other slices are **Nice catch!**, **Good stop!**, and **My bad.**
 - Teammates see the sender's name and message for three seconds. The host allows one callout per sender

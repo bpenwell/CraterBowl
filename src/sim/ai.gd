@@ -16,6 +16,7 @@ const HotRoute := preload("res://src/sim/ai_hot_route.gd")
 const Moves := preload("res://src/sim/ai_moves.gd")
 const LineAI := preload("res://src/sim/ai_line.gd")
 const Press := preload("res://src/sim/press.gd")
+const Reach := preload("res://src/sim/ai_reach.gd")
 
 ## Test switches, on in every real game. Off, that side's bots get no input for their off-ball
 ## jobs (routes, blocks, coverage, kick lanes, breaking on a pass in the air #353), so a fixture
@@ -24,6 +25,9 @@ const Press := preload("res://src/sim/press.gd")
 ## carrier (QB reads and throws, runner), teammates escorting the carrier, a loose-ball scramble.
 var defense_enabled := true
 var offense_enabled := true
+## #823: bots reach on contested passes (ai_reach.gd). main.gd turns it off where a human can't
+## reach (online until #822, practice), so bots never hold a control the humans lack.
+var reach_enabled := true
 
 var _presnap_t := 0.0
 var _presnap_called := false
@@ -250,6 +254,8 @@ func think(world, human_ids: Array) -> Dictionary:
 				out[a.id] = Steer.protect(world, a, c)
 		elif defense_enabled and in_air:
 			out[a.id] = _cover(world, a, null)
+	if in_air and reach_enabled and not world.is_chaos():
+		Reach.apply(world, out)
 	_respect_blocking_zone(world, out)
 	LineAI.prepare_mirrors(world, out, profiles)
 	return out
