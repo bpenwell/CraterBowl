@@ -17,6 +17,9 @@ Only CC0 / permissive assets. Never use assets, names, UI or audio from Gridiron
 | Team logos (8 emblems: helios, nebula, eclipse, regolith, selene, apogee, quasar, tycho) | `assets/teams/<id>.png` (512 px) | Generated for this project on 2026-11-26 with OpenAI Codex CLI 0.172 built-in image generation (prompt: `tools/brand/team_logos_prompt.md`). The white background was keyed out and the images were cropped and resized by `tools/brand/team_logos.gd` | Original to Crater Bowl. Machine-generated, not derived from any third-party logo; under OpenAI's terms the output belongs to the project. Checked by eye for text and real-team likeness | Team logos on the scorebug and hold-Tab board (#233) |
 
 Original (made in this repo): stadium bowl/crowd/towers/arches/jumbotron geometry, turf/sky/ribbon/emblem shaders, helmet + facemask + pads, football, overlay.
+In-match sound effects: the play cues (whistle, clap, throw, catch, kick, tackle) are CC0 recordings and the
+big-event cues (incompletion, big hit, touchdown, interception, fumble, Chaosball explosion, #876) are original,
+synthesized by `tools/sfx/synth_cues.gd` and released CC0. Files, sources and recipes: `assets/sfx/CREDITS.md`.
 
 The opponent uniform is an original skinned model with its own padded jersey,
 gloves, pants, cleats, helmet and cage. Open `tools/characters/OpponentUniform.blend`
