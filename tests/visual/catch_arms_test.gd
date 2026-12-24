@@ -1,6 +1,6 @@
 extends "res://tests/visual/harness.gd"
 ## #246 follow-up: athletes near where a deep pass comes down keep the run clip's arm pump
-## until the ball is close (player.gd CATCH_LEAD), then raise their hands and reach. Before
+## until the ball is close (athlete_look.gd CATCH_LEAD), then raise their hands and reach. Before
 ## the fix they ran with both hands up by the face for the whole flight.
 
 const FAR_ETA := 0.55   # s: the ball is still this far out (distance / ball speed); CATCH_LEAD is 0.45
