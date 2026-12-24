@@ -173,7 +173,8 @@ that steer one move the camera instead. The pad presses the same keys through `L
 These are the bound keys of spin left, spin right, dive and snap, so a rebind moves them too, and the
 tag over the view names whatever is bound (or the pad buttons after a pad press). Pad Y reaches the
 match as H outside live play (#662), which the spectator camera also reads as "next". V (replay), Tab
-(scoreboard) and Esc (menu) work as for a player. Behavior and fallbacks: [social.md](features/social.md#watching-a-match-868).
+(scoreboard) and Esc (menu) work as for a player. Team ping (B), the taunt wheel and quick chat do
+nothing: a spectator has no team. Behavior and fallbacks: [social.md](features/social.md#watching-a-match-868).
 
 ## Where it lives
 - Sim: `src/sim/athlete.gd` (move charges, spin/dash, block), `src/sim/world.gd` (`spin(side)`, `evade`,

@@ -69,6 +69,8 @@ func _broadcast() -> void:
 	check(spec.tag.text.begins_with("SPECTATING  ·  BROADCAST\nQ/E ATHLETES  ·  F QB  ·  SPACE BROADCAST  ·  ESC MENU"),
 		"the tag names the view and the camera keys: '%s'" % spec.tag.text)
 	qb0 = main.world.find_role(0, Athlete.Role.QB).id
+	flow._key(KEY_B)
+	check(spec.view == Spectator.View.BROADCAST and main.team_ping.pings.is_empty(), "B (team ping, #862) does nothing for a spectator, who has no team")
 
 func _cycle() -> void:
 	var spec = main.spectator
