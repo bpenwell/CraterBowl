@@ -20,6 +20,7 @@ const ACTIONS := [
 	["low", "Low: chop (blocker) / dip (rusher) at contact, hold", KEY_C],
 	["taunt", "Taunt wheel (hold, drag, release)", KEY_X],
 	["quick_chat", "Team quick chat (hold, drag, release)", KEY_U],
+	["ping", "Team ping: mark the spot or athlete at the screen centre", KEY_B],   # #862
 	["chat", "Text chat (team; Tab: all, Enter sends)", KEY_Y],   # #863: keyboard only, no pad input
 	["scoreboard", "Show scoreboard (hold)", KEY_TAB],
 	["next", "Next play", KEY_ENTER], ["replay", "Instant replay", KEY_V],
@@ -48,9 +49,10 @@ const PAGE_KEYBOARD := [
 		["Pitch", ["pitch"], "QB: toss it back to the runner, up to 7 yd, never forward"],
 		["Zoom", ["@Wheel"], "Camera zoom: up = closer. Middle click resets. Not in QB aim"],
 	]],
-	["Line", [
+	["Line and team", [
 		["Grab", ["@R-Click"], "Hold to grab the rusher in front of you. Defense: press to jam a receiver at the line"],
 		["Low", ["low"], "Hold at contact: chop as a blocker, dip as a rusher"],
+		["Ping", ["ping"], "Mark the spot or athlete at the screen centre for your team"],
 	]],
 	["Game", [
 		["Timeout", ["timeout"], "Team timeout, outside live play"],
@@ -97,6 +99,7 @@ const PAGE_GAMEPAD := [
 	["Line and team", [
 		["Grab", ["grab"], "Hold to grab; defense: press to jam"], ["Low", ["low"], "Hold at contact: chop / dip"],
 		["Quick chat", ["quick_chat"], "Hold, pick a team callout, release"],
+		["Ping", ["ping"], "Mark the spot or athlete at the screen centre for your team"],
 	]],
 	["Game", [
 		["Timeout", ["timeout"], "Outside live play"], ["Taunt", ["taunt"], "Hold; tap repeats your last one"],
@@ -132,13 +135,13 @@ const PAD_BUTTONS := {
 ## Shoulder + d-pad chords, modifier -> {d-pad button: action} (#207): the pad has no free buttons
 ## left, so the actions it lacked ride on a shoulder held with the d-pad. Launch reads the chord
 ## when the d-pad button goes down, and its release lets go of the same action.
-## RB is Lob, which does nothing until a pass is released. LB is Low (#697, the QB's clock plays):
+## RB is Lob, which does nothing until a pass is released (RB + Back pings, #862). LB is Low (#697, the QB's clock plays):
 ## D-Left / D-Right (the tries), D-Up (next play) and Back (replay) host LB chords.
 ## A rusher's LB + D-Down still dashes.
 const PAD_CHORDS := {
 	JOY_BUTTON_RIGHT_SHOULDER: {
 		JOY_BUTTON_DPAD_UP: "timeout", JOY_BUTTON_DPAD_RIGHT: "kick_call",
-		JOY_BUTTON_DPAD_DOWN: "taunt", JOY_BUTTON_DPAD_LEFT: "scoreboard",
+		JOY_BUTTON_DPAD_DOWN: "taunt", JOY_BUTTON_DPAD_LEFT: "scoreboard", JOY_BUTTON_BACK: "ping",
 	},
 	JOY_BUTTON_LEFT_SHOULDER: {JOY_BUTTON_DPAD_LEFT: "spike", JOY_BUTTON_DPAD_RIGHT: "kneel", JOY_BUTTON_DPAD_UP: "motion",
 		JOY_BUTTON_BACK: "quick_chat"},
@@ -171,9 +174,10 @@ const RESERVED_KEYS := {
 ## Version 2 = before #517 (C taunt, no Low). Version 3 = before #91 (no spike / kneel).
 ## Version 4 = before #207 (K a fixed key, no kick_call action: a pre-#649 save could still hold
 ## an action on K). Version 5 = before #348 (no motion). Version 6 = before #861 (no quick chat).
-## Version 7 = before #863 (no text chat). Each step is [old defaults, new defaults] of the actions it changed;
+## Version 7 = before #862 (no ping). Version 8 = before #863 (no text chat).
+## Each step is [old defaults, new defaults] of the actions it changed;
 ## KEY_NONE = the action didn't exist yet.
-const BINDINGS_VERSION := 8
+const BINDINGS_VERSION := 9
 const V1_DEFAULTS := {"dash": KEY_C, "timeout": KEY_U, "taunt": KEY_T, "next": KEY_R}
 const MIGRATIONS := [
 	[V1_DEFAULTS, {"dash": KEY_R, "timeout": KEY_T, "taunt": KEY_C, "next": KEY_ENTER}],
@@ -182,6 +186,7 @@ const MIGRATIONS := [
 	[{"kick_call": KEY_NONE}, {"kick_call": KEY_K}],
 	[{"motion": KEY_NONE}, {"motion": KEY_Z}],
 	[{"quick_chat": KEY_NONE}, {"quick_chat": KEY_U}],
+	[{"ping": KEY_NONE}, {"ping": KEY_B}],
 	[{"chat": KEY_NONE}, {"chat": KEY_Y}],
 ]
 

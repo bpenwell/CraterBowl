@@ -297,6 +297,16 @@ and approved preset ID to that team's peers. This uses a separate packet path fr
 Only the host can deliver `qc_line`, and each recipient uses the built-in phrase table to display it.
 The two packet types advance `Protocol.VERSION` to 41.
 
+### Team pings (#862)
+
+Same path as quick chat (`src/net/ping_net.gd`). A seated client sends a reliable `ping` with `t`
+(an athlete id, or -1 for a spot) and `p` (a `Vector2` field spot). It names no sender: the host
+uses the peer's seat. The host drops a ping whose athlete doesn't exist, whose spot isn't finite or is
+off the playable field (`Field.clamp_playable`), or that comes within a second of the sender's last
+accepted one. It then sends `ping_at` (`by`, `t`, `p`) to that team's peers, the sender included. An
+athlete ping carries the host's position for that athlete. Clients take `ping_at` only from the host.
+The two packet types advance `Protocol.VERSION` to 43.
+
 ### Text chat (#863)
 
 A seated client sends a reliable `tc` with the text and the channel (`all`). `src/net/text_chat_net.gd`
@@ -309,7 +319,7 @@ sender included as the echo, and to the host's own log when the host qualifies. 
 packet and take the same route. `tc_line` carries the display name the host resolved (`n`) because a client's
 roster only knows its own seat. Clients clean `t` and `n` again. Mutes key on that lower-cased name: the host
 mute lives on the host, a local mute only filters the receiving client's log. The two packet types advance
-`Protocol.VERSION` to 43.
+`Protocol.VERSION` to 45.
 
 ### When to bump `Protocol.VERSION`
 
