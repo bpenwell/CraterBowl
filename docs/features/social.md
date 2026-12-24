@@ -53,10 +53,11 @@ The social features that do ship sit around a match: names, invite codes, partie
   - **Q / E** (pad X / Y) follow the previous / next athlete, by athlete id (the first team, then the
     second), wrapping around. From the broadcast, E starts at the first athlete and Q at the last.
   - **F** (pad B) jumps to the quarterback; **Space** (pad A) goes back to the broadcast.
-  - Following an athlete, the camera sits behind and above them (a seated player's follow framing,
-    6 m up and 9 m back) and always looks the way the offense attacks, so the snap stays in front
-    whichever team they play for. The tag names who it follows (`SPECTATING · S  BOT`, or
-    `SPECTATING · QB CAM · QB  ROOKIE`) and the keys, as pad buttons after a pad press.
+  - Following an athlete, the camera sits behind and above them, framed like a seated player's follow
+    camera (6 m up, 9 m back): an offensive player's looks downfield, a defender's looks back at the
+    offense, so the snap stays in front. A change of possession flips it to the other side.
+  - The tag names who it follows (`SPECTATING · CB  BOT`, or `SPECTATING · QB CAM · QB  HOST`) over
+    a line of camera keys (the bound keys, or the pad buttons after a pad press).
   - Switching to someone else cuts, like a TV camera change. The camera eases after the followed
     athlete (`1 - exp(-10·dt)`) and cuts when they jump more than 12 m (the next play's formation).
   - The picked athlete stays picked through new plays and changes of possession, on offense or

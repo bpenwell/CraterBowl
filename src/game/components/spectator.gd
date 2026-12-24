@@ -105,7 +105,8 @@ func tag_text() -> String:
 func place_camera(delta: float) -> void:
 	var a = subject()
 	var id: int = a.id if a != null else -1
-	var pose := broadcast_pose(ctx.world.ball.position) if a == null else follow_pose(ctx.views[id].global_position)
+	var pose := broadcast_pose(ctx.world.ball.position) if a == null \
+		else follow_pose(ctx.views[id].global_position, a.team != ctx.world.offense_team)
 	var cam: Camera3D = ctx.camera
 	_cut = _cut or id != _shown or (a != null and cam.global_position.distance_to(pose[0]) > TELEPORT)
 	_shown = id
@@ -122,8 +123,9 @@ static func broadcast_pose(ball: Vector3) -> Array:
 	var t := Vector3(ball.x, maxf(ball.z, 0.5), -ball.y)
 	return [Vector3(-14.0, 12.0, t.z + 3.0), t, 40.0]
 
-## [position, look-at target, fov] behind an athlete drawn at `at`. It always looks the way the
-## offense attacks (-z), as a seated offensive player's camera does, so an athlete picked on either
-## team keeps the line of scrimmage and the throw in front of the camera.
-static func follow_pose(at: Vector3) -> Array:
-	return [at + FOLLOW_OFFSET, at + Vector3(0.0, 1.0, -8.0), FOLLOW_FOV]
+## [position, look-at target, fov] behind an athlete drawn at `at`, framed as a seated player's
+## follow camera: on offense it looks the way the offense attacks (-z), on `defense` back at the
+## offense, so the snap and the ball stay in front. A change of possession flips it (a cut).
+static func follow_pose(at: Vector3, defense := false) -> Array:
+	var s := -1.0 if defense else 1.0
+	return [at + Vector3(FOLLOW_OFFSET.x, FOLLOW_OFFSET.y, FOLLOW_OFFSET.z * s), at + Vector3(0.0, 1.0, -8.0 * s), FOLLOW_FOV]

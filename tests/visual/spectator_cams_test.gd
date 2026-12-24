@@ -53,7 +53,7 @@ func _run() -> void:
 	check(a.team != spec.world.offense_team, "who is a defender")
 	check(await _until(func():
 		_resend()
-		return _settled(spec, Spectator.follow_pose(spec.views[last].global_position))), "the camera settles behind him")
+		return _settled(spec, Spectator.follow_pose(spec.views[last].global_position, true))), "the camera settles behind him")
 	check(spec.spectator.tag.visible and spec.spectator.tag.text.begins_with("SPECTATING  ·  %s  BOT\nQ/E ATHLETES  ·  F QB" % Athlete.Role.find_key(a.role)),
 		"the tag names who it follows and the keys: '%s'" % spec.spectator.tag.text)
 	await capture("spectator-follow-athlete")

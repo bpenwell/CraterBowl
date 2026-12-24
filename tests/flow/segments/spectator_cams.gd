@@ -57,7 +57,7 @@ func _cam_on(pose: Array) -> bool:
 	return main.camera.global_position.distance_to(pose[0]) < 0.05 and absf(main.camera.fov - pose[2]) < 0.05
 
 func _on_athlete(id: int) -> bool:
-	return _cam_on(Spectator.follow_pose(main.views[id].global_position))
+	return _cam_on(Spectator.follow_pose(main.views[id].global_position, main.world.get_athlete(id).team != main.world.offense_team))
 
 func _where(id: int) -> String:
 	return "camera %s, athlete drawn at %s" % [str(main.camera.global_position), str(main.views[id].global_position)]
@@ -85,6 +85,7 @@ func _follows_last() -> void:
 	var a = main.world.get_athlete(id)
 	check(_on_athlete(id), "the camera cut to the last athlete (%s)" % _where(id))
 	check(a.team == 1 and main.world.offense_team == 0, "the followed athlete is on defense")
+	check(main.camera.global_position.z < main.views[id].global_position.z, "a defender's camera sits downfield of him, facing the offense")
 	check(spec.tag.text.begins_with("SPECTATING  ·  %s  BOT\n" % Athlete.Role.find_key(a.role)), "the tag names who it follows: '%s'" % spec.tag.text)
 	main.series.start(1, 60.0)
 	_send()
@@ -95,6 +96,7 @@ func _same_athlete() -> void:
 	check(main.world.offense_team == 1 and main.world.get_athlete(id).team == 1, "team 1 has the ball now")
 	check(spec.view == Spectator.View.ATHLETE and spec.follow_id == id, "the change of possession keeps the picked athlete")
 	check(_on_athlete(id), "the camera followed him to the new formation (%s)" % _where(id))
+	check(main.camera.global_position.z > main.views[id].global_position.z, "on offense it sits behind him, facing downfield")
 	flow._key(KEY_F)
 	check(spec.view == Spectator.View.QB, "F jumps to the quarterback")
 
