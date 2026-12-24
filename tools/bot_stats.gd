@@ -7,6 +7,8 @@ const World := preload("res://src/sim/world.gd")
 const Match := preload("res://src/sim/match.gd")
 const Roster := preload("res://src/sim/roster.gd")
 const AI := preload("res://src/sim/ai.gd")
+const Athlete := preload("res://src/sim/athlete.gd")
+const LinePlay := preload("res://src/sim/line_play.gd")
 func _initialize() -> void:
 	var minutes := 4.0
 	var size := 7
@@ -28,6 +30,9 @@ func _initialize() -> void:
 	w.event.connect(func(n, d):
 		ev[n] = ev.get(n, 0) + 1
 		if n == "jam": ev["jam_" + d["outcome"]] = ev.get("jam_" + d["outcome"], 0) + 1
+		if n == "read": ev["read_" + LinePlay.LABELS[d["outcome"]]] = ev.get("read_" + LinePlay.LABELS[d["outcome"]], 0) + 1
+		if n == "tackle" and w.get_athlete(d["carrier"]).role == Athlete.Role.QB and w.get_athlete(d["carrier"]).team == w.offense_team \
+				and not w.forward_pass_thrown and not w.kicked and d["spot"].y < los0[0]: ev["sack"] = ev.get("sack", 0) + 1   # as Stats counts one
 		if n == "tackle" or n == "out_of_bounds": gains.append(snappedf(d["spot"].y - los0[0], 0.1)))
 	var dead_t := 0.0
 	for i in int(minutes * 60 * Tick.RATE):
@@ -42,6 +47,6 @@ func _initialize() -> void:
 	print("gains: ", gains)
 	print("yards/play: %.2f over %d plays" % [gains.reduce(func(a, g): return a + g, 0.0) / maxf(1, gains.size()), gains.size()])
 	print("score: ", m.score)
-	print("RAW throws=%d catch=%d int=%d plays=%d yards=%.1f points=%d jam=%d release=%d whiff=%d" % [throws, ev.get("catch", 0), ev.get("interception", 0), gains.size(),
-		gains.reduce(func(a, g): return a + g, 0.0), m.score[0] + m.score[1], ev.get("jam_jam", 0), ev.get("jam_release", 0), ev.get("jam_whiff", 0)])
+	print("RAW throws=%d catch=%d int=%d plays=%d yards=%.1f points=%d jam=%d release=%d whiff=%d blocks=%d sacks=%d pancakes=%d" % [throws, ev.get("catch", 0), ev.get("interception", 0), gains.size(),
+		gains.reduce(func(a, g): return a + g, 0.0), m.score[0] + m.score[1], ev.get("jam_jam", 0), ev.get("jam_release", 0), ev.get("jam_whiff", 0), ev.get("block", 0), ev.get("sack", 0), ev.get("pancake", 0)])
 	quit()

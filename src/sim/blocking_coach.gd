@@ -12,6 +12,7 @@ extends RefCounted
 ## bar's steps), and writes the coaching line, banners and session record the overlay shows.
 
 const LinePlay := preload("res://src/sim/line_play.gd")
+const ReadAI := preload("res://src/sim/ai_line_reads.gd")
 const T := preload("res://src/sim/tuning.gd")
 const Tick := preload("res://src/sim/tick.gd")
 const O := LinePlay.Outcome
@@ -52,6 +53,7 @@ func juke_sign(world) -> float:
 
 ## Overwrite rusher `rid`'s bot input against you (`me`) for this tick.
 func steer(world, inputs: Dictionary, me: int, rid: int) -> void:
+	inputs.get(rid, {}).erase(ReadAI.KEY)   # #840: he plays this rep's scripted move, not a bot read
 	var r = world.get_athlete(rid)
 	var m = world.get_athlete(me)
 	if r == null or m == null or not r.can_act():
