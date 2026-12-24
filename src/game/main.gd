@@ -1060,7 +1060,7 @@ func _start_from_lobby() -> void:
 	net.match_size = match_size
 	net.match_mode = match_mode
 	var picks := LobbySeats.claim(lobby, roster, LOCAL_PLAYER)   # private seat picks first (#856)
-	if roster.athlete_of(LOCAL_PLAYER) != my_id:
+	if not picks.is_empty() and roster.athlete_of(LOCAL_PLAYER) != my_id:   # a duel host has no roster seat
 		my_id = roster.athlete_of(LOCAL_PLAYER)
 		set_controlled(my_id)
 	# Queue match: seat everyone on the matchmaker's team, by seat token (name only for
