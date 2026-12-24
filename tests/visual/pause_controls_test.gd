@@ -30,7 +30,7 @@ func _run() -> void:
 	check(not help.pages["gamepad"].visible, "no pad: gamepad section hidden")
 	var kb: Node = help.pages["keyboard"]
 	for s in ["Move", "Ball", "Line and team", "Game"]:
-		check(kb.get_node_or_null("Section_" + s) != null, "section %s present" % s)
+		check(kb.get_node_or_null("Section_" + s.replace(" ", "_")) != null, "section %s present" % s)
 	var shown: Dictionary = help.rows("keyboard")
 	var want := {"Dash": ["R"], "Timeout": ["T"], "Taunt": ["X"], "Low": ["C"], "Next play": ["ENTER"], "Spin": ["Q", "E"],
 		"Dive / tackle": ["F"], "Handoff": ["G"], "Move": ["W", "A", "S", "D"], "Sprint": ["SHIFT"],
