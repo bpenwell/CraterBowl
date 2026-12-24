@@ -4,6 +4,7 @@ extends "res://tests/test_case.gd"
 ## palm. Poses are sampled from the real rig and clips (no mixer), then the modifier runs.
 
 const PlayerNode := preload("res://src/game/player.gd")
+const Look := preload("res://src/game/athlete_look.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const SAMPLES := 10
 ## Tucked: hand at the chest, not swinging at the hip (bone units, about meters).
@@ -181,10 +182,10 @@ func test_no_look_weight_leaves_the_head_alone() -> void:
 	v.free()
 
 func test_heads_far_from_the_camera_do_not_look() -> void:
-	assert_true(PlayerNode.head_visible(20.0, 65.0), "follow camera (65 deg): 20 yd away turns")
-	assert_true(not PlayerNode.head_visible(30.0, 65.0), "follow camera: 30 yd away is too small to see")
-	assert_true(PlayerNode.head_visible(45.0, 34.0), "zoomed broadcast replay (34 deg): 45 yd still turns")
-	assert_true(not PlayerNode.head_visible(60.0, 34.0), "broadcast replay: 60 yd doesn't")
+	assert_true(Look.head_visible(20.0, 65.0), "follow camera (65 deg): 20 yd away turns")
+	assert_true(not Look.head_visible(30.0, 65.0), "follow camera: 30 yd away is too small to see")
+	assert_true(Look.head_visible(45.0, 34.0), "zoomed broadcast replay (34 deg): 45 yd still turns")
+	assert_true(not Look.head_visible(60.0, 34.0), "broadcast replay: 60 yd doesn't")
 
 func test_only_athletes_who_need_the_ball_watch_it() -> void:
 	const HELD := 0
@@ -207,17 +208,17 @@ func test_only_athletes_who_need_the_ball_watch_it() -> void:
 		[true, false, true, false, FLIGHT, 5.0, false, "blocking back doesn't"],
 	]
 	for c in cases:
-		assert_eq(PlayerNode.watches_ball(c[0], c[1], c[2], c[3], c[4], c[5]), c[6], c[7])
+		assert_eq(Look.watches_ball(c[0], c[1], c[2], c[3], c[4], c[5]), c[6], c[7])
 
 # --- #246 catch stance and reach -------------------------------------------------
 
 func test_catch_point_is_where_the_pass_comes_down_through_chest_height() -> void:
 	# z = 2 + 5t - 4.9t^2 reaches 1.4 on the way down at t = 1.1289 -> y = 11.29
-	var cp := PlayerNode.catch_point(Vector3(0, 0, 2), Vector3(0, 10, 5), 9.8, 1.4)
+	var cp := Look.catch_point(Vector3(0, 0, 2), Vector3(0, 10, 5), 9.8, 1.4)
 	assert_near(cp.y, 11.289, 0.01, "catch point downfield")
 	assert_near(cp.x, 0.0, 0.001, "catch point across")
 	# A low pass that never climbs to 1.4 uses where it lands: 1 - t - 4.9t^2 = 0 -> t = 0.3611
-	var low := PlayerNode.catch_point(Vector3(0, 0, 1), Vector3(0, 10, -1), 9.8, 1.4)
+	var low := Look.catch_point(Vector3(0, 0, 1), Vector3(0, 10, -1), 9.8, 1.4)
 	assert_near(low.y, 3.611, 0.01, "low pass: landing spot")
 
 func test_catch_stance_puts_both_hands_up_in_front() -> void:
