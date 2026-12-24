@@ -1,0 +1,259 @@
+extends "res://tests/test_case.gd"
+## Bot linemen's opening contact reads (#840, src/sim/ai_line_reads.gd; docs/design/line-play-v2.md
+## Phase 5): the weights (his natural read plus counters to the opponent's recent reads), the legal
+## picks (no chop in pass pro), hashed picks that repeat, the tag AI.think puts on bot linemen, and
+## the outcomes the picks get from the same LinePlay.read a human gets, in a real World.
+
+const World := preload("res://src/sim/world.gd")
+const Athlete := preload("res://src/sim/athlete.gd")
+const LinePlay := preload("res://src/sim/line_play.gd")
+const ReadAI := preload("res://src/sim/ai_line_reads.gd")
+const AI := preload("res://src/sim/ai.gd")
+const Match := preload("res://src/sim/match.gd")
+const Roster := preload("res://src/sim/roster.gd")
+const T := preload("res://src/sim/tuning.gd")
+
+const H := LinePlay.Height
+const S := LinePlay.Side
+const O := LinePlay.Outcome
+const DRIVE := LinePlay.Mode.DRIVE
+const ANCHOR := LinePlay.Mode.ANCHOR
+const STRAIGHT := [LinePlay.Height.MID, LinePlay.Side.MIDDLE]   # a bot's natural read, square on
+const N := T.AI_READ_NATURAL_W
+const K := T.AI_READ_MEMORY * T.AI_READ_COUNTER_W   # a full memory of one read
+const PASS := "Verticals"
+const RUN := "Inside Zone"
+
+func _bot(id: int, speed := 5.0) -> Athlete:
+	var a := Athlete.new(id, 0, Athlete.Role.OL)
+	a.velocity = Vector2(0, -speed)
+	return a
+
+## `a` brought this read to his last AI_READ_MEMORY contacts.
+func _seen(a: Athlete, height: int, side: int) -> void:
+	for i in T.AI_READ_MEMORY:
+		ReadAI.remember(a, height, side)
+
+func test_weights_without_memory_are_the_natural_read() -> void:
+	var bot := _bot(1)
+	assert_eq(ReadAI.weights(bot, _bot(2), true, DRIVE, STRAIGHT), [[N, 0, 0], [N, 0, 0]],
+		"a blocker who has seen nothing plays straight")
+	assert_eq(ReadAI.weights(bot, _bot(2), false, ANCHOR, [H.MID, S.LEFT]), [[N, 0, 0], [0, N, 0]],
+		"a rusher who has seen nothing keeps the side he is moving to")
+
+func test_each_remembered_read_weights_its_counter() -> void:
+	var bot := _bot(1)
+	var dipper := _bot(2)
+	_seen(dipper, H.LOW, S.LEFT)   # a rusher who keeps dipping to the blocker's left
+	assert_eq(ReadAI.weights(bot, dipper, true, DRIVE, STRAIGHT), [[N, 0, K], [N, K, 0]],
+		"the blocker leans HIGH over the dip (HIGH beats LOW) and to the side he keeps taking")
+	var cheater := _bot(3)
+	_seen(cheater, H.MID, S.LEFT)   # a blocker who keeps grabbing MID, cheating to his left
+	assert_eq(ReadAI.weights(bot, cheater, false, DRIVE, STRAIGHT), [[N, K, 0], [N, 0, K]],
+		"the rusher leans LOW under the grab (LOW beats MID) and away from the side he cheats to")
+	var jumper := _bot(4)
+	_seen(jumper, H.HIGH, S.MIDDLE)
+	assert_eq(ReadAI.weights(bot, jumper, false, DRIVE, STRAIGHT), [[N + K, 0, 0], [N, 0, 0]],
+		"MID beats a jumper; a square (MIDDLE) read teaches no side")
+
+func test_memory_keeps_the_last_reads() -> void:
+	var a := _bot(1)
+	for i in T.AI_READ_MEMORY + 3:
+		ReadAI.remember(a, H.MID, S.MIDDLE)
+	ReadAI.remember(a, H.LOW, S.RIGHT)
+	assert_eq(a.read_hist.size(), T.AI_READ_MEMORY, "only the last AI_READ_MEMORY reads")
+	assert_eq(a.read_hist.back(), H.LOW * 3 + S.RIGHT, "the newest read last")
+	assert_eq(a.read_reps, T.AI_READ_MEMORY + 4, "every read is a rep")
+
+func test_pass_pro_never_chops() -> void:
+	var bot := _bot(1)
+	var bull := _bot(2)
+	_seen(bull, H.MID, S.MIDDLE)   # LOW (the chop) would counter his bull rush
+	assert_eq(ReadAI.weights(bot, bull, true, ANCHOR, STRAIGHT)[0], [N, 0, 0], "no LOW in pass pro")
+	assert_eq(ReadAI.weights(bot, bull, true, DRIVE, STRAIGHT)[0], [N, K, 0], "a run block may chop him")
+	assert_eq(ReadAI.weights(_bot(3), _seen_by(H.MID), false, ANCHOR, STRAIGHT)[0], [N, K, 0],
+		"a rusher may still dip in pass pro")
+	var lows := {DRIVE: 0, ANCHOR: 0}
+	for rep in 200:
+		bot.read_reps = rep
+		for mode in lows:
+			if ReadAI.choose(bot, bull, true, mode, STRAIGHT)[0] == H.LOW:
+				lows[mode] += 1
+	assert_eq(lows[ANCHOR], 0, "200 pass-pro reps, no LOW pick")
+	assert_true(lows[DRIVE] > 0, "the same reps on run calls do chop (%d)" % lows[DRIVE])
+
+func _seen_by(height: int) -> Athlete:
+	var a := _bot(9)
+	_seen(a, height, S.MIDDLE)
+	return a
+
+func test_the_air_and_a_standing_rusher_limit_the_pick() -> void:
+	var flyer := _bot(1)
+	flyer.jump_t = T.JUMP_TIME
+	var cheater := _bot(2)
+	_seen(cheater, H.MID, S.LEFT)
+	assert_eq(ReadAI.weights(flyer, cheater, false, DRIVE, [H.HIGH, S.MIDDLE])[0], [0, 0, 1], "in the air he stays HIGH")
+	assert_eq(ReadAI.weights(_bot(3, 0.5), cheater, false, DRIVE, STRAIGHT)[1], [1, 0, 0],
+		"a rusher slower than ENGAGE_FOE_MOVING reads MIDDLE, as a human does")
+
+func test_picks_repeat_and_change_with_play_rep_and_athlete() -> void:
+	var dipper := _bot(2)
+	_seen(dipper, H.LOW, S.LEFT)
+	var first := _picks(_bot(1), dipper)
+	assert_eq(_picks(_bot(1), dipper), first, "same play, athlete and reps: the same picks")
+	var kinds := {}
+	for p in first:
+		kinds[p] = true
+	assert_true(kinds.size() >= 3, "40 reps mix his picks: %s" % [kinds.keys()])
+	var next_play := _bot(1)
+	next_play.jam_serial += 1
+	assert_true(_picks(next_play, dipper) != first, "the next play draws again")
+	assert_true(_picks(_bot(5), dipper) != first, "another athlete draws his own")
+
+func _picks(bot: Athlete, opp: Athlete) -> Array:
+	var out := []
+	for rep in 40:
+		bot.read_reps = rep
+		out.append(ReadAI.choose(bot, opp, true, DRIVE, STRAIGHT))
+	return out
+
+func test_pick_rates_follow_the_weights() -> void:
+	var bot := _bot(1)
+	var fresh := _bot(2)
+	var dipper := _bot(3)
+	_seen(dipper, H.LOW, S.MIDDLE)
+	var high := {fresh: 0, dipper: 0}
+	var reps := 600
+	for rep in reps:
+		bot.read_reps = rep
+		for opp in high:
+			if ReadAI.choose(bot, opp, true, ANCHOR, STRAIGHT)[0] == H.HIGH:
+				high[opp] += 1
+	assert_eq(high[fresh], 0, "nothing seen: never HIGH")
+	var want := float(K) / (N + K)
+	assert_near(float(high[dipper]) / reps, want, 0.06, "HIGH over a known dipper about K/(N+K) of the time")
+
+func test_ai_tags_only_bot_linemen() -> void:
+	var w := World.new()
+	for spec in [[0, Athlete.Role.C, 26], [0, Athlete.Role.QB, 26], [0, Athlete.Role.OL, 30], [0, Athlete.Role.WR, 10],
+			[1, Athlete.Role.DL, 30], [1, Athlete.Role.LB, 26], [1, Athlete.Role.CB, 10]]:
+		w.add_athlete(spec[0], spec[1], Vector2(spec[2], 25.0))
+	w.setup_formation(25.0)
+	assert_true(w.snap(), "snap")
+	for i in 30:
+		w.step({}, Tick.DT)
+	var inputs := AI.new().think(w, [w.find_role(1, Athlete.Role.DL).id])
+	var tagged := []
+	for id in inputs:
+		if inputs[id].has(ReadAI.KEY):
+			tagged.append(w.get_athlete(id).role)
+	tagged.sort()
+	assert_eq(tagged, [Athlete.Role.C, Athlete.Role.OL], "the offense's C and OL; the human DL gets no bot input")
+	inputs = AI.new().think(w, [])
+	assert_true(inputs[w.find_role(1, Athlete.Role.DL).id].has(ReadAI.KEY), "a bot DL is tagged")
+	assert_true(not inputs[w.find_role(1, Athlete.Role.LB).id].has(ReadAI.KEY), "a LB is not a lineman")
+
+# ---- World: the picks go through LinePlay.read like a human's (World._step_blocks) ----
+
+var events: Array = []
+
+## A C with the ball's QB behind, an OL facing a DL 0.9 yd in front: the next step engages.
+func _pair_world(play: String) -> World:
+	events.clear()
+	var w := World.new()
+	w.add_athlete(0, Athlete.Role.C, Vector2(26, 20))
+	w.add_athlete(0, Athlete.Role.QB, Vector2(26, 15))
+	w.add_athlete(0, Athlete.Role.OL, Vector2(40, 24.6))
+	w.add_athlete(1, Athlete.Role.DL, Vector2(40, 25.5))
+	w.setup_formation(25.0)
+	w.play_name = play
+	w.athletes[2].position = Vector2(40, 24.6)
+	w.athletes[3].position = Vector2(40, 25.5)
+	w.event.connect(func(n, d): events.append([n, d]))
+	w.snap()
+	w.athletes[2].facing = Vector2(0, 1)
+	return w
+
+## One engage tick in a fresh pair world on `play`, the OL's and DL's read memory carried in
+## `mem` ([ol hist, ol reps, dl hist, dl reps]). Returns [outcome, OL's read, DL's read, mode].
+func _contact(play: String, mem: Array, dl_in: Dictionary) -> Array:
+	var w := _pair_world(play)
+	var ol: Athlete = w.athletes[2]
+	var dl: Athlete = w.athletes[3]
+	ol.read_hist = mem[0]
+	ol.read_reps = mem[1]
+	dl.read_hist = mem[2]
+	dl.read_reps = mem[3]
+	dl.velocity = Vector2(0, -5)
+	w.step({2: {ReadAI.KEY: true}, 3: dl_in}, Tick.DT)
+	mem[1] = ol.read_reps
+	mem[3] = dl.read_reps
+	var outcome := -1
+	for e in events:
+		if e[0] == "read":
+			outcome = e[1]["outcome"]
+	return [outcome, ol.read_hist.back(), dl.read_hist.back(), w.block_mode()]
+
+func _resolves_like_a_human(r: Array) -> bool:
+	return r[0] == LinePlay.read(r[1] / 3, r[1] % 3, r[2] / 3, r[2] % 3, r[3])
+
+func test_bot_against_bot_reads_resolve_through_the_human_read() -> void:
+	var mem := [[], 0, [], 0]
+	var seen := {}
+	for rep in 48:
+		var r := _contact(RUN if rep % 2 == 0 else PASS, mem, {ReadAI.KEY: true, "dir": Vector2(0, -1)})
+		assert_true(_resolves_like_a_human(r), "rep %d: %s is LinePlay.read of the picks" % [rep, r])
+		if r[3] == ANCHOR:
+			assert_true(r[1] / 3 != H.LOW and r[0] != O.CHOP, "rep %d: no chop in pass pro (%s)" % [rep, r])
+		seen[r[0]] = seen.get(r[0], 0) + 1
+	assert_eq(_contact(RUN, [[], 0, [], 0], {ReadAI.KEY: true, "dir": Vector2(0, -1)})[0], O.TIE,
+		"two bots who have seen nothing meet square: a tie, as before #840")
+	assert_true(seen.size() >= 3, "bots that remember each other mix the outcomes: %s" % [seen])
+	assert_true(seen.has(O.CHOP), "run calls bring chops: %s" % [seen])
+
+func test_bot_blocker_learns_a_human_dipper() -> void:
+	var mem := [[], 0, [], 0]
+	var dip := {World.HUMAN: true, "dir": Vector2(0, -1), "low": true}
+	var outcomes := []
+	for rep in 40:
+		var r := _contact(PASS, mem, dip)
+		assert_eq(r[2], H.LOW * 3 + S.MIDDLE, "rep %d: the human's read is his input, never a pick" % rep)
+		assert_true(_resolves_like_a_human(r), "rep %d: %s is LinePlay.read of the picks" % [rep, r])
+		outcomes.append(r[0])
+	assert_eq(outcomes[0], O.SLIP, "a fresh bot grabs MID and the dip beats it")
+	var wins := outcomes.count(O.WIN)
+	assert_true(wins > 0 and outcomes.slice(1).count(O.WIN) == wins, "after one dip the bot goes HIGH over some (%d WIN)" % wins)
+	assert_eq(wins + outcomes.count(O.SLIP), outcomes.size(), "a bot never chops in pass pro: WIN or SLIP only")
+
+func test_repeated_match_repeats_every_read() -> void:
+	var first := _match_reads()
+	assert_eq(_match_reads(), first, "same match, same reads, tick for tick")
+	var kinds := {}
+	for r in first:
+		kinds[r[3]] = true
+	assert_true(kinds.size() >= 3, "%d reads, outcomes %s" % [first.size(), kinds.keys()])
+
+## [tick, blocker, defender, outcome] of every read in 90 s of an all-bot 7v7.
+func _match_reads() -> Array:
+	var w := World.new()
+	Roster.new().build(w, 7)
+	var m := Match.new(w)
+	m.start(0, 25.0)
+	var ai := AI.new()
+	var reads := []
+	var tick := [0]
+	w.event.connect(func(n, d):
+		if n == "read":
+			reads.append([tick[0], d["blocker"], d["defender"], d["outcome"]]))
+	var dead_t := 0.0
+	for i in int(90.0 * Tick.HZ):
+		tick[0] = i
+		m.tick(Tick.DT)
+		ai.presnap_tick(w, [], Tick.DT, m.downs.down, m.downs.distance())
+		w.step(ai.think(w, []), Tick.DT)
+		if w.phase == World.Phase.DEAD:
+			dead_t += Tick.DT
+			if dead_t > 0.5:
+				m.next_play()
+				dead_t = 0.0
+	return reads

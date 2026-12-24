@@ -230,6 +230,7 @@ func override_inputs(world, inputs: Dictionary) -> void:
 	if kind != "blocking":
 		return
 	for id in _rushers + _blockers:
+		inputs.get(id, {}).erase(BlockingCoach.ReadAI.KEY)   # #840: the drill scripts the rush; its bots read straight
 		if not _active(id):
 			inputs[id] = {"dir": Vector2.ZERO, "sprint": false}
 	# The QB never scrambles: he sets up and drifts in the pocket.
