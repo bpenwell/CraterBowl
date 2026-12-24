@@ -40,7 +40,7 @@ The renderer's cost is roughly **draw calls x passes** plus **skinned vertices**
    and `TorusMesh` and `CapsuleMesh` are similar. Use `src/game/render_cache.gd` (`RC.sphere/capsule/
    cylinder/box/torus/ground_quad`), which is low-poly and shared. Pass more segments only for
    big, glossy, close-up shapes (the helmet uses 20x12). `scripts/lint.sh` enforces this in
-   `player.gd`, which is instantiated once per athlete.
+   `player.gd` and `art/athlete_dress.gd` (its gear), which run once per athlete.
 2. **Share resources.** The same mesh or material for the same look means one GPU resource and fewer
    state changes. `RC.mat(color)` caches by color. A material you *mutate per entity* (team
    colors) must be unique, but prefer shader `instance uniform`s if the renderer supports them.
