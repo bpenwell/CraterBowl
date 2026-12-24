@@ -185,6 +185,7 @@ var playbooks: PlaybookCaller   # your custom playbooks in this match (the play-
 var sfx: Sfx   # in-match sound cues (#543)
 var play_practice: PlayPractice   # playbook practice (#544): yard line, reps, in-place editor
 var rematch: Rematch   # #26: the vote at the final whistle of an online match
+var qb_election   # #857: public teams vote for their QB (components/qb_election.gd)
 var replay_motion: ReplayMotion   # records each replay tick, plus falls and celebrations (#561)
 var awards: MatchAwards   # leaderboard, ranked and XP at the final whistle
 var route_mesh: ImmediateMesh:   # tests read the route art's mesh
@@ -282,6 +283,7 @@ func _ready() -> void:
 	add_component(StickAim.new())
 	add_component(DuelResult.new())   # 1v1 Catching's result screen (#23)
 	rematch = add_component(Rematch.new())
+	qb_election = add_component(preload("res://src/game/components/qb_election.gd").new())
 	awards = add_component(MatchAwards.new())
 	add_component(preload("res://src/game/components/body_spacing.gd").new())   # drawn bodies a body apart (#458)
 	for v in views:
@@ -1569,6 +1571,8 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 				_sync_looks()
 			elif act.get("a", "") == "rematch":
 				rematch.vote_from(pa[0], act.get("s") is bool and act["s"])
+			elif act.get("a", "") == "qb_vote":
+				qb_election.vote_from(pa[1], act.get("c"))
 			else:
 				Protocol.apply_action(series, pa[1], act)
 	var snap_delay := T.AI_SNAP_DELAY

@@ -133,6 +133,19 @@ func scorebug_rect() -> Rect2:
 func start_rematch(moves: Dictionary = {}) -> void:
 	_main.start_rematch(moves)
 
+## #857: the host opened this match from a matchmaker order (casual, ranked or co-op queue).
+func queue_match() -> bool:
+	return _main.lobby.expected > 0
+
+## #857: a QB election moved this machine's human onto athlete `aid` mid-match (-1: only others
+## moved). The host re-sends every look, so each player's cosmetics follow them.
+func reseat(aid: int) -> void:
+	if aid >= 0:
+		_main.my_id = aid
+		_main.set_controlled(aid)
+	if _main.is_server():
+		_main._sync_looks()
+
 # --- components/match_awards.gd: final-whistle records (#704) ---
 var stats:
 	get: return _main.stats
