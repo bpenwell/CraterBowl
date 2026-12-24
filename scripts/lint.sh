@@ -20,7 +20,7 @@ echo "$out" | grep -q "^LINT PASS" || fail=1
 # src/game/render_cache.gd: shared + low-poly. Godot's SphereMesh default alone is ~4k triangles.
 # One-off builders (field, stadium, presentation) may create meshes; the scene budget
 # (tests/render_budget.gd) still caps the total.
-hits=$(grep -nE "(SphereMesh|CapsuleMesh|BoxMesh|CylinderMesh|TorusMesh|PlaneMesh|PrismMesh|QuadMesh)\.new\(\)" src/game/player.gd || true)
+hits=$(grep -nE "(SphereMesh|CapsuleMesh|BoxMesh|CylinderMesh|TorusMesh|PlaneMesh|PrismMesh|QuadMesh)\.new\(\)" src/game/player.gd src/game/art/athlete_dress.gd || true)
 if [ -n "$hits" ]; then echo "$hits"; echo "LINT FAIL: create meshes/materials via RenderCache (docs/optimization/README.md#rendering)"; fail=1; fi
 # Perf rule 2: the sim stays engine-free (no nodes/scenes/rendering) so it is testable, deterministic and server-safe.
 hits=$(grep -nE "extends Node|get_tree\(\)|RenderingServer|Input\.|OS\.get_ticks|Time\.get_ticks|randf\(|randi\(" src/sim/*.gd || true)

@@ -130,7 +130,7 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   A fall stops recording after `FallTrack.LONGEST` (300 frames, 10 s), and `load_file` drops a longer one and sorts
   the rest by start. That lets `Replay.falls_at` binary-search the falls that start near the time instead of
   checking all of them.
-- Flags (`Replay.F_*` bits) drive the replayed view's clips and poses (`src/game/replay_anim.gd` `choose`, called by `player.gd` `_choose_replay_anim`), never the live sim:
+- Flags (`Replay.F_*` bits) drive the replayed view's clips and poses (`src/game/replay_anim.gd` `choose`, called by `player.gd` `_choose_replay_anim`; `replay_anim.gd` `place` takes each recorded frame), never the live sim:
   - 1 diving, 2 grounded: the dive and lying clips
   - 4 pushing in a block (engaged, below `PUSH_MAX_SPEED` in the sim): the upper-body push, and a backpedal when driven back (#374)
   - 8 reaching for a pass: the catch pose, hands to the replayed ball (#374)
@@ -215,7 +215,7 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   0.96 s to get up). Only offline play is affected, because automatic replays never run online.
 - Plays are classified by the recorder from sim events, so the sim needs no replay-specific code and saved files carry their highlights.
   Joining clients use the host's snap and ruling events to bracket their locally interpolated frames.
-- The push, catch and line-clip bits are view rules evaluated on the sim (`replay_bits.gd` `of`, with `player.gd` constants, `line_pose.gd` `kind_of`). Push: engaged and slower than
+- The push, catch and line-clip bits are view rules evaluated on the sim (`replay_bits.gd` `of`, with `player.gd` and `athlete_look.gd` constants, `line_pose.gd` `kind_of`). Push: engaged and slower than
   `PUSH_MAX_SPEED`, by the athlete's sim speed, so the replay's playback rate (half speed, slow-mo) can't turn it on or off.
   Catch: the live view's catch window (`watches_ball`, near where the ball comes down, the last `CATCH_LEAD` s of flight)
   without its camera gate. `main.gd` computes them on frame ticks only (`replay.frame_due()`) and passes them to
