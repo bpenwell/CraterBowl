@@ -308,7 +308,7 @@ closes and `world.phase` isn't LIVE, the host swaps the two slots' owners in the
 `NetSession.move_athletes({winner: qb, qb: winner})` (input acks follow, no `welcome`, as for Shuffle), re-sends
 `looks`, and broadcasts `qb_elect` `{team, r, qb, n, votes, of, moves}`. A client applies `moves[my_id]` when it
 is an int naming an athlete it has: `net.my_athlete`, `my_id` and the controlled athlete follow, and its predictor
-keeps its `seq`. The new event pair and the action took `Protocol.VERSION` to 42: an older client would miss
+keeps its `seq`. The new event pair and the action took `Protocol.VERSION` to 43: an older client would miss
 `qb_elect` and keep driving the athlete the host moved it off.
 
 ### When to bump `Protocol.VERSION`
