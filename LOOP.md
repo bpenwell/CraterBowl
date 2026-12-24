@@ -28,12 +28,13 @@ Each run is one iteration. Each iteration builds on the last. **Tackle exactly o
    - Use only original or CC0 assets. Never use Gridiron's name, art, UI or audio.
    - Performance: follow `docs/optimization/README.md`. Visible motion is interpolated in `_process`, not set in `_physics_process`. No default-tessellation meshes, no per-frame text rebuilds or allocations, `cast_shadow` off for small or flat things. New expensive effects go behind `src/game/art/quality.gd`.
    - **Noticed something else** (bug, gap, idea, wrong doc)? Open an issue now (`docs/workflow.md`), even if you fix it in this iteration.
-5. **Test.** Add `tests/test_<area>.gd` covering every acceptance criterion. The gate is **`./scripts/check.sh`** (lint + unit + perf + smoke, about 4 min); it must end `CHECK PASS`. It runs:
+5. **Test.** Add `tests/test_<area>.gd` covering every acceptance criterion. The gate is **`./scripts/check.sh`** (lint + unit + perf + smoke, about 6 min, then `tests/visual` where Xvfb exists); it must end `CHECK PASS`. It runs:
    - `./scripts/test.sh`: all unit tests must pass (previous iterations' tests included).
    - `./scripts/smoke.sh`: main scene boots headless for ~300 frames with zero script errors, then `tests/game_flow.gd` drives the real scene through a scripted play. **Add a game_flow segment (`tests/flow/segments/<name>.gd`) for each new player-facing feature.**
    - `./scripts/mm_test.sh` (also run by smoke.sh): matchmaker + 2 queued clients → hosted match starts.
    - `./scripts/net_test.sh` (also run by smoke.sh): headless host + client over localhost. Extend `tests/net_client.gd` when a feature changes networked behavior.
    - `./scripts/shot.sh` for any visual change (art, HUD, camera, effects): renders the real scene offscreen (Xvfb + software GL) to PNGs. **View the PNGs before calling it done.** See `docs/TESTING.md`.
+   - `./scripts/visual_test.sh` (last, only where `xvfb-run` exists, #232): every rendered case in `tests/visual/`. Without Xvfb check.sh prints `VISUAL SKIPPED (no Xvfb)` and ends `CHECK PASS (…, visual skipped: no Xvfb)`; those cases then run only in CI's visual jobs, so wait for them before calling the PR green.
    - `./scripts/perf.sh` (in check.sh): render budget plus CPU medians. If you made something cheaper, lower its budget (ratchet); if you must raise one, log why in `docs/optimization/LOG.md`.
    Iterate until check.sh passes. Do not weaken or delete older tests to go green. **Never launch a windowed game** (`godot --path .`) to check your work; it opens on the user's desktop. Everything in `docs/TESTING.md` runs offscreen.
 6. **Record.** In the same commit:
