@@ -133,6 +133,13 @@ grep -E "NET (FAIL|CARRIER DROP)" .net-carrier-drop.log
 if [ $status -ne 0 ]; then
   show_logs .net-carrier-drop.log; echo "NET TEST FAIL (carrier disconnect)"; exit 1
 fi
+# #856: private seat picks, the host and five clients in one process; two ask for the last open seat at once.
+timeout $((40 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_lobby_seats.gd -- --port=$((PORT + 7000)) --profile-file="$host_profile" > .net-lobby-seats.log 2>&1
+status=$?
+grep -E "NET (OK|FAIL|LOBBY SEATS)" .net-lobby-seats.log
+if [ $status -ne 0 ] || ! grep -q "NET LOBBY SEATS PASS" .net-lobby-seats.log; then
+  show_logs .net-lobby-seats.log; echo "NET TEST FAIL (lobby seats)"; exit 1
+fi
 # #698: 1v1 Catching in a private lobby (--mode=duel): the joiner plays the rival, its catches
 # score on both sides, and its winning catch puts the result card up on both (host + client checks).
 PORT5=$((PORT + 5000))
@@ -153,7 +160,7 @@ fi
 # Any engine ERROR: fails, script errors included. Hosts end by kill_tree (no engine teardown, #622);
 # Clients quit normally; net_client.gd drains its sounds first, or one still playing leaks at exit (#659).
 for log in .net-client.log .net-watch.log .net-hostloss.log .net-lobbyloss.log .net-version.log .net-late-join.log .net-carrier-drop.log .net-duel.log \
-    .net-host.log .net-host2.log .net-host3.log .net-host4.log .net-host5.log; do
+    .net-host.log .net-host2.log .net-host3.log .net-host4.log .net-host5.log .net-lobby-seats.log; do
   engine_errors "$log" && { echo "NET TEST FAIL: engine errors in $log"; exit 1; }
 done
 # #645: Godot warns when an unreliable packet (a snapshot) passes ENet's MTU and gets fragmented.

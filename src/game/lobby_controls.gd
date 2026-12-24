@@ -3,6 +3,7 @@ extends RefCounted
 
 const Lobby := preload("res://src/net/lobby.gd")
 const Controls := preload("res://src/ui/controls.gd")
+const LobbySeats := preload("res://src/net/lobby_seats.gd")
 
 static func apply(lobby: Lobby, player: int, keycode: int) -> bool:
 	match keycode:
@@ -10,6 +11,8 @@ static func apply(lobby: Lobby, player: int, keycode: int) -> bool:
 			return lobby.toggle_ready(player)
 		KEY_V:
 			return lobby.cycle_role_preference(player)   # #855
+		KEY_F:
+			return LobbySeats.request(lobby, player, LobbySeats.next_open(lobby, player))   # #856
 		KEY_3:
 			return lobby.set_setting(player, "size", 3)
 		KEY_5:

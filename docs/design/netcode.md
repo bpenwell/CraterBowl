@@ -80,7 +80,7 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
 | `hello` | C→S | reliable, ch 0, first message | `v` (protocol version, int), `build` (VERSION file, informational), optional boolean `watch` | from a peer in `_awaiting_hello`, once; `P.version_refusal(v)` must be `""`, else `refuse(id, why, true)`. See [Version handshake](#version-handshake-165) |
 | `in` | C→S | unreliable-ordered, ch 1, every tick | `dir`, `spr`, `seq`, `block` (Grab), `low` (Low, #517; built by `P.input_packet`) | sender has an athlete; `P.sanitize_input`; `seq` must exceed the last queued or consumed sequence |
 | `act` | C→S | reliable, ch 0 | `act` (action dict) | sender has an athlete; `P.is_action(act)` (Dictionary with a String `a`, else dropped); queued as `[peer, aid, act]`, fields validated when applied; ≤ 30/s per peer with `lact` (#55) |
-| `lact` | C→S | reliable, ch 0 | `act` = `{"a":"ready"}` / `{"a":"name","n":…}` / `{"a":"seat","s":…}` (queue matches, #59) / `{"a":"id","i":…}` (install id, 16–32 hex chars, #102) | sender is in `lobby.players` and the lobby is open; `act` is a Dictionary; ≤ 30/s per peer with `act` (#55) |
+| `lact` | C→S | reliable, ch 0 | `act` = `{"a":"ready"}` / `{"a":"name","n":…}` / `{"a":"seat","s":…}` (queue matches, #59) / `{"a":"slot","s":…}` (private seat pick, int, #856) / `{"a":"id","i":…}` (install id, 16–32 hex chars, #102) | sender is in `lobby.players` and the lobby is open; `act` is a Dictionary; ≤ 30/s per peer with `act` (#55) |
 | `refused` | S→C | reliable, ch 0 | `why` (reason text), `v` (server protocol version, only on a version mismatch) | from peer 1; cut to 120 chars. Client stores `refused_reason` (and `version_refused` when `v` is present), emits `refused`, closes its peer and ignores later packets |
 | `welcome` | S→C | reliable, ch 0 | `aid`, `size`, `mode`, `v` (host's protocol version, #224), optional boolean `watch` | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host (see [Version handshake](#version-handshake-165)); `aid` is −1 for a matching spectator request, or must index an athlete (3 in a `duel`, `NetSession.DUEL_ATHLETES`; that count also sizes the snapshot check), `size` is 3, 5 or 7 (default 7), and `mode` is classic (default), chaosball or duel (1v1 Catching, #698). Invalid fields leave the current assignment intact |
 | `snap` | S→seated and live viewer peers (if connected, #280) | unreliable-ordered, ch 1, 30 Hz | see Snapshots | from peer 1; tick `t` > last seen |
@@ -284,6 +284,21 @@ sender's preference through the roles in the current football roster and broadca
 `players[id]["role_preference"]` value in the lobby state. Any is the initial and fallback value.
 The action is available only before kickoff in a football lobby, and does not affect ready or seat
 assignment. The new lobby action and field advance `Protocol.VERSION` to 39.
+
+### Private seat picks (#856)
+
+In a private football lobby a member sends `lact` with `a = "slot"` and `s` = the seat it wants: `team * 7 +
+slot` in `Roster.PAIRS` order (7 = `LobbySeats.STRIDE`, so a seat keeps its number across size changes), or -1
+for Auto. The client computes `s` from its own copy of the lobby (`LobbySeats.next_open`: the next seat nobody
+holds, wrapping through Auto). The host's `LobbySeats.request` accepts only an int seat of the current size,
+before kickoff, when the lobby is private (`expected == 0`) and not 1v1 Catching. A seat another player holds
+is refused: the requester keeps their seat and gets `players[id]["seat_note"]`, a short reason only their HUD
+shows. A grant sets `players[id]["seat"]` and clears the note. Either way the host re-broadcasts `lobby`.
+`main._step_lobby` drains `lobby_actions` in arrival order, so of two requests for the same seat the first one
+the host processes wins, whatever tick they were sent on. At kickoff `LobbySeats.claim` puts every picker on
+their roster slot before anyone is auto-assigned; the host was auto-seated by `configure()`, so a picker takes
+that slot and the host then takes a free one. Wire-sourced seats and notes are type-checked in `from_dict`
+(junk reads as Auto). The new action and the two lobby fields advance `Protocol.VERSION` to 44.
 
 ### Quick chat (#861)
 
