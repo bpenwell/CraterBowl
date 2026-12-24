@@ -5,16 +5,19 @@ real window on the user's desktop, and several sessions doing it at once is disr
 below instead. Every check here runs offscreen and in parallel with other sessions.
 
 **The one command:** `./scripts/check.sh` (full, about 5–6 min) or `./scripts/check.sh --fast` (about 2–3 min).
+Where `xvfb-run` exists, the full run also renders `tests/visual` last (about 40 min more). Without it, it prints
+`VISUAL SKIPPED (no Xvfb)` and ends `CHECK PASS (…, visual skipped: no Xvfb)`: CI's visual jobs are then the only run (#232).
 Run the full one before every commit that touches code. The pre-commit hook runs `--fast`.
 Measured numbers and when to call a run hung: "Gate runtimes" below. This is the one home for them.
 
 | What you want to know | Command | Time |
 |---|---|---|
-| Everything below in order, fail-fast | `./scripts/check.sh [--fast]` | 2–3 min / 5–6 min |
+| Everything below in order, fail-fast | `./scripts/check.sh [--fast]` | 5–6 min / 2–3 min |
 | Every script compiles + perf/purity lint rules | `./scripts/lint.sh` | ~15s |
 | Rules/sim logic is right | `./scripts/test.sh` | ~1.5 min |
 | Nothing got slower (render budget + CPU medians) | `./scripts/perf.sh` | ~15s |
 | Scene boots clean + scripted play works | `./scripts/smoke.sh` (also runs net + mm) | ~3.5–4 min |
+| Rendered cases' `check()`s and captures (copy, layout, HUD) | `./scripts/visual_test.sh [case ...]` (full `check.sh` only, where Xvfb exists) | ~40 min all, ~10 s a case |
 | Networked behavior | `./scripts/net_test.sh` (host + client flow, with a spectator game, `net_client.gd --watch`, in the lobby first that watches the start and leaves through the Esc menu, #868, then host-loss phases that SIGKILL a host with the client in the match, #56, and in a quiet lobby, #175, then a client forced to `--protocol-version=0` that must be refused with the version reason, #165, then `tests/net_late_join.gd`: one process, a bare client joins after the host called a custom play and defense and must resolve both, #513, then `tests/net_lobby_seats.gd`: one process, the host and five bare clients pick private seats and two ask for the last open one in the same lobby step, #856), `./scripts/mm_test.sh`, `./scripts/mm_coop_test.sh` (co-op vs bots host + matched client, #263); lobby seat cap: `godot --headless --path . -s res://tests/net_capacity.gd` (one process, host + 8 joiners; run by smoke.sh) | ~15s each |
 | **What it looks like** (visuals, HUD, camera, art) | `./scripts/shot.sh ...` then view the PNGs | ~30s |
 | **What changed visually** (PR evidence) | `./scripts/before_after.sh ...` then `./scripts/pr_evidence.sh <PR#> <out>` | ~1–4 min |
@@ -36,6 +39,10 @@ CI numbers are the `==`/`ok` timestamps in the `Run full check` log of the `chec
 (`gh run view <id> --log`). The owner's Linux runs were slower than CI, probably because several
 sessions share that machine. So **a full run under about 10 min and a fast run under about 4 min is
 normal. Well past that, look for a hang.** `tests/smoke_flow_timeout_test.sh` guards the hang case.
+
+Those numbers leave out the `visual` stage, which runs only where `xvfb-run` exists (CI's check job skips it
+with `CHECK_VISUAL=0`). On main @ `201b203`, 2026-12-24, CI's `visual (1/2)` and `visual (2/2)` jobs took 17 and
+24 min for 203 cases (shard 2: p50 7.7 s, p90 24 s, max 113 s a case), so the stage adds about 40 min at CI speed.
 
 **Windows checkouts and WSL.** `.gitattributes` pins LF for every text file (`* text=auto eol=lf`;
 images, audio, fonts and models are `binary`), so a checkout or worktree made on Windows with Git's
@@ -65,7 +72,8 @@ when the release asset keeps returning 403. Smoke reports a boot timeout, nonzer
 logged engine error before starting gameplay flow (#444).
 CI (`.github/workflows/pr-tests.yml`) runs three jobs side by side, each with a 30-minute limit (#430, #533):
 `visual (1/2)` and `visual (2/2)` split `scripts/visual_test.sh` with `VISUAL_SHARD=k/n` (every n-th case from the
-k-th), and `check` runs the setup, case-filter and before/after script tests, then `./scripts/check.sh`. A final `test` job merges
+k-th), and `check` runs the setup, case-filter, gate-visual and before/after script tests, then `./scripts/check.sh` with
+`CHECK_VISUAL=0`, because the shards already render `tests/visual` (#232). A final `test` job merges
 their captures into the one `visual-test-evidence` artifact and fails unless all of them passed. Before the split the
 rendered suite alone took 15-26 min, so one shared job got cancelled on slow runners. The workflow uses
 `actions/checkout@v7` and `actions/upload-artifact@v7` (plus its `merge` sub-action), which run on node24 (#408). If a job's
@@ -84,6 +92,11 @@ changes `src/sim` or the wire without bumping `Protocol.VERSION` past main's, an
 | `smoke-timeout` | `bash tests/smoke_flow_timeout_test.sh`, a disposable gameplay process that hangs, fails an assertion, or passes but logs an engine `ERROR:` | timeout diagnostics; the engine-error check (#280) |
 | `smoke-cleanup` | `bash tests/smoke_cleanup_test.sh`, stub Godot runs of `smoke.sh` that fail at boot, fail in the net test, or get SIGTERM mid-flow | scratch saves left in the user dir (#258) |
 | `smoke` | boot 300 frames, `tests/game_flow.gd`, `tests/menu_flow.gd`, net, matchmaking (casual and competitive), user-data guard | anything player-facing end to end |
+| `visual` | `scripts/visual_test.sh`, every `tests/visual` case under Xvfb. Full run only, and only where `xvfb-run` exists; otherwise, or with `CHECK_VISUAL=0`, it prints `VISUAL SKIPPED (<why>)` and the last line says `visual skipped: <why>` | a visual case's `check()` going red while everything above passes: #139 changed the taunt copy and `pause_controls_test.gd` still asserted the old text (#232) |
+
+`bash tests/check_visual_test.sh` (CI's check job) runs the real `check.sh` and `visual_test.sh` in a temp tree with
+stub Godot, `xvfb-run` and steps: no Xvfb passes with the skip line, Xvfb runs every case, a case with a stale copy
+assertion fails the gate, and `--fast` and `CHECK_VISUAL=0` never render.
 
 Gameplay flow has a 420-second hang guard to give the complete suite time on slower machines
 (#406, #878). A timeout prints the last 20 lines of `.flow-output.log` and its own failure message.
@@ -223,7 +236,8 @@ your change**, and stage only your own paths (`AGENTS.md` "Shipping").
 
 ## Automated screenshots for pull requests
 
-Run `./scripts/visual_test.sh` to execute rendered integration tests on a private Xvfb display.
+Run `./scripts/visual_test.sh` to execute rendered integration tests on a private Xvfb display. The full
+`check.sh` runs it last wherever `xvfb-run` exists (#232).
 It prints the output directory, and `VISUAL_OUTPUT=/absolute/path` lets you choose the directory.
 With no arguments it runs every `tests/visual/*_test.gd` (what CI runs). Name
 cases to run only those, in the order given: `./scripts/visual_test.sh kick_meter scorebug`. A case

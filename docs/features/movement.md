@@ -90,6 +90,8 @@ has no move bit). `tests/visual/dash_test.gd` captures `dash-lean` mid-dash.
 - **F** launches a dive in your facing direction at `DIVE_SPEED` (11 yd/s) for `DIVE_TIME` (0.35 s), about 3.9 yd.
 - Any opponent of the carrier whose dive brings him within `TACKLE_REACH` (1.0 yd) tackles him, unless the carrier is
   spinning. A tackle can also strip the ball (rules link above).
+- A rusher can dive at a punt or field goal: mid-dive he blocks it like a standing rusher, but once he is lying on
+  the turf he can't (#887, [kicking.md](kicking.md) "Blocks").
 - After the dive you are grounded for `DIVE_RECOVER` (1.0 s), sliding to a stop. Grounded players don't collide or block.
   Online clients get the remaining ground time in every snapshot, so they see the same lie-then-rise (#397,
   `tests/visual/remote_dive_lying_test.gd`), in step with the drawn body: the dive clip starts with the lunge

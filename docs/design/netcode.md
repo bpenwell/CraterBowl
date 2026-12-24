@@ -298,7 +298,7 @@ shows. A grant sets `players[id]["seat"]` and clears the note. Either way the ho
 the host processes wins, whatever tick they were sent on. At kickoff `LobbySeats.claim` puts every picker on
 their roster slot before anyone is auto-assigned; the host was auto-seated by `configure()`, so a picker takes
 that slot and the host then takes a free one. Wire-sourced seats and notes are type-checked in `from_dict`
-(junk reads as Auto). The new action and the two lobby fields advance `Protocol.VERSION` to 42.
+(junk reads as Auto). The new action and the two lobby fields advance `Protocol.VERSION` to 43.
 
 ### Quick chat (#861)
 
