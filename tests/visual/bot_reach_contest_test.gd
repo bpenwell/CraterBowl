@@ -70,6 +70,10 @@ func _run() -> void:
 	check(w.ball.state == w.Ball.State.IN_FLIGHT and wr.reaching and cb.reaching, "still in the air, both still reaching")
 	check(wr_view.pose.catch_reach == 1.0 and wr_view.pose.catch_weight > 0.6, "the WR's hands at full extension (%.2f)" % wr_view.pose.catch_weight)
 	check(cb_view.pose.catch_reach == 1.0 and cb_view.pose.catch_weight > 0.6, "the CB's hands at full extension (%.2f)" % cb_view.pose.catch_weight)
+	for pair in [[wr, wr_view, "WR"], [cb, cb_view, "CB"]]:
+		var spot := Vector3(pair[0].position.x, 0.0, -pair[0].position.y)
+		check(Vector2(pair[1].global_position.x, pair[1].global_position.z).distance_to(Vector2(spot.x, spot.z)) < 0.3
+			and cam.is_position_in_frustum(pair[1].global_position + Vector3.UP), "the %s is drawn at his spot, in frame" % pair[2])
 	await capture("bot-reach-contest")
 
 	for tick in 60:
@@ -80,9 +84,11 @@ func _run() -> void:
 	check(result[0] == "breakup:%d" % cb.id, "the reaching CB breaks it up (%s)" % result[0])
 	finish()
 
-## One sim tick with the bots' own inputs (reach included) and their steering zeroed.
+## One sim tick with the bots' own inputs (reach included) and their steering zeroed, then the
+## views and components take the new state, as main's own physics tick does.
 func _step(game, w) -> void:
 	var inputs: Dictionary = game.ai.think(w, [game.my_id])
 	for id in inputs:
 		inputs[id]["dir"] = Vector2.ZERO
 	w.step(inputs, Tick.DT)
+	game._render()
