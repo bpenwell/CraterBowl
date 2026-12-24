@@ -14,4 +14,24 @@ checked on each sound's own page on 2026-11-30.
 | kick.ogg | kick | `impactPunch_medium_000` from [Impact Sounds](https://kenney.nl/assets/impact-sounds) | Kenney (kenney.nl) | unchanged |
 | throw.ogg | throw | `swish-1.wav` from [Swishes Sound Pack](https://opengameart.org/content/swishes-sound-pack) | artisticdude | mono Vorbis q5 |
 
+## Original cues (#876)
+
+The big-event cues are original to Crater Bowl: `tools/sfx/synth_cues.gd` synthesizes each one from
+sine partials and seeded noise (no samples or third-party recordings) and writes 16-bit mono WAV at
+22.05 kHz. They are dedicated to the public domain under CC0 1.0 like the rest of this folder. To change
+one, edit its recipe and re-run `godot --headless --path . -s res://tools/sfx/synth_cues.gd` (fixed
+seed, so an unchanged recipe writes the same bytes).
+
+| File | Cue | Recipe |
+|---|---|---|
+| incomplete.wav | incompletion (with the whistle) | three dull bounces under a soft falling tone |
+| big_hit.wav | tackle at 15+ yd/s closing speed, instead of tackle.ogg | pad crack, sub thump, crunch, second body |
+| touchdown.wav | touchdown | brass-like G4 C5 E5 lead-in, held C major chord, timpani, cymbal wash |
+| interception.wav | interception (after catch.ogg) | short diminished stab, then a lower held one that sags, timpani |
+| fumble.wav | fumble (after tackle.ogg) | five off-beat ball bounces under a two-note trill |
+| explosion.wav | Chaosball explosion (with the whistle) | sub-bass boom, darkening noise blast, debris crackle |
+
+`crowd_bed.wav` (the crowd bed, #875, played by `src/game/components/crowd.gd` on the Crowd bus) is original too:
+`tools/sfx/crowd_bed.py` synthesizes it, with no samples. Provenance: `ASSETS.md`.
+
 Optional in-game attribution line: `Sound effects: SpliceSound, stuntstudio (freesound.org), Kenney (kenney.nl), artisticdude (opengameart.org), all CC0.`

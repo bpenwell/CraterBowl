@@ -293,6 +293,16 @@ and approved preset ID to that team's peers. This uses a separate packet path fr
 Only the host can deliver `qc_line`, and each recipient uses the built-in phrase table to display it.
 The two packet types advance `Protocol.VERSION` to 41.
 
+### Team pings (#862)
+
+Same path as quick chat (`src/net/ping_net.gd`). A seated client sends a reliable `ping` with `t`
+(an athlete id, or -1 for a spot) and `p` (a `Vector2` field spot). It names no sender: the host
+uses the peer's seat. The host drops a ping whose athlete doesn't exist, whose spot isn't finite or is
+off the playable field (`Field.clamp_playable`), or that comes within a second of the sender's last
+accepted one. It then sends `ping_at` (`by`, `t`, `p`) to that team's peers, the sender included. An
+athlete ping carries the host's position for that athlete. Clients take `ping_at` only from the host.
+The two packet types advance `Protocol.VERSION` to 43.
+
 ### Public QB election (#857)
 
 Host-run, in queue matches only (`GameContext.queue_match`: `lobby.expected > 0`), classic mode, per team with
@@ -308,7 +318,7 @@ closes and `world.phase` isn't LIVE, the host swaps the two slots' owners in the
 `NetSession.move_athletes({winner: qb, qb: winner})` (input acks follow, no `welcome`, as for Shuffle), re-sends
 `looks`, and broadcasts `qb_elect` `{team, r, qb, n, votes, of, moves}`. A client applies `moves[my_id]` when it
 is an int naming an athlete it has: `net.my_athlete`, `my_id` and the controlled athlete follow, and its predictor
-keeps its `seq`. The new event pair and the action took `Protocol.VERSION` to 43: an older client would miss
+keeps its `seq`. The new event pair and the action took `Protocol.VERSION` to 47: an older client would miss
 `qb_elect` and keep driving the athlete the host moved it off.
 
 ### When to bump `Protocol.VERSION`

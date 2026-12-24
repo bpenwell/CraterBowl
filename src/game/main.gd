@@ -100,6 +100,7 @@ var _last_phase := -1
 var crosshair: Control
 var taunt_wheel: TauntWheel
 var quick_chat
+var team_ping   # components/team_ping.gd (#862)
 var spectator   # #868: watching by invite code without a seat (components/spectator.gd)
 var ai := AI.new()
 var last_whistle := ""
@@ -264,6 +265,7 @@ func _ready() -> void:
 		series.clock.quarter_length = quarter_minutes * 60.0
 		series.clock.reset()
 	quick_chat = add_component(preload("res://src/game/components/quick_chat.gd").new())
+	team_ping = add_component(preload("res://src/game/components/team_ping.gd").new())
 	spectator = add_component(preload("res://src/game/components/spectator.gd").new())
 	_setup_net()
 	if args.has("replay"):
@@ -275,6 +277,7 @@ func _ready() -> void:
 	hot_route = add_component(HotRoute.new())
 	playbooks = add_component(PlaybookCaller.new())
 	sfx = add_component(Sfx.new())
+	add_component(preload("res://src/game/components/crowd.gd").new())   # crowd bed, swells on big plays (#875)
 	play_practice = add_component(PlayPractice.new())
 	replay_motion = add_component(ReplayMotion.new())
 	add_component(StickAim.new())
@@ -789,6 +792,7 @@ func _ensure_net() -> void:
 		net.name = "Net"
 		add_child(net)
 		quick_chat.attach(net)
+		team_ping.attach(net)
 
 ## Open a hosted match (lobby by default). opts: playclock, no_lobby, start_when_ready, advertise, expected, size, mode
 func _host_game(port: int, opts: Dictionary) -> String:
@@ -1479,6 +1483,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		KEY_Z: do_action({"a": "motion", "t": hot_route.target_id})   # #348: the QB's motion (the man H picked, else the left WR)
 		KEY_X, KEY_U:
 			quick_chat.open_wheel(code == KEY_U)
+		KEY_B: team_ping.ping_here()   # #862
 		KEY_T:
 			if drill == null:
 				do_action({"a": "timeout"})
