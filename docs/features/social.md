@@ -4,7 +4,8 @@ Feature-level doc: how this works for players **today** on `main`. Design/implem
 
 ## Summary
 **Team quick chat** sends short preset callouts during a match (#861). Hold U, or LB + Back on a pad,
-select a slice and release. **Taunts** use their own mode on the wheel. Hold X for eight cosmetic
+select a slice and release. **Team pings** mark a spot or an athlete for your team (#862): press B, or RB + Back
+on a pad. **Taunts** use their own mode on the wheel. Hold X for eight cosmetic
 taunts with an animation and speech bubble. A taunt or touchdown celebration ends when the next play lines up (#426).
 The social features that do ship sit around a match: names, invite codes, parties and private lobbies. They're documented in [online.md](online.md); this page indexes them and tracks the communication work.
 
@@ -30,8 +31,19 @@ The social features that do ship sit around a match: names, invite codes, partie
 - Teammates see the sender's name and message for three seconds. The host allows one callout per sender
   every 1.5 seconds and derives position-specific messages from the athlete's actual role.
 
+### Team pings (#862)
+
+- Press **B** (RB + Back on a pad) and the spot at the center of your screen is marked: the passer's
+  crosshair, otherwise where the camera looks. An athlete within 2 yd of that spot is marked instead,
+  teammate or opponent, and the marker follows him.
+- The marker is a ring on the turf with a cone above it and the sender's name. Only the sender's
+  team sees it, the sender included, for three seconds. Each player has one marker; a new ping moves it.
+- The host checks that the sender is seated and that the marked athlete exists or the spot is on the
+  playable field, and allows one ping per sender per second.
+- Not in the lobby, replays or after the final whistle. Rebind it in Settings (bindings version 8).
+
 ### What doesn't exist
-- In-match voice (#31), pings (#862), and free-text chat (#863).
+- In-match voice (#31) and free-text chat (#863).
 - Watching by invite code and spectator camera controls are tracked in #868 and #869.
 - Friends lists, presence, or invites sent from inside the game. The home-screen "invite" pads just open the Online tab.
 - Moderation: no mute, kick or report (#27).
@@ -52,6 +64,10 @@ The social features that do ship sit around a match: names, invite codes, partie
 ## Code and tests
 - Taunts: `src/sim/emotes.gd` (list, rate limit), `src/game/taunt_wheel.gd`, tests `tests/test_taunt_wheel.gd` + `tests/game_flow.gd`; the next play ends a taunt and a celebration, and a down scorer gets up before he celebrates: `tests/test_view_celebrate.gd`, `tests/visual/celebrate_after_getup_test.gd` (a real dive touchdown; captures `celebrate-getting-up`, `celebrate-after-getup`; 91 frames of dancing while down before the fix).
 - Quick chat: `src/game/components/quick_chat.gd`, `src/net/quick_chat_presets.gd`, and the packets in `src/net/quick_chat_net.gd` (`NetSession.quick_chat`).
+- Team pings: `src/game/components/team_ping.gd` and the packets in `src/net/ping_net.gd` (`NetSession.team_ping`).
+  Tests: `tests/test_team_ping.gd` (host checks and team routing), `tests/net_client.gd` (a real client's bad,
+  spoofed and over-rate pings; the other team's ping never arrives), the `team_ping` game_flow segment (B and
+  RB + Back through the input handler) and `tests/visual/team_ping_test.gd` (capture `team-ping-spot-and-athlete`).
 - Name handling: `src/ui/settings_store.gd` (`clean_name`), `src/net/lobby.gd` (`set_name`).
 - Parties, lobby and browser code and tests: see [online.md](online.md#code-and-tests).
 

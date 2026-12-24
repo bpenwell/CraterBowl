@@ -41,6 +41,8 @@ var team_swap_rejected := false
 var pick_rejected := false
 var equipped_number := ""
 var quick_chat_echoes: Array[String] = []
+var ping_echoes := []          # #862: [target, spot] of our own pings the host sent back
+var pings_from_others := 0     # pings from anyone else: the host (the other team) must never reach us
 var first_team := -1
 var saw_lobby := false
 var spectator: NetSession
@@ -204,6 +206,16 @@ func _on_welcome(id: int) -> void:
 			main.net.quick_chat.send("invalid")
 			main.net.quick_chat.send("nice_catch")
 			main.net.quick_chat.send("my_bad")
+			main.net.team_ping.received.connect(func(by, target, spot):
+				if by == id:
+					ping_echoes.append([target, spot])
+				else:
+					pings_from_others += 1)
+			main.net.team_ping.send(99, Vector2(10, 20))    # no athlete 99 in a 5v5
+			main.net.team_ping.send(-1, Vector2(1e6, 20))   # off the field
+			main.net._send(1, {"k": "ping_at", "by": id, "t": -1, "p": Vector2(5, 5)}, true)   # only the host delivers
+			main.net._send(1, {"k": "ping", "by": 0, "t": -1, "p": Vector2(10, 20)}, true)   # claims athlete 0: the host uses our seat
+			main.net.team_ping.send(-1, Vector2(12, 20))    # inside the sender's 1 s cooldown
 
 func _on_event(n: String, _d: Dictionary) -> void:
 	if n == "snap":
@@ -361,6 +373,8 @@ func _physics_process(_dt: float) -> bool:
 		check(aid >= 0, "readied up -> match started -> welcomed with athlete %d" % aid)
 		check(first_team == 1, "joiner initially placed on the opponent team")
 		check(quick_chat_echoes == ["nice_catch"], "the host rejects invalid and repeated presets and echoes the accepted one")
+		check(ping_echoes == [[-1, Vector2(10, 20)]] and pings_from_others == 0,
+			"the host drops bad, spoofed and over-rate pings, echoes the valid one under our seat, and keeps the other team's ping (%s, %d)" % [ping_echoes, pings_from_others])
 		check(main.match_size == 5 and main.world.athletes.size() == 10, "client adopted host's 5v5 (%d athletes)" % main.world.athletes.size())
 		check(snaps > 20, "receiving snapshots (%d)" % snaps)
 		check(input_acks_valid and echoed_input_seq > 0, "host acknowledges movement inputs in sequence")
