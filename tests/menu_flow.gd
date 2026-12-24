@@ -240,10 +240,10 @@ func _setup() -> void:
 			check(not launch.settings.bindings.has("snap") and not launch._xlate.has(KEY_M), "M refused for Snap")
 			check(menu.status_bar.visible and menu.status_label.text.contains("lobby mode"), "refusal says why: " + menu.status_label.text)
 			menu.content.find_child("Bind_snap", true, false).pressed.emit()
-			_key(KEY_Y)],
+			_key(KEY_P)],
 		[306, func():
-			check(launch.settings.bindings.get("snap") == KEY_Y, "rebind through real key press")
-			check(launch._xlate.get(KEY_Y) == KEY_SPACE, "translation live")
+			check(launch.settings.bindings.get("snap") == KEY_P, "rebind through real key press")
+			check(launch._xlate.get(KEY_P) == KEY_SPACE, "translation live")
 			check(not menu.status_bar.visible, "a good rebind clears the refusal")
 			menu.show_screen("online")
 			menu.pick_size = 3
@@ -294,11 +294,11 @@ func _setup() -> void:
 		[962, func():
 			var g = current_scene
 			check(g.world.phase == g.World.Phase.PRESNAP, "old Space key disabled after rebind")
-			_key(KEY_Y)],
+			_key(KEY_P)],
 		[964, func():
 			var g = current_scene
-			check(g.world.phase != g.World.Phase.PRESNAP, "rebound Y snaps the ball (real input path)")
-			_key(KEY_Y, false)
+			check(g.world.phase != g.World.Phase.PRESNAP, "rebound P snaps the ball (real input path)")
+			_key(KEY_P, false)
 			var m := InputEventJoypadMotion.new()
 			m.axis = JOY_AXIS_LEFT_X
 			m.axis_value = 1.0

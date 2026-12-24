@@ -19,7 +19,7 @@ func test_default_keys_match_gridiron() -> void:
 		"sprint": KEY_SHIFT, "snap": KEY_SPACE, "throw": KEY_J, "lob": KEY_CTRL,
 		"tackle": KEY_F, "spin_left": KEY_Q, "spin_right": KEY_E,
 		"dash": KEY_R, "handoff": KEY_G, "pitch": KEY_H, "timeout": KEY_T, "spike": KEY_L, "kneel": KEY_N,
-		"low": KEY_C, "taunt": KEY_X, "quick_chat": KEY_U,
+		"low": KEY_C, "taunt": KEY_X, "quick_chat": KEY_U, "chat": KEY_Y,
 		"scoreboard": KEY_TAB, "next": KEY_ENTER, "replay": KEY_V, "try1": KEY_1, "try2": KEY_2,
 		"kick_call": KEY_K, "motion": KEY_Z,
 	}
@@ -150,7 +150,7 @@ func test_migration_keeps_custom_bindings() -> void:
 	assert_eq([Controls.key_for("dash", b), Controls.key_for("timeout", b)], [KEY_X, KEY_P], "custom keys mean the same action")
 	assert_eq([Controls.key_for("taunt", b), Controls.key_for("next", b)], [KEY_C, KEY_ENTER], "rest move to new defaults")
 	# A custom key that is the new default collapses to "no override".
-	assert_eq(Controls.migrate_bindings({"timeout": KEY_T, "taunt": KEY_Y}, 1), {"taunt": KEY_Y}, "T timeout is now the default")
+	assert_eq(Controls.migrate_bindings({"timeout": KEY_T, "taunt": KEY_P}, 1), {"taunt": KEY_P}, "T timeout is now the default")
 	# Already-migrated files are left alone.
 	assert_eq(Controls.migrate_bindings({"dash": KEY_C}, Controls.BINDINGS_VERSION), {"dash": KEY_C}, "current version untouched")
 
@@ -227,7 +227,7 @@ func test_reserved_match_keys_are_refused() -> void:
 	assert_eq(Controls.rebind(b, "throw", KEY_BACKSPACE), b, "a refusal keeps the old binding")
 	assert_true(Controls.refusal(KEY_M).contains("lobby mode"), "the refusal says why: " + Controls.refusal(KEY_M))
 	assert_eq(Controls.refusal(KEY_Y), "", "a free key is fine")
-	assert_eq(Controls.rebind({}, "snap", KEY_Y), {"snap": KEY_Y}, "a free key still binds")
+	assert_eq(Controls.rebind({}, "snap", KEY_P), {"snap": KEY_P}, "a free key still binds")
 	for a in Controls.ACTIONS:
 		assert_true(not Controls.RESERVED_KEYS.has(a[2]), "%s's default key isn't reserved" % a[0])
 
@@ -281,6 +281,13 @@ func test_migration_v6_keeps_a_custom_binding_on_u() -> void:
 	assert_eq(Controls.key_for("snap", clash), KEY_U, "the player's existing U action stays")
 	assert_eq(Controls.key_for("quick_chat", clash), KEY_NONE, "quick chat stays unbound until the player picks a key")
 
+## #863 (v7 -> v8): text chat takes Y unless the player already put an action there.
+func test_migration_v7_adds_text_chat_on_y() -> void:
+	assert_eq(Controls.key_for("chat", Controls.migrate_bindings({}, 7)), KEY_Y, "new default for an unused Y")
+	var clash := Controls.migrate_bindings({"snap": KEY_Y}, 7)
+	assert_eq([Controls.key_for("snap", clash), Controls.key_for("chat", clash)], [KEY_Y, KEY_NONE], "Y taken: chat unbound")
+	assert_eq(_row(Controls.page("keyboard", {}), "Chat")["keys"], ["U", "Y"], "the Keyboard tab lists quick chat and text chat")
+
 ## #207: the pad had no free buttons for timeout, kick call, taunt and scoreboard, so they are
 ## RB (Lob) + d-pad chords; #697: spike / kneel are LB (Low) + D-Left / D-Right; #348: motion is
 ## LB + D-Up. Hints and the
@@ -304,8 +311,8 @@ func test_pad_chords_cover_the_missing_actions() -> void:
 	for button in Controls.PAD_CHORDS[JOY_BUTTON_LEFT_SHOULDER]:
 		assert_true(Controls.PAD_BUTTONS[button] in ["try1", "try2", "next", "replay"], "LB chords ride actions with no live-play input")
 	assert_true(not Controls.PAD_CHORDS[JOY_BUTTON_LEFT_SHOULDER].has(JOY_BUTTON_DPAD_DOWN), "so a rusher's LB + D-Down still dashes")
-	for a in Controls.ACTIONS:
-		assert_true(not Controls.pad_inputs(a[0]).is_empty(), "%s has a pad input (#207: a pad plays the whole match)" % a[0])
+	for a in Controls.ACTIONS:   # #863: text chat needs a keyboard to type; the pad's chat is quick chat
+		assert_true(a[0] == "chat" or not Controls.pad_inputs(a[0]).is_empty(), "%s has a pad input (#207: a pad plays the whole match)" % a[0])
 	var pad := Controls.page("gamepad", {})
 	assert_eq(_row(pad, "Timeout")["keys"], ["RB+D-Up"], "Gamepad tab: timeout chord")
 	assert_eq(_row(pad, "Kick call")["keys"], ["RB+D-Right"], "Gamepad tab: kick call chord")

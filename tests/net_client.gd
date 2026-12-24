@@ -204,6 +204,7 @@ func _on_welcome(id: int) -> void:
 			main.net.quick_chat.send("invalid")
 			main.net.quick_chat.send("nice_catch")
 			main.net.quick_chat.send("my_bad")
+			main.text_chat.say("hello from the joiner", false)   # #863: through the host and back
 
 func _on_event(n: String, _d: Dictionary) -> void:
 	if n == "snap":
@@ -361,6 +362,8 @@ func _physics_process(_dt: float) -> bool:
 		check(aid >= 0, "readied up -> match started -> welcomed with athlete %d" % aid)
 		check(first_team == 1, "joiner initially placed on the opponent team")
 		check(quick_chat_echoes == ["nice_catch"], "the host rejects invalid and repeated presets and echoes the accepted one")
+		check(main.text_chat.lines.any(func(l): return str(l[0]) == "TEAM · Ann: hello from the joiner"),
+			"the joiner's team text line comes back from the host into its chat log, host-named (#863)")
 		check(main.match_size == 5 and main.world.athletes.size() == 10, "client adopted host's 5v5 (%d athletes)" % main.world.athletes.size())
 		check(snaps > 20, "receiving snapshots (%d)" % snaps)
 		check(input_acks_valid and echoed_input_seq > 0, "host acknowledges movement inputs in sequence")

@@ -100,6 +100,7 @@ var _last_phase := -1
 var crosshair: Control
 var taunt_wheel: TauntWheel
 var quick_chat
+var text_chat   # components/text_chat.gd (#863)
 var ai := AI.new()
 var last_whistle := ""
 var banner := ""
@@ -262,6 +263,7 @@ func _ready() -> void:
 		series.clock.quarter_length = quarter_minutes * 60.0
 		series.clock.reset()
 	quick_chat = add_component(preload("res://src/game/components/quick_chat.gd").new())
+	text_chat = add_component(preload("res://src/game/components/text_chat.gd").new())
 	_setup_net()
 	if args.has("replay"):
 		var why := open_replay(str(args["replay"]))
@@ -785,6 +787,7 @@ func _ensure_net() -> void:
 		net.name = "Net"
 		add_child(net)
 		quick_chat.attach(net)
+		text_chat.attach(net)
 
 ## Open a hosted match (lobby by default). opts: playclock, no_lobby, start_when_ready, advertise, expected, size, mode
 func _host_game(port: int, opts: Dictionary) -> String:

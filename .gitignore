@@ -12,6 +12,7 @@
 .net-capacity.log
 .net-late-join.log
 .net-carrier-drop.log
+.net-text-chat.log
 .mm-server.log
 .mm-a.log
 .mm-b.log
