@@ -213,7 +213,8 @@ func _track_device(e: InputEvent) -> void:
 
 ## Holding a shoulder while pressing a mapped button makes it a chord
 ## (Controls.PAD_CHORDS, #207 #697). Its release lets go of the same action, even if the shoulder
-## came up first. Both shoulders held: RB's chord.
+## came up first. Both shoulders held: RB's chord. A chord press lets go of the shoulder's own
+## action (LB's Low, RB's Lob) until the shoulder is pressed again, so LB + Back mid-play doesn't chop (#892).
 func _pad_action(e: InputEventJoypadButton) -> String:
 	var b: int = e.button_index
 	if Controls.PAD_CHORDS.has(b):
@@ -223,6 +224,7 @@ func _pad_action(e: InputEventJoypadButton) -> String:
 		for mod in Controls.PAD_CHORDS:
 			if _chord_mods.get(mod, false) and Controls.PAD_CHORDS[mod].has(b) and not _pad_chord.has(b):
 				_pad_chord[b] = Controls.PAD_CHORDS[mod][b]
+				_pad(Controls.default_key(Controls.PAD_BUTTONS[mod]), false, PadSource.BUTTON)
 		return _pad_chord.get(b, Controls.PAD_BUTTONS[b])
 	var action: String = _pad_chord.get(b, Controls.PAD_BUTTONS[b])
 	_pad_chord.erase(b)

@@ -142,7 +142,9 @@ gets the taunt wheel, not a dash.
 QB holding it before the snap does nothing else. Only D-pad left / right, whose own jobs (the tries, the coin
 toss) never come up in live play, so the chord can't take an input a player needs mid-play; LB + D-pad down is
 still a dash for a rusher dipping into a block. Left spikes, right kneels, in the order the prompt reads
-(`LB+D-LEFT SPIKE · LB+D-RIGHT KNEEL`). With both shoulders held, RB's chord wins. Rejected: RB + a face
+(`LB+D-LEFT SPIKE · LB+D-RIGHT KNEEL`). With both shoulders held, RB's chord wins. A chord press lets go of
+the shoulder's own action (Low for LB, Lob for RB) until the shoulder is pressed again (#892): LB + Back opens
+quick chat during live play, and a carrier who chats into contact must not chop. Rejected: RB + a face
 button (a scrambling QB holding Lob who spins or dives would get a spike instead), and a pre-snap overload of
 a plain button (a stray press would spend a down).
 

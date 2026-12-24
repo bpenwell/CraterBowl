@@ -1560,6 +1560,7 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 		snap_delay = T.HUDDLE_SECONDS
 	# #136: in a match the play clock is the bots' snap timer too (one shown countdown).
 	ai.snaps_on_clock = drill == null
+	ai.reach_enabled = net == null and drill == null   # #823: where a human can reach (#821; online is #822)
 	if drill == null and AI.offense_is_bot(world, humans):
 		series.huddle(AI.huddle_seconds(world, snap_delay))
 	if drill == null: AI.Moves.timeout(series, humans)   # #208: a trailing bot team stops a running clock late
