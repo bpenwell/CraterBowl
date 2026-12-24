@@ -126,7 +126,11 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   Only the bots whose automatic 1.2 yd won't get to it reach: one already on track keeps his speed, since the QB's
   lead counts on it. A defender reaches only facing the throw; with his back to it he plays the receiver's hands.
   No reach for kicks, in Chaosball, online (until humans can reach there, #822) or in practice:
-  `main.gd` sets `AI.reach_enabled` where a human can reach.
+  `main.gd` sets `AI.reach_enabled` where a human can reach. Impact on all-bot play (2026-12-23, WSL headless): the
+  same snap with bot reach off and on, 3v3/5v5/7v7 x Easy/Normal/Hard, 60 snaps each: bots reached on 337 of 540 and
+  2 outcomes moved (a 3v3 breakup became a catch, another an interception). Whole 12-min Normal games
+  (`bot_stats.gd --reach=0|1`, 6 per row): 70.6 / 73.9 % completions, 43 / 39 INT, 10.56 / 10.61 yd/play, inside
+  game-to-game noise. The reach matters most against a human, whose ball a bot now contests 0.5 yd further out.
 
 ### Difficulty (#264)
 - **Where:** a **Bot level** row (Easy / Normal / Hard) on the menu's *Vs bots* screen and under *Private match*
