@@ -100,6 +100,7 @@ var _last_phase := -1
 var crosshair: Control
 var taunt_wheel: TauntWheel
 var quick_chat
+var spectator   # #868: watching by invite code without a seat (components/spectator.gd)
 var ai := AI.new()
 var last_whistle := ""
 var banner := ""
@@ -262,6 +263,7 @@ func _ready() -> void:
 		series.clock.quarter_length = quarter_minutes * 60.0
 		series.clock.reset()
 	quick_chat = add_component(preload("res://src/game/components/quick_chat.gd").new())
+	spectator = add_component(preload("res://src/game/components/spectator.gd").new())
 	_setup_net()
 	if args.has("replay"):
 		var why := open_replay(str(args["replay"]))
@@ -448,7 +450,7 @@ func _draw_crosshair() -> void:
 
 ## True while the human is the passer: QB before the forward pass (Chaosball: any holder).
 func pov_active() -> bool:
-	if not pov_enabled or replay_active or in_lobby() or world.phase == World.Phase.DEAD or kicking():
+	if not pov_enabled or replay_active or in_lobby() or spectating() or world.phase == World.Phase.DEAD or kicking():
 		return false   # kicks aim with the camera + aim distance (kick_ball)
 	var a = world.get_athlete(controlled_id)
 	if a == null:
@@ -530,7 +532,7 @@ func kicking() -> bool:
 
 func can_kick() -> bool:
 	var k = world.get_athlete(controlled_id)
-	if not kicking() or k == null or not world.ball.is_held_by(controlled_id) or k.team != world.offense_team:
+	if spectating() or not kicking() or k == null or not world.ball.is_held_by(controlled_id) or k.team != world.offense_team:
 		return false
 	return world.phase == (World.Phase.PRESNAP if world.kick_play == "kickoff" else World.Phase.LIVE)
 
@@ -554,7 +556,7 @@ var _toss_cut_done := false   # watched (or skipped) this toss: don't replay it
 ## #129: the coin-toss cutscene plays whenever the match sits in its TOSS state (opening
 ## kickoff; overtime reuses it). Presentation only: it follows series.state, never drives it.
 func _update_coin_toss() -> void:
-	var tossing := series.state == Match.State.TOSS and drill == null and not in_lobby() and not replay_active
+	var tossing := series.state == Match.State.TOSS and drill == null and not in_lobby() and not replay_active and not spectating()   # #868: its cards are a player's
 	if not tossing:
 		_toss_cut_done = false
 	elif coin_toss == null and toss_cutscene and not _toss_cut_done:
@@ -674,7 +676,7 @@ func start_postgame() -> void:
 func match_overview() -> Dictionary:
 	var me := player_name if is_client() else owner_name(my_id)
 	var mine := my_summary if is_client() else stats.player_summary(_player_on_athlete(my_id))
-	var my_team: int = world.get_athlete(my_id).team if world.get_athlete(my_id) else 0
+	var my_team: int = -1 if spectating() else (world.get_athlete(my_id).team if world.get_athlete(my_id) else 0)   # #868: FINAL, no side
 	return {"score": series.score.duplicate(), "winner": series.winner(), "my_team": my_team,
 		"team_names": pres.overlay.TEAM_NAMES.duplicate(), "team_ids": pres.overlay.team_ids.duplicate(), "mode": match_mode, "size": match_size, "ranked": ranked_match,
 		"online": net != null, "me": me, "potg": potg, "teams": team_totals,
@@ -771,7 +773,7 @@ func _setup_net() -> void:
 	if args.has("host"):
 		_host_game(port, host_options(args))
 	else:
-		_join_game(str(args["join"]), port, {})
+		_join_game(str(args["join"]), port, {"watch": args.has("watch")})
 
 ## _host_game opts from launch args (CLI flags or the menu's Launch.options). The rules
 ## (--mode=chaosball) travel as "game", the key _host_game and matchmade hosts use (#74).
@@ -827,21 +829,23 @@ func _host_game(port: int, opts: Dictionary) -> String:
 	print("NET invite code: %s" % lobby.code)
 	return lobby.code
 
-## Join a match by invite code or address. opts: auto_ready
+## Join a match by invite code or address. opts: auto_ready, watch (#868: as a seatless spectator)
 func _join_game(target: String, port: int, opts: Dictionary) -> void:
 	_ensure_net()
 	if InviteCode.looks_like_code(target):
 		var d := InviteCode.decode(target)
 		target = d["ip"]
 		port = d["port"]
-	var err := net.join(target, port)
-	print("NET join %s:%d: %s" % [target, port, error_string(err)])
+	spectator.requested = opts.get("watch", false)
+	var err := net.join(target, port, spectator.requested)
+	print("NET join %s:%d%s: %s" % [target, port, " to watch" if spectator.requested else "", error_string(err)])
 	if err != OK:
 		_show_connection_failure.call_deferred(HOST_UNREACHABLE_STATUS)
 		return
 	net.connection_failed.connect(_show_connection_failure.bind(HOST_UNREACHABLE_STATUS), CONNECT_DEFERRED)
 	auto_next = false
 	net.welcomed.connect(_on_assigned)
+	net.spectator_started.connect(adopt_host_rules)
 	var auto_ready: bool = opts.get("auto_ready", false)
 	var readied := [false]
 	net.lobby_received.connect(func(st):
@@ -888,7 +892,7 @@ func _show_connection_failure(status: String) -> void:
 ## #56: the host quit or dropped. Back to the menu saying why; a finished match keeps
 ## its game overview (the host leaving after the final whistle is normal).
 func _on_host_lost() -> void:
-	var launch := get_node_or_null("/root/Launch")
+	var launch := get_node_or_null("/root/Launch") if is_inside_tree() else null   # #895: Leave match closed it
 	if launch == null:
 		return
 	var over: bool = postgame != null or postgame_t >= 0.0
@@ -1017,8 +1021,12 @@ func in_lobby() -> bool:
 	if is_server():
 		return net.lobby_mode and lobby.phase == Lobby.Phase.LOBBY
 	if is_client():
-		return net.my_athlete < 0
+		return net.my_athlete < 0 and not net.watching
 	return false
+
+## #868: this client joined with Watch: no seat, no input, the broadcast camera (spectator.gd).
+func spectating() -> bool:
+	return is_client() and spectator.requested
 
 func lobby_key(keycode: int) -> void:
 	if is_client():
@@ -1080,14 +1088,18 @@ func _start_from_lobby() -> void:
 
 ## Client: server (re)assigned our athlete (join, position change, team swap).
 func _on_assigned(aid: int) -> void:
-	if net.host_size != match_size or net.host_mode != match_mode:
-		configure(net.host_size, "", net.host_mode)
+	adopt_host_rules()
 	my_id = aid
 	predictor = Predictor.new()
 	set_controlled(aid)
 	print("NET assigned athlete %d" % aid)
 	# Our look goes to the host; we only show it once the host echoes it back.
 	net.send_action({"a": "look", "look": profile.equipped})
+
+## Client: rebuild for the host's size and rules when its welcome says otherwise (seat or spectator).
+func adopt_host_rules() -> void:
+	if net.host_size != match_size or net.host_mode != match_mode:
+		configure(net.host_size, "", net.host_mode)
 
 ## Client: authoritative state in, then re-predict own athlete on top of it.
 func _on_snapshot(snap: Dictionary) -> void:
@@ -1100,7 +1112,7 @@ func _on_snapshot(snap: Dictionary) -> void:
 	latest_snap_tick = int(snap["t"])
 	latest_snap_at = Time.get_ticks_msec() / 1000.0
 	var me = world.get_athlete(my_id)
-	if me:
+	if me and not spectating():
 		predictor.reconcile(me, int(snap.get("ack", {}).get(my_id, 0)), world)
 	_apply_interpolation()   # others back on the delayed timeline before any frame draws the latest state
 
@@ -1113,15 +1125,15 @@ func _apply_interpolation() -> void:
 	var smp := interp.sample(interp.draw_time(latest_snap_tick, now - latest_snap_at, INTERP_DELAY))
 	var xy: PackedFloat32Array = smp["xy"]
 	for i in mini(world.athletes.size(), xy.size() / 2):
-		if i != my_id:
+		if i != my_id or spectating():   # a spectator predicts nobody: every athlete is the host's
 			world.athletes[i].position = Vector2(xy[i * 2], xy[i * 2 + 1])
 			Protocol.apply_athlete_state(world.athletes[i], smp["snap"], i)
-	if not world.ball.is_held_by(my_id):
+	if spectating() or not world.ball.is_held_by(my_id):
 		world.ball.position = smp["ball"]
 
 func _unhandled_input(e: InputEvent) -> void:
 	var launch := get_node_or_null("/root/Launch")
-	if in_lobby() or replay_active or (launch != null and launch.menu_open()):
+	if in_lobby() or replay_active or spectating() or (launch != null and launch.menu_open()):
 		return
 	if e is InputEventMouseMotion and taunt_wheel.open:
 		taunt_wheel.drag(e.relative)   # #139: the mouse picks a taunt; camera and aim hold still
@@ -1231,7 +1243,7 @@ func _on_world_event(n: String, d: Dictionary) -> void:
 		summary_lines = d.get("lines", []) if d.get("lines") is Array else []
 		potg = d.get("potg", []) if d.get("potg") is Array else []
 		team_totals = d.get("teams", []) if d.get("teams") is Array else []
-		var mine = d.get("mine", {}).get(my_id, []) if d.get("mine") is Dictionary else []
+		var mine = d.get("mine", {}).get(ctx.my_id, []) if d.get("mine") is Dictionary else []   # a spectator (#868) has none
 		my_summary = mine.map(func(l): return str(l)) if mine is Array else []
 		if is_client():
 			_queue_postgame()
@@ -1377,7 +1389,7 @@ func _update_fov(delta: float) -> void:
 	camera.fov = lerpf(camera.fov, aim_zoom_fov(), k)
 
 func can_pass() -> bool:
-	return world.can_throw(my_id)
+	return not spectating() and world.can_throw(my_id)
 
 func throw_pass() -> void:
 	if can_kick():
@@ -1425,6 +1437,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if replay_active:
 		replay_key(code)
 		return
+	if spectating():
+		return   # #868: a spectator's keys only open replays (V); Esc and Tab are handled elsewhere
 	match code:
 		KEY_SPACE:
 			# Offense snaps on one press. A set defender needs a double-tap to roam (#142).
@@ -1801,7 +1815,7 @@ func _process(delta: float) -> void:
 	var pov := pov_active()
 	if DisplayServer.get_name() != "headless":
 		var capture: bool = (world.phase == World.Phase.LIVE or pov or taunt_wheel.open) and not menu_open and not in_lobby() \
-			and not replay_active and not picking_play()
+			and not replay_active and not picking_play() and not spectating()
 		var mode := Input.MOUSE_MODE_CAPTURED if capture else Input.MOUSE_MODE_VISIBLE
 		if Input.mouse_mode != mode:
 			Input.mouse_mode = mode
@@ -1819,6 +1833,8 @@ func _process(delta: float) -> void:
 		_replay_cam_cut = true
 	if replay_active and replay_cam != REPLAY_CAMS.find("Player"):
 		_replay_camera(delta)
+	elif spectating():
+		spectator.place_camera(delta)   # #868: the live broadcast view
 	else:
 		_update_camera(delta)
 		_update_fov(delta)
@@ -1859,8 +1875,8 @@ func _process(delta: float) -> void:
 			return
 		var host_keys := LobbyControls.hint(lobby) if is_server() else ""
 		var role_key := "   [%s] preferred position" % Controls.hint("replay") if lobby.has_position_roles() else ""
-		var lobby_text := "PRIVATE MATCH LOBBY   Invite code: %s\n%s\n[%s] ready. Starts when everyone is ready.%s%s" % [
-			lobby.code, lobby.summary(true), Controls.hint("next"), role_key, host_keys]
+		var lobby_text := "PRIVATE MATCH LOBBY   Invite code: %s\n%s\n%s" % [lobby.code, lobby.summary(true), spectator.LOBBY_LINE
+			if spectating() else "[%s] ready. Starts when everyone is ready.%s%s" % [Controls.hint("next"), role_key, host_keys]]
 		if is_server() and lobby.notice != "":
 			lobby_text += "\n" + lobby.notice
 		if is_server() and port_mapping_notice != "":
