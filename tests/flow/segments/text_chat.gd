@@ -2,7 +2,7 @@ extends "res://tests/flow/segment.gd"
 ## #863: text chat through the real input path (Input.parse_input_event: Launch, the chat box, the
 ## component's and main.gd's key handlers). Y opens the box without typing a "y"; held W while
 ## typing writes "w" and doesn't move the live athlete (the same hold moves him once the box is
-## closed); a key rebound to an action (B as Snap) types its letter; Tab switches to all without the
+## closed); a key rebound to an action (P as Snap) types its letter; Tab switches to all without the
 ## scoreboard; Enter sends; Esc closes without the pause menu.
 
 const Controls := preload("res://src/ui/controls.gd")
@@ -20,7 +20,7 @@ func setup() -> void:
 	main.play_picker_open = false
 	previous_scene = main.get_tree().current_scene
 	main.get_tree().current_scene = main   # Launch handles keys as in a real match
-	main.get_node("/root/Launch")._xlate = Controls.translation({"snap": KEY_B})   # in memory only
+	main.get_node("/root/Launch")._xlate = Controls.translation({"snap": KEY_P})   # in memory only
 
 func steps() -> Array:
 	return [
@@ -35,15 +35,15 @@ func steps() -> Array:
 			typed_moved = _me().position.distance_to(start)
 			check(Input.is_key_pressed(KEY_W) and main.text_chat.box.text == "w", "the held W typed a w")
 			check(typed_moved < 0.05, "typing doesn't move the athlete (%.2f yd)" % typed_moved)
-			_press(KEY_B, "b")
-			_release(KEY_B)
-			check(main.text_chat.box.text == "wb" and main.world.phase == main.World.Phase.LIVE, "B (bound to Snap) types a b")
+			_press(KEY_P, "p")
+			_release(KEY_P)
+			check(main.text_chat.box.text == "wp" and main.world.phase == main.World.Phase.LIVE, "P (bound to Snap) types a p")
 			_press(KEY_TAB, "")
 			check(main.text_chat.to_all and not main.scoreboard_held, "Tab switches to all chat, no scoreboard")
 			_release(KEY_TAB)
 			_press(KEY_ENTER, "")
 			var sent: String = main.text_chat.lines[-1][0] if not main.text_chat.lines.is_empty() else ""
-			check(not main.text_chat.typing() and sent.begins_with("ALL · ") and sent.ends_with(": wb"), "Enter sends the line to all: " + sent)
+			check(not main.text_chat.typing() and sent.begins_with("ALL · ") and sent.ends_with(": wp"), "Enter sends the line to all: " + sent)
 			start = _me().position],
 		[46, func():
 			check(_me().position.distance_to(start) > 0.5, "the same held W moves him once the box is closed")
