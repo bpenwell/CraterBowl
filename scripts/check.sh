@@ -40,7 +40,7 @@ if [ "${1:-}" != "--fast" ]; then
   step smoke-timeout bash tests/smoke_flow_timeout_test.sh
   step smoke-cleanup bash tests/smoke_cleanup_test.sh
   step smoke ./scripts/smoke.sh
-  # Last: the longest stage. A visual case's check()s (copy, layout) run nowhere else (#232).
+  # Last: the longest stage. No earlier stage runs a visual case's check()s (copy, layout) (#232).
   if [ "${CHECK_VISUAL:-1}" = 0 ]; then skipped="CHECK_VISUAL=0"
   elif ! command -v xvfb-run >/dev/null; then skipped="no Xvfb"
   else
