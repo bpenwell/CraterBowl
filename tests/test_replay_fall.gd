@@ -236,6 +236,60 @@ func test_zero_hip_scale_still_draws() -> void:
 		assert_true(hips.determinant() > 0.0, "hips at scale %s are drawn" % scale)
 	assert_eq(ReplayFall.hips(Quaternion.IDENTITY, Vector3.ONE), Basis.IDENTITY, "a real scale is kept")
 
+## #888: falls_at looks only at the falls that start near `t` (binary search), and still finds what
+## a scan of every fall finds, at every quarter frame of a long match: blends in and out, cuts, the
+## longest fall, and a second fall that starts while another is showing.
+func test_falls_at_finds_what_a_scan_of_every_fall_does() -> void:
+	var r := Replay.new()
+	for n in 60:   # one every 50 frames, every 3rd one the longest there can be
+		var t := FallTrack.start(n % 5)
+		var length: int = [3, 40, FallTrack.LONGEST][n % 3]
+		var start := 100 + n * 50 + n % 4
+		FallTrack.add(t, start, _pose(0.5))
+		FallTrack.add(t, start + length, _pose(float(n % 2)))   # up at the end (pelvis 1 yd), or still down
+		r.falls.append(t)
+	var wrong := []
+	var two := 0
+	for q in (100 + 60 * 50 + FallTrack.LONGEST + 10) * 4:
+		var at := q / 4.0
+		var want := {}
+		for f in r.falls:
+			if FallTrack.weight(f, at) > 0.0:
+				want[f["id"]] = f
+		var got := r.falls_at(at)
+		if got.size() != want.size() or want.keys().any(func(id): return not is_same(got.get(id), want[id])):
+			wrong.append(at)
+		two += 1 if got.size() > 1 else 0
+	assert_eq(wrong.slice(0, 5), [], "falls_at differs from the scan at these frames (%d in all)" % wrong.size())
+	assert_true(two > 0, "some frames show two falls at once")
+
+## Recorded falls are in the order they start. A file's are sorted on load, whatever order it holds
+## them in, and a fall longer than LONGEST is dropped like any other that can't be played (#888).
+func test_loaded_falls_are_sorted_and_no_longer_than_any_recorded() -> void:
+	var s := _rec()
+	_frames(s[0], s[1], 3)
+	var late := _track()   # athlete 3, frames 10-14
+	var early := FallTrack.start(2)
+	FallTrack.add(early, 2, _pose(0.0))
+	FallTrack.add(early, 4, _pose(1.0))
+	var longest := FallTrack.start(1)
+	FallTrack.add(longest, 20, _pose(0.0))
+	FallTrack.add(longest, 20 + FallTrack.LONGEST, _pose(1.0))
+	var too_long := FallTrack.start(4)
+	FallTrack.add(too_long, 0, _pose(0.0))
+	FallTrack.add(too_long, FallTrack.LONGEST + 1, _pose(1.0))
+	var f := FileAccess.open_compressed(PATH, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	f.store_var({"version": Replay.VERSION, "meta": {}, "plays": [], "moves": [], "falls": [longest, late, too_long, early],
+		"frames": s[1].frames})
+	f.close()
+	var r := Replay.new()
+	assert_true(r.load_file(PATH))
+	assert_eq(r.falls.map(func(t): return t["id"]), [2, 3, 1], "by start, without the one longer than LONGEST")
+	assert_eq(r.falls_at(3.0).keys(), [2])
+	assert_eq(r.falls_at(12.0).keys(), [3])
+	assert_eq(r.falls_at(20.0 + FallTrack.LONGEST - 1).keys(), [1], "the longest one shows to its end")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
+
 ## Files from before v10 have no falls, celebrations or tail.
 func test_v7_file_has_no_falls_or_tail() -> void:
 	var s := _rec()
