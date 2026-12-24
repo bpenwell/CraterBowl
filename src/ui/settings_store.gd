@@ -19,13 +19,24 @@ const DISPLAY_MODES := {
 	"exclusive": {"label": "Exclusive fullscreen", "mode": Window.MODE_EXCLUSIVE_FULLSCREEN},
 	"windowed": {"label": "Windowed", "mode": Window.MODE_WINDOWED},
 }
+## #874: one Settings slider per audio bus (default_bus_layout.tres): [var, bus, label].
+## The var saves as audio/<var minus "_volume">; a file without the key keeps the default.
+const VOLUMES := [
+	["master_volume", "Master", "Master volume"],
+	["sfx_volume", "SFX", "Effects volume"],
+	["crowd_volume", "Crowd", "Crowd volume"],
+	["ui_volume", "UI", "UI volume"],
+]
 
 var player_name := ""            # "" = ask on first launch
 var display_mode := DEFAULT_DISPLAY_MODE
 var vsync := true
 var render_scale := 1.0          # 3D resolution scale (0.5..1.0)
 var max_fps := 0                 # 0 = unlimited
-var master_volume := 0.8         # 0..1 linear
+var master_volume := 0.8         # 0..1 linear, like every bus volume (VOLUMES)
+var sfx_volume := 1.0            # in-match cues (sfx.gd); 1.0 = the SFX bus at 0 dB, as before #874
+var crowd_volume := 1.0          # crowd reactions (#875)
+var ui_volume := 1.0             # menu and HUD sounds
 var music_volume := 0.7          # 0..1 linear, menu soundtrack
 var home_mode := ""              # last mode picked on the home screen's PLAY selector
 var bot_difficulty := "normal"   # #264: easy | normal | hard (difficulty_picker.gd)
@@ -53,7 +64,8 @@ func load_file(path: String = DEFAULT_PATH) -> void:
 	max_fps = int(cf.get_value("video", "max_fps", max_fps))
 	if not FPS_CAPS.has(max_fps):
 		max_fps = 0
-	master_volume = clampf(float(cf.get_value("audio", "master", master_volume)), 0.0, 1.0)
+	for v in VOLUMES:
+		set(v[0], clampf(float(cf.get_value("audio", v[0].trim_suffix("_volume"), get(v[0]))), 0.0, 1.0))
 	music_volume = clampf(float(cf.get_value("audio", "music", music_volume)), 0.0, 1.0)
 	home_mode = str(cf.get_value("player", "home_mode", home_mode))
 	bot_difficulty = str(cf.get_value("player", "bot_difficulty", bot_difficulty))
@@ -83,7 +95,8 @@ func save(path: String = DEFAULT_PATH) -> bool:
 	cf.set_value("video", "vsync", vsync)
 	cf.set_value("video", "render_scale", render_scale)
 	cf.set_value("video", "max_fps", max_fps)
-	cf.set_value("audio", "master", master_volume)
+	for v in VOLUMES:
+		cf.set_value("audio", v[0].trim_suffix("_volume"), get(v[0]))
 	cf.set_value("audio", "music", music_volume)
 	cf.set_value("player", "home_mode", home_mode)
 	cf.set_value("player", "bot_difficulty", bot_difficulty)
@@ -134,6 +147,8 @@ func apply(window: Window) -> void:
 	if window != null:
 		window.scaling_3d_scale = render_scale
 	Engine.max_fps = max_fps
-	var bus := AudioServer.get_bus_index("Master")
-	AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(master_volume, 0.0001)))
-	AudioServer.set_bus_mute(bus, master_volume <= 0.001)
+	for v in VOLUMES:
+		var bus := AudioServer.get_bus_index(v[1])
+		var lin: float = get(v[0])
+		AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(lin, 0.0001)))
+		AudioServer.set_bus_mute(bus, lin <= 0.001)

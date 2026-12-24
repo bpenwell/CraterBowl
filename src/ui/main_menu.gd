@@ -739,7 +739,7 @@ func _screen_settings() -> void:
 	_slider("Mouse sensitivity", s.mouse_sensitivity, Settings.SENS_MIN, Settings.SENS_MAX, 0.05, func(v): s.mouse_sensitivity = v; launch.save_settings(), "x").name = "MouseSensitivity"
 	_check("POV passer aiming (the QB aims over the shoulder)", s.pov_aim, func(v): s.pov_aim = v; launch.save_settings()).name = "PovAim"
 	content.add_child(UITheme.heading("Audio", 22, UITheme.CYAN))
-	_slider("Master volume", s.master_volume, 0.0, 1.0, 0.05, func(v): s.master_volume = v; launch.save_settings())
+	for v in Settings.VOLUMES: _slider(v[2], s.get(v[0]), 0.0, 1.0, 0.05, func(x): s.set(v[0], x); launch.save_settings()).name = "Volume_" + v[1]   # #874: apply() sets the bus live
 	_slider("Menu music", s.music_volume, 0.0, 1.0, 0.05, func(v): s.music_volume = v; music.set_volume(v); launch.save_settings())
 	content.add_child(UITheme.heading("Online", 22, UITheme.CYAN))
 	var mm := _line("Matchmaker address", s.matchmaker)
