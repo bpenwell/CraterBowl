@@ -45,7 +45,7 @@ func in_lobby() -> bool:
 	return _main.in_lobby()
 
 ## #868: this client joined with Watch and never takes a seat (components/spectator.gd). It is
-## true in the waiting lobby too; #869's camera controls gate on it.
+## true in the waiting lobby too. In the match main hands its keys to spectator.key() (#869 camera keys).
 func spectating() -> bool:
 	return _main.spectating()
 

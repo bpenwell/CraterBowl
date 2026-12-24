@@ -1440,8 +1440,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if replay_active:
 		replay_key(code)
 		return
-	if spectating():
-		return   # #868: a spectator's keys only open replays (V); Esc and Tab are handled elsewhere
+	if spectating() and spectator.key(code):
+		return   # #868: a spectator's keys only move the camera (#869) and open replays (V); Esc and Tab are elsewhere
 	match code:
 		KEY_SPACE:
 			# Offense snaps on one press. A set defender needs a double-tap to roam (#142).
