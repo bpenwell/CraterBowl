@@ -16,6 +16,9 @@ var _from := 0.0       # replay times as of the last two ticks: draw between the
 var _to := 0.0
 
 func on_configure() -> void:
+	for f in _falls.values():
+		if is_instance_valid(f):
+			f.stop()   # still recording into the old match's replay (#889)
 	_falls = {}   # they went with the old views
 	_rising = {}
 
