@@ -18,6 +18,9 @@ Only CC0 / permissive assets. Never use assets, names, UI or audio from Gridiron
 | Crowd bed (6 s seamless loop, 22.05 kHz mono) | `assets/sfx/crowd_bed.wav` | Synthesized for this project on 2026-12-23 by `tools/audio/crowd_bed.py` (Python stdlib only, seed 875: buzzy voices through vowel formants, a noise wash, a short comb "bowl" and a low-pass; no recordings or samples). Re-run it to rebuild the file byte for byte | Original to Crater Bowl | Stadium crowd bed and its big-play swells (#875, `src/game/components/crowd.gd`) |
 
 Original (made in this repo): stadium bowl/crowd/towers/arches/jumbotron geometry, turf/sky/ribbon/emblem shaders, helmet + facemask + pads, football, overlay.
+In-match sound effects: the play cues (whistle, clap, throw, catch, kick, tackle) are CC0 recordings and the
+big-event cues (incompletion, big hit, touchdown, interception, fumble, Chaosball explosion, #876) are original,
+synthesized by `tools/sfx/synth_cues.gd` and released CC0. Files, sources and recipes: `assets/sfx/CREDITS.md`.
 
 The opponent uniform is an original skinned model with its own padded jersey,
 gloves, pants, cleats, helmet and cage. Open `tools/characters/OpponentUniform.blend`
