@@ -119,6 +119,18 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   bats a throw over his head, an LB/CB picks a lob before turning to chase it. Bot receivers don't jump: a ball that high
   over a receiver is meant for someone deeper. No jumps for kicks (their catch ignores the jump), in Chaosball (walls
   bend the ball's path), or before the ball is catchable (`MIN_PASS_TRAVEL` from the throw).
+- **Reaching on a contested pass (#823, `src/sim/ai_reach.gd`):** bots hold the human's reach input (#821), so
+  `World` applies the same +`CATCH_REACH_BONUS` (0.5 yd) and 80 % run speed. A bot reaches when a spot on the
+  ball's path in the next `LEAD` (0.3 s) is contested: a receiver and a defender can both get a reaching hand on it
+  at that moment (1.7 yd; 2.05 yd for a defender, with `CONTEST_MARGIN`), projected from their full-speed run.
+  Only the bots whose automatic 1.2 yd won't get to it reach: one already on track keeps his speed, since the QB's
+  lead counts on it. A defender reaches only facing the throw; with his back to it he plays the receiver's hands.
+  No reach for kicks, in Chaosball, online (until humans can reach there, #822) or in practice:
+  `main.gd` sets `AI.reach_enabled` where a human can reach. Impact on all-bot play (2026-12-23, WSL headless): the
+  same snap with bot reach off and on, 3v3/5v5/7v7 x Easy/Normal/Hard, 60 snaps each: bots reached on 337 of 540 and
+  2 outcomes moved (a 3v3 breakup became a catch, another an interception). Whole 12-min Normal games
+  (`bot_stats.gd --reach=0|1`, 6 per row): 70.6 / 73.9 % completions, 43 / 39 INT, 10.56 / 10.61 yd/play, inside
+  game-to-game noise. The reach matters most against a human, whose ball a bot now contests 0.5 yd further out.
 
 ### Difficulty (#264)
 - **Where:** a **Bot level** row (Easy / Normal / Hard) on the menu's *Vs bots* screen and under *Private match*
@@ -251,6 +263,15 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 - Zone calls were added partly because deep passing was too easy against man-only bots.
 - The bot hot route (#482) reads the alignment a human QB sees rather than `defense_call()`: peeking at the call would
   make bots read blitzes no human could. Built-in blitzes used to show no look at all; since #674 they walk the LB up.
+- Bot reach (#823): what didn't work. Every bot within reach of a contested ball reaching (a receiver too, when
+  his automatic catch would do) cost receivers the step the QB's lead counted on: 7v7 Hard Slants v Cover 3 went
+  from 2 to 7 picks in 20. Calling any ball "contested" when a receiver and a defender could each touch it
+  somewhere on its path, rather than at the same spot and moment, made underneath defenders bat passes flying past
+  them to open receivers: 3v3 Cover 1 Mesh fell from 9 completions in 20 to 0. Letting a defender reach with his
+  back to the throw put trailing man defenders' hands on balls over their shoulder: 7v7 Normal Deep Shot v Cover 1
+  fell from 11 deep completions in 20 to 7, Normal v Hard Cover 1 threw 3 picks (ceiling 2). Projecting a reaching
+  bot from his slowed run flipped the call every tick (reach, speed up, drop it, slow down), so the check
+  projects his full-speed run.
 - Bot offense jumps were tried in #435 and dropped: receivers under a deep ball jumped and caught throws meant for the
   deeper receiver, which turned `test_base_zone_reduces_deep_completions_per_snap` red (Cover 2 3 vs legacy 1).
   In 180 all-bot passing plays the defense-only rule jumped 17 times and left completions, interceptions and
@@ -262,17 +283,18 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   `src/sim/ai_kick.gd` — punts, field goals and kickoffs: protection, the bot kick, coverage, returns, fair catch (#588).
   `src/sim/ai_hot_route.gd` — the bot QB's pre-snap blitz read and hot route (#482).
   `src/sim/ai_moves.gd` — the bot carrier's spin and dash, and a trailing bot team's late timeout (#208).
+  `src/sim/ai_reach.gd` — the bot reach on a contested pass (#823).
 - `src/sim/defensive_playbook.gd` — call catalog and `suggest`.
 - `src/sim/world.gd` — `man_assignments`, `defense_assignment`, `protection_target`, `run_block_assignments`.
 - `src/sim/roster.gd` — slot ownership; `src/game/main.gd` — `_step_authoritative` (snap delay, AI tick).
 - `src/sim/bot_difficulty.gd` — difficulty profiles; `src/ui/difficulty_picker.gd` — the menu's Bot level row.
 - `tools/bot_stats.gd`, `tools/play_stats.gd` — all-bot outcome stats. `bot_stats.gd -- --minutes=12 --size=5 --level=hard
-  --jam=1 --release=0` sets the field, the level and the press knobs (#35) and prints a `RAW` line of counts to sum across runs
+  --jam=1 --release=0` sets the field, the level and the press knobs (#35), `--reach=0` turns bot reach off (#823), and it prints a `RAW` line of counts to sum across runs
   (blocks, sacks and pancakes too; the `events` line has the contact-read mix as `read_TIE`, `read_BEAT`…, #840).
 - Tests: `tests/test_bot_difficulty.gd` (profiles, Normal bit-identical, win-rate ordering),
   `tests/flow/segments/bot_difficulty.gd` (menu pick → launch → Hard bots in a real match), `tests/visual/bot_difficulty_test.gd`
   (`bots-difficulty-hard`, `host-difficulty-hard`), `tests/test_bots.gd` (incl. a full all-bot game; `test_bot_jumps_to_contest_a_high_pass`,
-  `test_bot_skips_jumps_it_does_not_need`), `tests/visual/bot_jump_contest_test.gd` (`bot-jump-contest`), `tests/test_defensive_playbook.gd`, `tests/test_run_game.gd`,
+  `test_bot_skips_jumps_it_does_not_need`), `tests/visual/bot_jump_contest_test.gd` (`bot-jump-contest`), `tests/test_bot_reach.gd` (when bots reach, reach on/off comparisons, an all-bot game), `tests/visual/bot_reach_contest_test.gd` (`bot-reach-contest`), `tests/test_defensive_playbook.gd`, `tests/test_run_game.gd`,
   `tests/test_bot_hot_routes.gd` (blitz look or built-in blitz call → one hot route, base look → none), `tests/visual/bot_hot_route_test.gd` (`bot-hot-route-receiver`),
   `tests/test_chaos_scoring.gd` (`test_ai_passes_before_clock`), `tests/test_match_sizes.gd` (3v3/5v5 bot games),
   `tests/test_bot_moves.gd` (each move rule, yards against empty meters, all-bot games that spin, dash and call a late
