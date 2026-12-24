@@ -15,7 +15,7 @@ Measured numbers and when to call a run hung: "Gate runtimes" below. This is the
 | Rules/sim logic is right | `./scripts/test.sh` | ~1.5 min |
 | Nothing got slower (render budget + CPU medians) | `./scripts/perf.sh` | ~15s |
 | Scene boots clean + scripted play works | `./scripts/smoke.sh` (also runs net + mm) | ~3.5–4 min |
-| Networked behavior | `./scripts/net_test.sh` (host + client flow, then host-loss phases that SIGKILL a host with the client in the match, #56, and in a quiet lobby, #175, then a client forced to `--protocol-version=0` that must be refused with the version reason, #165, then `tests/net_late_join.gd`: one process, a bare client joins after the host called a custom play and defense and must resolve both, #513), `./scripts/mm_test.sh`, `./scripts/mm_coop_test.sh` (co-op vs bots host + matched client, #263, who then elect their QB and re-vote at halftime through `tests/qb_vote_client.gd`, #857); lobby seat cap: `godot --headless --path . -s res://tests/net_capacity.gd` (one process, host + 8 joiners; run by smoke.sh) | ~15s each |
+| Networked behavior | `./scripts/net_test.sh` (host + client flow, with a spectator game, `net_client.gd --watch`, in the lobby first that watches the start and leaves through the Esc menu, #868, then host-loss phases that SIGKILL a host with the client in the match, #56, and in a quiet lobby, #175, then a client forced to `--protocol-version=0` that must be refused with the version reason, #165, then `tests/net_late_join.gd`: one process, a bare client joins after the host called a custom play and defense and must resolve both, #513), `./scripts/mm_test.sh`, `./scripts/mm_coop_test.sh` (co-op vs bots host + matched client, #263, who then elect their QB and re-vote at halftime through `tests/qb_vote_client.gd`, #857); lobby seat cap: `godot --headless --path . -s res://tests/net_capacity.gd` (one process, host + 8 joiners; run by smoke.sh) | ~15s each |
 | **What it looks like** (visuals, HUD, camera, art) | `./scripts/shot.sh ...` then view the PNGs | ~30s |
 | **What changed visually** (PR evidence) | `./scripts/before_after.sh ...` then `./scripts/pr_evidence.sh <PR#> <out>` | ~1–4 min |
 
@@ -120,14 +120,19 @@ the host clears the peer input and the bot finishes the down.
 Its host-loss case SIGKILLs the host godot under `timeout` with `kill_tree` (`scripts/wait_lib.sh`): `pkill -9 -P` on
 Linux/WSL/CI, and `taskkill //F //T` on timeout's Windows pid (`/proc/<pid>/winpid`) under Git Bash,
 which ships no `pkill`. The old bare `pkill` failed there with "command not found", hidden by
-`2>/dev/null`, so the host never died and the case failed (#248). Every godot that `net_test.sh`,
-`mm_test.sh` and `mm_coop_test.sh` start ends with `kill_tree`, not a plain `kill`. Under Git Bash
+`2>/dev/null`, so the host never died and the case failed (#248). When these scripts stop a
+background godot themselves, they use `kill_tree`, not a plain `kill`: every `net_test.sh` host, and
+the matchmaker and both clients in `mm_test.sh` and `mm_coop_test.sh`. Under Git Bash
 a plain `kill` makes the native godot call `ExitProcess` from an injected thread, so C++ statics
 tear down under a live engine and the log fills with bogus `BUG: Unreferenced static string` /
-`Pages in use exist at exit` errors (#622). A godot that quits normally logs none of them. Because
-no killed godot runs engine teardown, `net_test.sh`, `mm_test.sh` and `mm_coop_test.sh` fail on any
-`ERROR:` line in any of their logs, host, client and matchmaker (#659): such a line was printed while
-the process was running. It also fails on Godot's `Sending N bytes unreliably which is
+`Pages in use exist at exit` errors (#622). A godot that quits normally logs none of them.
+`net_test.sh`'s clients and its one-process late-join and carrier-drop cases exit on their own (the
+host-loss clients run in the background, but quit once their host dies). `net_client.gd`,
+`net_duel_client.gd` and `net_carrier_drop.gd` stop their sounds first (`tests/audio_drain.gd`):
+one still playing at exit leaks in Godot 4.3's teardown and logs an `ERROR:` (#659). A killed godot
+runs no engine teardown and a clean exit logs no errors, so `net_test.sh`, `mm_test.sh` and
+`mm_coop_test.sh` fail on any `ERROR:` line in any of their logs, host, client and matchmaker
+(#659). `net_test.sh` also fails on Godot's `Sending N bytes unreliably which is
 above the MTU` warning in a host log (#645): a snapshot that big is split into ENet fragments. That
 warning only fires past 1392 bytes; the real limit (1364) is asserted by
 `test_protocol.gd::test_worst_case_snapshot_fits_one_enet_packet` (see netcode.md "Snapshot size").

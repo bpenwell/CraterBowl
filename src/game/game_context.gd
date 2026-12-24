@@ -20,10 +20,11 @@ var field:
 	get: return _main.field
 var views:
 	get: return _main.views
+## The local human's athlete and the one they steer; -1 for a spectator (#868), who has neither.
 var my_id: int:
-	get: return _main.my_id
+	get: return -1 if _main.spectating() else _main.my_id
 var controlled_id: int:
-	get: return _main.controlled_id
+	get: return -1 if _main.spectating() else _main.controlled_id
 var camera:
 	get: return _main.camera
 ## Line-play results that should remain readable when name tags share the screen.
@@ -42,6 +43,11 @@ var fd_marker: MeshInstance3D:
 
 func in_lobby() -> bool:
 	return _main.in_lobby()
+
+## #868: this client joined with Watch and never takes a seat (components/spectator.gd). It is
+## true in the waiting lobby too; #869's camera controls gate on it.
+func spectating() -> bool:
+	return _main.spectating()
 
 ## A snap is coming: pre-snap, and the match isn't over. Pre-snap prompts and art gate on this (#788).
 func awaiting_snap() -> bool:

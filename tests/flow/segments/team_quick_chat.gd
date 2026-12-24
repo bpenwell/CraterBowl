@@ -1,5 +1,5 @@
 extends "res://tests/flow/segment.gd"
-## #861: real keyboard, mouse and gamepad paths through the shared wheel.
+## #861: real keyboard, mouse and gamepad paths through the shared wheel. #892: LB + Back lets go of Low.
 
 var previous_scene: Node
 
@@ -35,6 +35,7 @@ func _open_pad() -> void:
 
 func _aim_pad() -> void:
 	check(main.taunt_wheel.is_quick_chat(), "LB + Back opens the team wheel")
+	check(not Input.is_key_pressed(KEY_C), "and doesn't hold LB's Low (#892)")
 	_axis(1.0)
 
 func _release_pad() -> void:
