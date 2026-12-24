@@ -51,6 +51,7 @@ Feature-level doc: how this works **today** on `main`. The in-match game is in t
 ## Distribution
 - `./scripts/export.sh [Linux|Windows|macOS]` builds `build/dist/CraterBowl-<VERSION>-{windows,linux,macos}.zip` (~30/24/50 MB). It syncs `VERSION` into `project.godot` + presets, then boot-checks the exported Linux binary (headless practice drill, version line).
   - Needs Godot 4.3 export templates in `~/.local/share/godot/export_templates/4.3.stable/`, from the official `Godot_v4.3-stable_export_templates.tpz` release asset.
+  - **Windows exe icon and version info** (#46): the Windows preset has `application/modify_resources` on and `application/icon` = `icon_512.png`, from which Godot builds the 16–256 px `.ico`. Godot 4.3 writes them with rcedit, which it runs through `wine` on Linux. `export.sh` downloads rcedit v2.0.0 (pinned sha256, cached in `~/.cache/crater-bowl/`) and points Godot's `export/windows/rcedit` and `wine` editor settings at it from a throwaway config dir, so your own editor settings stay as they are. Without wine it uses WSL interop (`scripts/wsl_exe.sh` runs the exe natively). It prints `WINDOWS ICON SET (rcedit)`, or a `WARN:` line, and the exe keeps Godot's default icon, when there is no wine and no WSL, or the download or rcedit fails. The window and taskbar icon at runtime come from `config/icon` either way. `tests/test_export_preset.gd` fails if the preset loses either setting.
 - Version: bump `VERSION` (semver). The menu shows it, and the game prints `Crater Bowl vX (OS)` at startup for bug reports.
 - `deploy/README-player.txt` ships inside each zip (how to host/join, ports, controls, data location).
 - **Matchmaker hosting:** `deploy/Dockerfile.matchmaker` (Docker) or `deploy/crater-bowl-mm.service` (systemd). Either runs the exported Linux binary with `--headless -- --matchmaker --port=24600` on UDP 24600. During a rollout append `--accept-versions=<old>` so players who haven't updated still queue, each version only with itself (#222).
@@ -65,7 +66,6 @@ Open owner decisions and known gaps moved to GitHub issues on 2026-11-25 (#1):
 - #49 Decide: storefront (itch.io first vs Steam)
 - #50 Decide: code signing / notarization
 - #32 B07 NAT relay for CGNAT/strict routers + hosted public matchmaker
-- #46 Windows exe icon (rcedit)
 - #24 C18 Guided tutorial
 - #25 C19 Accessibility & camera options
 - #22 C16 Audio foundation + live play feed (the menu soundtrack, simple in-match cues (#543) and SFX / Crowd / UI volume buses (#874) exist; no crowd sound yet)
