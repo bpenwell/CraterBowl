@@ -24,17 +24,17 @@ func _run() -> void:
 	for i in 3:
 		await process_frame
 
-	# No pad: Keyboard & mouse tab, Move / Ball / Line / Game sections, Gridiron default keys.
+	# No pad: Keyboard & mouse tab, Move / Ball / Line and team / Game sections, Gridiron default keys.
 	var help = await _open()
 	check(help.current_tab() == "keyboard", "no pad: keyboard tab opens (%s)" % help.current_tab())
 	check(not help.pages["gamepad"].visible, "no pad: gamepad section hidden")
 	var kb: Node = help.pages["keyboard"]
-	for s in ["Move", "Ball", "Line", "Game"]:
-		check(kb.get_node_or_null("Section_" + s) != null, "section %s present" % s)
+	for s in ["Move", "Ball", "Line and team", "Game"]:
+		check(kb.get_node_or_null("Section_" + s.replace(" ", "_")) != null, "section %s present" % s)
 	var shown: Dictionary = help.rows("keyboard")
 	var want := {"Dash": ["R"], "Timeout": ["T"], "Taunt": ["X"], "Low": ["C"], "Next play": ["ENTER"], "Spin": ["Q", "E"],
 		"Dive / tackle": ["F"], "Handoff": ["G"], "Move": ["W", "A", "S", "D"], "Sprint": ["SHIFT"],
-		"Snap": ["SPACE"], "Scoreboard": ["TAB"], "Replay": ["V"],
+		"Snap": ["SPACE"], "Scoreboard": ["TAB"], "Replay": ["V"], "Ping": ["B"],
 		"Throw": ["L-CLICK", "J"], "Grab": ["R-CLICK"], "Aim / look": ["MOUSE"], "Jump": ["SPACE"], "Zoom": ["WHEEL"]}
 	for label in want:
 		check(shown.get(label, []) == want[label], "%s shows %s (%s)" % [label, want[label], shown.get(label, "missing")])
