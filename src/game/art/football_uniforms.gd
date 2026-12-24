@@ -17,7 +17,7 @@ const OPEN_HELMET_OFFSET := Vector3(0.0, -0.106, -0.003)
 static var _opponent_mesh: Mesh
 static var _opponent_skin: Skin
 
-## `parent` is the Head bone follower itself (PlayerView._bone, bone_follow.gd), so the fit is in
+## `parent` is the Head bone follower itself (athlete_dress.gd bone(), bone_follow.gd), so the fit is in
 ## bone-space units and moves with the head in every clip.
 static func open_helmet(parent: Node3D) -> MeshInstance3D:
 	var gear := OPEN_HELMET.instantiate() as Node3D

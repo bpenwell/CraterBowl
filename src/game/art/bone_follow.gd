@@ -1,6 +1,6 @@
 extends Node3D
 ## Follows one bone of the Skeleton3D it hangs under, as BoneAttachment3D does (#913): the
-## helmet, numbers and pads ride on these (player.gd _bone).
+## helmet, numbers and pads ride on these (athlete_dress.gd bone()).
 ##
 ## Not BoneAttachment3D because the official Godot 4.3 release export templates are built with
 ## GCC LTO, which breaks equality of the engine's own callable_mp callables
