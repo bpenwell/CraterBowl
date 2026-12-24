@@ -12,6 +12,7 @@ const ReplayBits := preload("res://src/game/replay_bits.gd")
 const Replay := preload("res://src/sim/replay.gd")
 const Ball := preload("res://src/sim/ball.gd")
 const T := preload("res://src/sim/tuning.gd")
+const Look := preload("res://src/game/athlete_look.gd")
 const SETTLE := 0.75   # s for the pose blends (CARRY_K = 14/s) to finish
 
 var game
@@ -173,8 +174,8 @@ func _held_reach_part() -> void:
 	var wv = game.views[wr.id]
 	wv.rotation.y = PI   # facing the ball, as in _catch_part
 	await _replay_to(i, 20, wv, Vector3(-4.0, 0.8, 1.5))
-	var chest: Vector3 = wv.global_position + Vector3.UP * PlayerNode.CATCH_HEIGHT
-	var by_distance := clampf((PlayerNode.REACH_FAR - game.ball_view.global_position.distance_to(chest)) / (PlayerNode.REACH_FAR - PlayerNode.REACH_NEAR), 0.0, 1.0)
+	var chest: Vector3 = wv.global_position + Vector3.UP * Look.CATCH_HEIGHT
+	var by_distance := clampf((Look.REACH_FAR - game.ball_view.global_position.distance_to(chest)) / (Look.REACH_FAR - Look.REACH_NEAR), 0.0, 1.0)
 	check(wv.replay_flags & Replay.F_REACH != 0 and wv.replay_flags & Replay.F_CATCH == 0,
 		"the recording has the held reach, and the ball is outside the automatic catch window")
 	check(not wr.reaching, "live he isn't reaching")
