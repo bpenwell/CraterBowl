@@ -8,6 +8,23 @@ Machine for all entries so far: WSL2 Ubuntu 24.04, i7-11800H (16 threads), RTX 3
 
 ---
 
+## 2026-12-23 — replay falls: `falls_at` binary search (#888)
+
+WSL2 Ubuntu 24.04 on a Ryzen 9 5950X (not the i7 box above), Godot 4.3 headless, load average 10 to 13
+(a dozen agents shared the machine). Scratch bench: 120 falls of 60 samples, one every 300 frames, 3,000
+`falls_at` calls per round, 7 rounds, the old scan and the new search interleaved in the same process.
+
+| | old scan of every fall | binary search by start |
+|---|---:|---:|
+| median per call, 3 runs | 36.5 / 35.8 / 33.9 µs | 2.28 / 2.15 / 2.12 µs |
+
+It runs once per drawn frame while a replay shows, and the old cost grew with every tackle in the match.
+Save size didn't change and can't by pruning: the saved viewer plays every frame, so every fall is reachable.
+A 3-minute-quarter all-bot 7v7 match saved 1,463,636 B, of which 49 falls were 621,900 B compressed.
+Deduplicating samples wouldn't help: only 44 of 2,845 matched the one before.
+The suspected copy-on-write in `FallTrack.add` wasn't there. Godot 4.3 shares a packed array read out
+of a Dictionary, and 2,000 appends of 270 B took 1.1 ms (linear).
+
 ## 2026-12-13 — headless scene timing and CPU contention (#879)
 
 WSL2 on the i7-11800H, Godot 4.3 headless, clean `origin/main` at `3effdb4`.

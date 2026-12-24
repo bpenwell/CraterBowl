@@ -26,6 +26,7 @@ const PLACE := 16384.0                # int16s cover +-2 in steps of 0.06 mm
 const UNIT := 32767.0
 const BLEND := 3.0                    # frames of blend from the replay's own pose before a fall, and back after it
 const UP := 0.7                       # yd: a pelvis this high at the end means he's up, so blend out
+const LONGEST := 300                  # frames (10 s): a fall stops recording here, so showing() looks only near t (#888)
 
 static func start(id: int) -> Dictionary:
 	return {"id": id, "at": PackedInt32Array(), "data": PackedByteArray()}
@@ -45,12 +46,8 @@ static func add(track: Dictionary, frame: int, s: Dictionary) -> void:
 		var parts := [q.x, q.y, q.z, q.w]
 		for c in 4:
 			b.encode_s16(ROTS + i * 8 + c * 2, roundi(clampf(parts[c], -1.0, 1.0) * UNIT))
-	var data: PackedByteArray = track["data"]
-	data.append_array(b)
-	track["data"] = data
-	var at: PackedInt32Array = track["at"]
-	at.append(frame)
-	track["at"] = at
+	track["data"].append_array(b)   # in place (#888)
+	track["at"].append(frame)
 
 ## A track that can be played. Files can hold anything, so check every part of it.
 static func is_valid(t) -> bool:
@@ -58,7 +55,7 @@ static func is_valid(t) -> bool:
 		return false
 	var at: PackedInt32Array = t["at"]
 	var data: PackedByteArray = t["data"]
-	if at.is_empty() or at[0] < 0 or data.size() != at.size() * STRIDE:
+	if at.is_empty() or at[0] < 0 or data.size() != at.size() * STRIDE or at[at.size() - 1] - at[0] > LONGEST:
 		return false
 	for i in at.size():
 		if i > 0 and at[i] <= at[i - 1]:
@@ -68,13 +65,28 @@ static func is_valid(t) -> bool:
 				return false
 	return true
 
-## athlete id -> his track among `tracks` showing at frame `t` (fractional).
+## athlete id -> his track among `tracks` showing at frame `t` (fractional). `tracks` are in the
+## order they start and none is longer than LONGEST, so only those starting near `t` can show (#888).
 static func showing(tracks: Array, t: float) -> Dictionary:
 	var out := {}
-	for f in tracks:
-		if weight(f, t) > 0.0:
-			out[f["id"]] = f
+	var i := _first_starting(tracks, t - BLEND - LONGEST)
+	while i < tracks.size() and tracks[i]["at"][0] < t + BLEND:
+		if weight(tracks[i], t) > 0.0:
+			out[tracks[i]["id"]] = tracks[i]
+		i += 1
 	return out
+
+## The index of the first of `tracks` that starts at or after frame `t` (binary search).
+static func _first_starting(tracks: Array, t: float) -> int:
+	var lo := 0
+	var hi := tracks.size()
+	while lo < hi:
+		var mid := (lo + hi) >> 1
+		if tracks[mid]["at"][0] < t:
+			lo = mid + 1
+		else:
+			hi = mid
+	return lo
 
 ## How much of the fall shows at frame `t` (fractional): 1 from the first sample to the last. It
 ## blends in before the first. It blends out after the last only if he's up by then. A fall cut

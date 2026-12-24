@@ -62,6 +62,9 @@ func _record_drawn() -> void:
 	if _track.is_empty():
 		_track = FallTrack.start(id)
 		_replay.falls.append(_track)
+	elif frame - _track["at"][0] > FallTrack.LONGEST:   # no fall is this long; FallTrack.showing relies on it (#888)
+		stop()
+		return
 	var sk: Skeleton3D = view._skel
 	var places: Array[Vector3] = []
 	var rots: Array[Quaternion] = []

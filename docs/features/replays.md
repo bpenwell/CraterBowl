@@ -125,6 +125,11 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   into the old replay, so his next fall records (#889). It blends in over the 3 frames before contact, and out
   over the 3 frames after the fall if he is up. A play with no recorded fall looks as it did before v10. While it shows
   one, the view's `replay_falling` is set, so `components/body_spacing.gd` leaves that body alone as it does a live fall.
+- Every fall is kept, because the saved viewer plays every frame of the match (#888). In a 3-minute-quarter all-bot
+  7v7 match, 49 falls took 622 KB of a 1.46 MB file (42%), 44 to 60 frames each (2026-12-23, WSL2, headless).
+  A fall stops recording after `FallTrack.LONGEST` (300 frames, 10 s), and `load_file` drops a longer one and sorts
+  the rest by start. That lets `Replay.falls_at` binary-search the falls that start near the time instead of
+  checking all of them.
 - Flags (`Replay.F_*` bits) drive the replayed view's clips and poses (`src/game/replay_anim.gd` `choose`, called by `player.gd` `_choose_replay_anim`; `replay_anim.gd` `place` takes each recorded frame), never the live sim:
   - 1 diving, 2 grounded: the dive and lying clips
   - 4 pushing in a block (engaged, below `PUSH_MAX_SPEED` in the sim): the upper-body push, and a backpedal when driven back (#374)

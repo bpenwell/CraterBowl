@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # The one gate. Run before every commit that touches code.
-#   ./scripts/check.sh          full: lint + unit + perf + smoke (flow, net, matchmaking)
+#   ./scripts/check.sh          full: lint + unit + perf + smoke (flow, net, matchmaking) + visual
 #   ./scripts/check.sh --fast   lint + unit + perf (what the pre-commit hook runs)
+# visual is scripts/visual_test.sh (tests/visual) and needs xvfb-run. Without it, or with CHECK_VISUAL=0
+# (CI's check job: its visual shards run the suite), it says VISUAL SKIPPED and so does the last line (#232).
 # Runtimes drift with machine load, so they live in docs/TESTING.md, not here.
 # Never opens a window. See docs/TESTING.md.
 set -uo pipefail
@@ -38,5 +40,15 @@ if [ "${1:-}" != "--fast" ]; then
   step smoke-timeout bash tests/smoke_flow_timeout_test.sh
   step smoke-cleanup bash tests/smoke_cleanup_test.sh
   step smoke ./scripts/smoke.sh
+  # Last: the longest stage. No earlier stage runs a visual case's check()s (copy, layout) (#232).
+  if [ "${CHECK_VISUAL:-1}" = 0 ]; then skipped="CHECK_VISUAL=0"
+  elif ! command -v xvfb-run >/dev/null; then skipped="no Xvfb"
+  else
+    export VISUAL_OUTPUT="${VISUAL_OUTPUT:-$XDG_DATA_HOME/visual}"   # ~200 PNGs: gone with the temp dir
+    step visual ./scripts/visual_test.sh
+  fi
+  [ -z "${skipped:-}" ] || echo "== visual
+   VISUAL SKIPPED ($skipped): tests/visual did not run, so its check()s are not covered here. CI's visual
+   jobs run it; locally, ./scripts/visual_test.sh where Xvfb exists (docs/TESTING.md)."
 fi
-echo "CHECK PASS ($(( $(date +%s) - start ))s${1:+ $1})"
+echo "CHECK PASS ($(( $(date +%s) - start ))s${1:+ $1}${skipped:+, visual skipped: $skipped})"
