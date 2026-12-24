@@ -80,6 +80,8 @@ Every unit of work, whether a loop iteration, a bug fix or a perf pass, has the 
 2. **Define done first.** Write acceptance criteria as testable statements in the issue (Scope / Accept).
 3. **Smallest complete change.** One item per loop. Rules in `src/sim`, visuals in `src/game`.
 4. **Gate.** `./scripts/check.sh` must print `CHECK PASS`. Add tests for every criterion *before* calling it done.
+   Without Xvfb it ends `visual skipped: no Xvfb`: then `tests/visual` (copy and layout `check()`s) ran nowhere but
+   CI's visual jobs, so the PR isn't green until they are (#232).
 5. **Look** at visual changes with `./scripts/shot.sh` and actually view the PNGs; for the PR, capture before/after pairs with `./scripts/before_after.sh`.
 6. **Record.** Docs that own what you changed (below), the PR description (what, why, tests, follow-up issues), and the issue itself (link the PR or narrow it).
 7. **Ship a PR** (see Shipping above): commit your own files on your branch, check `git show --stat`, push, and `gh pr create`. Never commit to `main` and never merge.
@@ -95,12 +97,12 @@ Full guide: `docs/TESTING.md`.
 
 | Command | What | Time |
 |---|---|---|
-| `./scripts/check.sh` | **the gate**: lint + unit + perf + smoke, fail-fast | about 5–6 min (`docs/TESTING.md` "Gate runtimes") |
+| `./scripts/check.sh` | **the gate**: lint + unit + perf + smoke, then `visual_test.sh` where Xvfb exists (else it says `VISUAL SKIPPED`), fail-fast | about 5–6 min without Xvfb (`docs/TESTING.md` "Gate runtimes") |
 | `./scripts/check.sh --fast` | lint + unit + perf (the pre-commit hook) | about 2–3 min |
 | `./scripts/test.sh` | unit tests `tests/test_*.gd` (incl. determinism) | about 10 s |
 | `./scripts/smoke.sh` | headless boot + `game_flow.gd` + `menu_flow.gd` + net + matchmaking | 2–3 min |
 | `./scripts/shot.sh --frames=60,200 --snap=100` | real-renderer PNGs via Xvfb. **View them.** | about 30 s |
-| `./scripts/visual_test.sh` | rendered integration tests in `tests/visual/` (what CI runs). Linux/WSL only | about 2.5 min |
+| `./scripts/visual_test.sh` | rendered integration tests in `tests/visual/` (what CI runs). Linux/WSL with Xvfb only | about 40 min for all ~200 cases at CI speed; name cases to run a few (about 10 s each) |
 | `./scripts/before_after.sh menu` (or `shot NAME ...`, `visual CASE`, `potg`) | same capture on `origin/main` and your tree, side by side: the PR's visual evidence | 1–4 min |
 
 - New player-facing behavior gets a game_flow segment (`tests/flow/segments/<name>.gd`), driven through the
