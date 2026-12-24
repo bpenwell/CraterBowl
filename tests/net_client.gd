@@ -53,6 +53,8 @@ var quarter_clock_seen := false
 var pass_marker_off_in_lobby := false
 var opponent_names_off_in_lobby := false   # #505
 var role_preference_seen := false
+var seat_seen := false        # #856: the client's F key took HOME QB/LB and the host echoed it
+var seat_returned := false    # then back to Auto, so kickoff seats it as before
 var mercy_in_lobby := false
 var lobby_code := ""
 var lead_samples := 0
@@ -178,6 +180,15 @@ func _on_lobby(st: Dictionary) -> void:
 		var me: Dictionary = players.get(main.net.api.get_unique_id(), {})
 		if me.get("role_preference") == "QB":
 			role_preference_seen = main.lobby.summary(true).contains("%s (QB)" % me["name"])
+			main.lobby_key(KEY_F)   # #856: the host is on Auto, so the first open seat is HOME QB/LB
+	elif role_preference_seen and not seat_returned and st.get("phase", 1) == 0:
+		var me_id: int = main.net.api.get_unique_id()
+		var me: Dictionary = st.get("players", {}).get(me_id, {})
+		if not seat_seen and me.get("seat") == 0:
+			seat_seen = main.LobbySeats.text(main.lobby, me_id).contains("HOME seats | QB/LB: %s · WR/CB 1: open" % me["name"])
+			main.net.send_lobby_action({"a": "slot", "s": -1})
+		elif seat_seen and me.get("seat") == -1:
+			seat_returned = true
 			main.lobby_key(KEY_ENTER)
 
 func _connect_spectator() -> void:
@@ -357,6 +368,7 @@ func _physics_process(_dt: float) -> bool:
 		check(opponent_names_off_in_lobby and _names_shown(true) == 0 and _names_shown(false) > 0,
 			"host O hides opponents' names on the client; teammates' still show (#505)")
 		check(role_preference_seen, "the host echoed the client's QB preference before ready")
+		check(seat_seen and seat_returned, "the client's F key picked HOME QB/LB, its lobby listed it, and Auto gave it back (#856)")
 		check(mercy_in_lobby and main.series.mercy_enabled, "host R enables the mercy rule in the lobby and the live snapshot")
 		check(aid >= 0, "readied up -> match started -> welcomed with athlete %d" % aid)
 		check(first_team == 1, "joiner initially placed on the opponent team")

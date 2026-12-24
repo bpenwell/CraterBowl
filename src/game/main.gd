@@ -24,6 +24,7 @@ const MatchConfig := preload("res://src/sim/match_config.gd")
 const MatchInput := preload("res://src/game/match_input.gd")
 const Lobby := preload("res://src/net/lobby.gd")
 const LobbyControls := preload("res://src/game/lobby_controls.gd")
+const LobbySeats := preload("res://src/net/lobby_seats.gd")   # private seat picks (#856)
 const Drills := preload("res://src/sim/drills.gd")
 const CatchDuel := preload("res://src/sim/catch_duel.gd")   # 1v1 Catching (#23), practice kind "duel"
 const Stats := preload("res://src/sim/stats.gd")
@@ -1025,6 +1026,8 @@ func lobby_key(keycode: int) -> void:
 			net.send_lobby_action({"a": "ready"})
 		elif keycode == KEY_V and lobby.has_position_roles():
 			net.send_lobby_action({"a": "role_next"})
+		elif keycode == KEY_F and LobbySeats.enabled(lobby):
+			net.send_lobby_action({"a": "slot", "s": LobbySeats.next_open(lobby, net.api.get_unique_id())})
 		return
 	if LobbyControls.apply(lobby, LOCAL_PLAYER, keycode):
 		net.broadcast_lobby(lobby.to_dict())
@@ -1036,6 +1039,7 @@ func _step_lobby() -> void:
 		match la[1].get("a", ""):
 			"ready": changed = lobby.toggle_ready(la[0]) or changed
 			"role_next": changed = lobby.cycle_role_preference(la[0]) or changed
+			"slot": changed = LobbySeats.request(lobby, la[0], la[1].get("s")) or changed
 			"name": changed = lobby.set_name(la[0], str(la[1].get("n", ""))) or changed
 			"seat": peer_seats[la[0]] = str(la[1].get("s", "")).left(32)
 			"id":
@@ -1055,6 +1059,10 @@ func _start_from_lobby() -> void:
 	series.clock.reset()
 	net.match_size = match_size
 	net.match_mode = match_mode
+	var picks := LobbySeats.claim(lobby, roster, LOCAL_PLAYER)   # private seat picks first (#856)
+	if roster.athlete_of(LOCAL_PLAYER) != my_id:
+		my_id = roster.athlete_of(LOCAL_PLAYER)
+		set_controlled(my_id)
 	# Queue match: seat everyone on the matchmaker's team, by seat token (name only for
 	# older clients that sent none). Two players can share a display name (#59).
 	var host_team := Matchmaker.drafted_team(seat_token, lobby.players[LOCAL_PLAYER]["name"], pending_seats, pending_teams)
@@ -1065,7 +1073,7 @@ func _start_from_lobby() -> void:
 		if id == LOCAL_PLAYER:
 			continue
 		var t := Matchmaker.drafted_team(str(peer_seats.get(id, "")), lobby.players[id]["name"], pending_seats, pending_teams)
-		var aid: int = drill.get("rival") if drill != null else (roster.auto_assign_team(id, t) if t >= 0 else roster.auto_assign(id))   # #698
+		var aid: int = picks[id] if picks.has(id) else (drill.get("rival") if drill != null else (roster.auto_assign_team(id, t) if t >= 0 else roster.auto_assign(id)))   # #698, #856
 		if aid >= 0:
 			net.set_assignment(id, aid)
 	net.broadcast_lobby(lobby.to_dict())
@@ -1857,8 +1865,10 @@ func _process(delta: float) -> void:
 			return
 		var host_keys := LobbyControls.hint(lobby) if is_server() else ""
 		var role_key := "   [%s] preferred position" % Controls.hint("replay") if lobby.has_position_roles() else ""
-		var lobby_text := "PRIVATE MATCH LOBBY   Invite code: %s\n%s\n[%s] ready. Starts when everyone is ready.%s%s" % [
-			lobby.code, lobby.summary(true), Controls.hint("next"), role_key, host_keys]
+		role_key += "   [%s] pick a seat" % Controls.hint("tackle") if LobbySeats.enabled(lobby) else ""
+		var seats := LobbySeats.text(lobby, LOCAL_PLAYER if is_server() else net.api.get_unique_id())
+		var lobby_text := "PRIVATE MATCH LOBBY   Invite code: %s\n%s%s\n[%s] ready. Starts when everyone is ready.%s%s" % [
+			lobby.code, lobby.summary(true), seats, Controls.hint("next"), role_key, host_keys]
 		if is_server() and lobby.notice != "":
 			lobby_text += "\n" + lobby.notice
 		if is_server() and port_mapping_notice != "":

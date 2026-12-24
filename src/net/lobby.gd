@@ -10,6 +10,7 @@ const QUARTER_MINUTES := [1.0, 2.0, 2.5, 3.0]
 const DEFAULT_QUARTER_MINUTES := 2.5
 const MatchConfig := preload("res://src/sim/match_config.gd")
 const Roster := preload("res://src/sim/roster.gd")
+const LobbySeats := preload("res://src/net/lobby_seats.gd")   # private seat picks (#856)
 const ANY_ROLE := "Any"
 ## The host's [M] cycles these. "duel" is 1v1 Catching (#698, src/sim/catch_duel.gd): two players.
 const MODES := ["classic", "chaosball", "duel"]
@@ -20,7 +21,7 @@ var host_id := 1
 var code := ""
 var settings := {"size": 7, "mode": "classic", "quarters": true, "quarter_minutes": DEFAULT_QUARTER_MINUTES,
 	"pass_marker": true, "opponent_names": true, "mercy": false}
-var players := {}   # id -> {"name": String, "ready": bool, "role_preference": String}
+var players := {}   # id -> {"name": String, "ready": bool, "role_preference": String, "seat": int (#856)}
 var expected := 0   # queue matches: auto-start only once this many players are present
 var notice := ""    # host-facing: why the last settings change was refused ("" = none)
 
@@ -42,7 +43,7 @@ func full_reason() -> String:
 func add(id: int, name: String = "") -> void:
 	if not players.has(id):
 		players[id] = {"name": name if name != "" else "Player %d" % (players.size() + 1),
-			"ready": false, "role_preference": ANY_ROLE}
+			"ready": false, "role_preference": ANY_ROLE, "seat": LobbySeats.AUTO}
 
 func remove(id: int) -> void:
 	players.erase(id)
@@ -96,6 +97,7 @@ func _clear_unavailable_roles() -> void:
 		var role = p.get("role_preference")
 		if not (role is String and role in options):
 			p["role_preference"] = ANY_ROLE
+	LobbySeats.clear_unavailable(self)
 
 ## Host-only, lobby-only, validated.
 ## Shrinking below the players already present is refused (nobody gets kicked); `notice` says why.
