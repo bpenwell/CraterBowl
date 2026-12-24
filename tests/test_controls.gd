@@ -19,7 +19,7 @@ func test_default_keys_match_gridiron() -> void:
 		"sprint": KEY_SHIFT, "snap": KEY_SPACE, "throw": KEY_J, "lob": KEY_CTRL,
 		"tackle": KEY_F, "spin_left": KEY_Q, "spin_right": KEY_E,
 		"dash": KEY_R, "handoff": KEY_G, "pitch": KEY_H, "timeout": KEY_T, "spike": KEY_L, "kneel": KEY_N,
-		"low": KEY_C, "taunt": KEY_X, "quick_chat": KEY_U,
+		"low": KEY_C, "taunt": KEY_X, "quick_chat": KEY_U, "ping": KEY_B,
 		"scoreboard": KEY_TAB, "next": KEY_ENTER, "replay": KEY_V, "try1": KEY_1, "try2": KEY_2,
 		"kick_call": KEY_K, "motion": KEY_Z,
 	}
@@ -92,7 +92,7 @@ static func _headings(sections: Array) -> Array:
 	return sections.map(func(s): return s[0])
 
 func test_controls_page_sections_short_and_small() -> void:
-	assert_eq(_headings(Controls.page("keyboard", {})), ["Move", "Ball", "Line", "Game"], "keyboard sections")
+	assert_eq(_headings(Controls.page("keyboard", {})), ["Move", "Ball", "Line and team", "Game"], "keyboard sections")
 	assert_eq(_headings(Controls.page("gamepad", {})), ["Move", "Ball", "Line and team", "Game", "Before the snap"], "gamepad sections")
 	for which in ["keyboard", "more", "gamepad"]:
 		for s in Controls.page(which, {}):
@@ -281,6 +281,12 @@ func test_migration_v6_keeps_a_custom_binding_on_u() -> void:
 	assert_eq(Controls.key_for("snap", clash), KEY_U, "the player's existing U action stays")
 	assert_eq(Controls.key_for("quick_chat", clash), KEY_NONE, "quick chat stays unbound until the player picks a key")
 
+## #862: the team ping takes B on an old save unless the player already put an action there.
+func test_migration_v7_adds_ping_on_b() -> void:
+	assert_eq(Controls.key_for("ping", Controls.migrate_bindings({}, 7)), KEY_B, "new default for an unused B")
+	var clash := Controls.migrate_bindings({"snap": KEY_B}, 7)
+	assert_eq([Controls.key_for("snap", clash), Controls.key_for("ping", clash)], [KEY_B, KEY_NONE], "B taken: ping unbound")
+
 ## #207: the pad had no free buttons for timeout, kick call, taunt and scoreboard, so they are
 ## RB (Lob) + d-pad chords; #697: spike / kneel are LB (Low) + D-Left / D-Right; #348: motion is
 ## LB + D-Up. Hints and the
@@ -288,7 +294,7 @@ func test_migration_v6_keeps_a_custom_binding_on_u() -> void:
 ## action has a pad input.
 func test_pad_chords_cover_the_missing_actions() -> void:
 	var want := {"timeout": "RB+D-Up", "kick_call": "RB+D-Right", "taunt": "RB+D-Down", "scoreboard": "RB+D-Left",
-		"spike": "LB+D-Left", "kneel": "LB+D-Right", "motion": "LB+D-Up", "quick_chat": "LB+Back"}
+		"spike": "LB+D-Left", "kneel": "LB+D-Right", "motion": "LB+D-Up", "quick_chat": "LB+Back", "ping": "RB+Back"}
 	for action in want:
 		assert_eq(Controls.pad_inputs(action), [want[action]], "%s on the pad" % action)
 		assert_eq(Controls.hint(action, {}, true), want[action], "%s hint names the chord" % action)

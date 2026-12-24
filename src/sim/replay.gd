@@ -484,6 +484,7 @@ func load_file(path: String) -> bool:
 	var tracks = d.get("falls")
 	falls = tracks.filter(func(f): return FallTrack.is_valid(f) and f["id"] >= 0 and f["id"] < athlete_count()) \
 		if tracks is Array else []
+	falls.sort_custom(func(a, b): return a["at"][0] < b["at"][0])   # FallTrack.showing looks them up by start (#888)
 	meta = d.get("meta", {})
 	time = 0.0
 	stop_at = -1.0

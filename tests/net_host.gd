@@ -41,6 +41,8 @@ func _physics_process(dt: float) -> bool:
 		for peer in main.peer_installs:
 			print("NET host got install id %s" % main.peer_installs[peer])
 	if main.world.phase == main.World.Phase.LIVE:
+		if not saw_live:   # #862: the joiner is on the other team, so it must never get this (net_client.gd checks)
+			assert(main.team_ping.relay(main.my_id, -1, Vector2(10, 30)), "the host's own ping is accepted")
 		saw_live = true
 		if not threw_opening_pass and main.world.ball.is_held_by(main.my_id):
 			_throw_opening_pass()
