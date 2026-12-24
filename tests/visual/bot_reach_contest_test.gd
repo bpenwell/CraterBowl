@@ -5,6 +5,8 @@ extends "res://tests/visual/harness.gd"
 ## the game's own. The WR stands 1.5 yd left of the ball's line and the CB 1.7 yd right of it, facing
 ## the throw: neither touches it with automatic reach (1.2 yd). The capture comes a fixed number of
 ## ticks after both start reaching (frames counted from the throw, no wall clock; the camera is fixed).
+## Each tick renders, as main's physics tick does, and the capture first checks that both views stand
+## at their sim spots, in frame (#920: without the render the views stayed off screen).
 
 const Athlete := preload("res://src/sim/athlete.gd")
 const Tick := preload("res://src/sim/tick.gd")
