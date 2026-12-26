@@ -60,23 +60,28 @@ func _process(delta: float) -> void:
 	if carrier_id >= 0 and carrier_id < views.size() and views[carrier_id].is_visible_in_tree():
 		carrier = Layout.carrier_rect(camera, _feet(views[carrier_id]))
 	var screen := viewport.get_visible_rect()
-	_reserve_contact_cues(camera, screen)
+	_reserve_line_feedback(camera, screen)
 	if _highlighted >= 0 and _highlighted < views.size():
 		_place(_labels[_highlighted], views[_highlighted], camera, carrier, screen)
 	for i in views.size():
 		if i != _highlighted:
 			_place(_labels[i], views[i], camera, carrier, screen)
 
-func _reserve_contact_cues(camera: Camera3D, screen: Rect2) -> void:
+func _reserve_line_feedback(camera: Camera3D, screen: Rect2) -> void:
 	var cues: Array = ctx.contact_cues
-	var capacity := _labels.size() + cues.size()
+	var bars: Array = ctx.leverage_bars
+	var capacity := _labels.size() + cues.size() + bars.size()
 	if _placed.size() < capacity:
 		_placed.resize(capacity)
 	_placed_count = 0
-	for cue: Label3D in cues:
-		if not cue.is_visible_in_tree() or camera.is_position_behind(cue.global_position):
+	_reserve_billboards(cues, camera, screen)
+	_reserve_billboards(bars, camera, screen)
+
+func _reserve_billboards(items: Array, camera: Camera3D, screen: Rect2) -> void:
+	for billboard: VisualInstance3D in items:
+		if not billboard.is_visible_in_tree() or camera.is_position_behind(billboard.global_position):
 			continue
-		var bounds := CueLayout.screen_bounds(cue, camera)
+		var bounds := CueLayout.screen_bounds(billboard, camera)
 		if bounds.has_area() and screen.intersects(bounds):
 			_placed[_placed_count] = bounds
 			_placed_count += 1

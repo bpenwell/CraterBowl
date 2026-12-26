@@ -33,5 +33,14 @@ func test_name_clears_the_contact_cue_and_returns_when_it_expires() -> void:
 	assert_true(not raised.grow(Layout.OUTLINE).intersects(cue), "reserve room for the outline")
 	assert_eq(Layout.clear_placed(anchor, occupied, 0), anchor, "an expired cue leaves the name at its anchor")
 
+func test_name_clears_both_the_leverage_bar_and_cue() -> void:
+	var anchor := Rect2(100, 100, 40, 16)
+	var bar := Rect2(96, 105, 48, 8)
+	var cue := Rect2(106, 77, 30, 18)
+	var occupied: Array[Rect2] = [cue, bar]
+	var raised := Layout.clear_placed(anchor, occupied, occupied.size()).grow(Layout.OUTLINE)
+	assert_true(not raised.intersects(bar), "the name clears the leverage bar")
+	assert_true(not raised.intersects(cue), "moving above the bar also clears the cue above it")
+
 func test_unheld_ball_does_not_create_a_screen_obstacle() -> void:
 	assert_true(Layout.can_show(Rect2(30, 30, 40, 18), Rect2(), Rect2(0, 0, 640, 360)))

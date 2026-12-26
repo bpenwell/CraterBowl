@@ -1,5 +1,5 @@
 extends "res://tests/visual/harness.gd"
-## #828: a real Grab in 7v7 shows the name and contact result without overlapping.
+## #828 and #830: the athlete name clears contact cues and leverage bars from a real 7v7 Grab.
 
 const Tick := preload("res://src/sim/tick.gd")
 const CueLayout := preload("res://src/game/contact_cue_layout.gd")
@@ -49,7 +49,9 @@ func _run() -> void:
 		await process_frame
 	var tag := game.get_node_or_null("AthleteNameplates/Overlay/Name%d" % blocker.id) as Label
 	var cue: Label3D = game.line_hud.labels[0]
+	var bar: MeshInstance3D = game.line_hud.bars[0]
 	check(cue.visible and cue.text == "TIE", "the pair shows the live TIE result")
+	check(bar.visible, "the pair shows its leverage bar")
 	check(tag != null and tag.is_visible_in_tree(), "the blocker's name is visible")
 	var cue_rect := CueLayout.screen_bounds(cue, camera)
 	var with_cue := tag.position.y if tag != null else 0.0
@@ -60,9 +62,29 @@ func _run() -> void:
 	for frame in 3:
 		await process_frame
 	check(not cue.visible, "the expired cue is hidden")
-	check(tag != null and tag.is_visible_in_tree() and tag.position.y > with_cue + 3.0, "the name returns to its usual height")
+	check(tag != null and tag.is_visible_in_tree() and tag.position.y > with_cue + 3.0, "the name moves down after the cue expires")
+	check(bar.visible, "the leverage bar stays visible after the cue expires")
+	check(tag != null and not tag.get_global_rect().grow(3.0).intersects(_bar_bounds(bar, camera)),
+		"the name and outline clear the remaining bar")
+	var with_bar := tag.position.y if tag != null else 0.0
 	await capture("nameplate-contact-expired")
+
+	game._physics_process(Tick.DT)   # Grab is released, so the block and bar clear on this tick.
+	for frame in 3:
+		await process_frame
+	check(not bar.visible, "releasing Grab clears the bar")
+	check(tag != null and tag.is_visible_in_tree() and tag.position.y > with_bar + 3.0,
+		"the name returns to its usual height after the bar clears")
+	await capture("nameplate-feedback-cleared")
 	finish()
+
+func _bar_bounds(bar: MeshInstance3D, camera: Camera3D) -> Rect2:
+	var size := (bar.mesh as QuadMesh).size
+	var across := camera.global_basis.x * size.x * 0.5
+	var up := camera.global_basis.y * size.y * 0.5
+	var top_left := camera.unproject_position(bar.global_position - across + up)
+	var bottom_right := camera.unproject_position(bar.global_position + across - up)
+	return Rect2(top_left, bottom_right - top_left)
 
 func _grab(held: bool) -> void:
 	var event := InputEventMouseButton.new()

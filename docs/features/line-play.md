@@ -151,7 +151,8 @@ and the pair's movement; the numbers live in `LinePlay` (`hold`, `drive`, `bar_b
   leads the pair's `leverage`, in that side's team colour, and each end carries a dim cap in its team's colour.
   **Your team's end is always on the right**, so "filling right" means your side is winning; a spectator sees the
   blocker's end on the right. Shader `src/game/art/leverage_bar.gdshader`; uniforms are pushed only when the
-  (quantised) value or colours change.
+  (quantised) value or colours change. Nearby athlete names clear the active bar and return to their
+  normal position after it disappears (#830).
 - **Contact cue**: a pop label over the pair (Teko, overshoot to 1.3x in 0.12 s, drifts up and fades over 0.9 s):
   `WIN`, `TIE`, `BEAT` (a slip), `CHOP`, `FLIP`, `HURDLE`, `PANCAKE`, `SHED`. It takes the winner's team colour
   (TIE is white). If two labels would overlap from the current camera, the following cue moves up
