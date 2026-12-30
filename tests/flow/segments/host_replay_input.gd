@@ -8,7 +8,7 @@ func setup() -> void:
 	main.configure(3)
 	main.ai.offense_enabled = false
 	main.ai.defense_enabled = false
-	main._host_game(30000 + randi() % 20000, {"no_lobby": true})
+	main._host_game(PortPick.free_port(30000, 49999), {"no_lobby": true})
 	check(main.is_server(), "replay input fixture is hosting")
 
 func steps() -> Array:

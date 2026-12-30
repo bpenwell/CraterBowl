@@ -191,7 +191,11 @@ your change**, and stage only your own paths (`AGENTS.md` "Shipping").
   use it. To watch it move off a taken port, hold one (say, a `--matchmaker` on it) and pass it as the first try:
   `LISTEN_FIRST=<port>` (every `listen`), or `MMPORT=<port>` for the two matchmaking scripts.
   `bash tests/listen_port_test.sh` (check.sh `smoke-ports`) covers the retry with a stub listener. Tests that bind
-  inside GDScript (`menu_flow.gd`, `coop_queue_flow.gd`, `tests/visual` net cases) don't retry yet (#947).
+  inside GDScript (`menu_flow.gd`, `coop_queue_flow.gd`, `tests/visual` net cases, game_flow segments that host)
+  take their port from `PortPick.free_port(lo, hi, span)` (`tests/port_pick.gd`, #947): a random port whose `span`
+  ports all bind as UDP right now, up to 20 tries, else `PORT PICK FAIL` and -1. It probes with `PacketPeerUDP`
+  because a failed ENet bind logs an engine `ERROR:` that fails the run even if a retry then binds. Visual cases
+  and segments inherit the const; `test_port_pick.gd` covers it. `MENU_MM_PORT=<held port>` shows menu_flow move off one.
 - Never wait for a process to start with a fixed `sleep` or a fixed-count poll: on a loaded machine (load
   average 20-60 on WSL) Godot boots many times slower, and the old 50 x 0.1 s invite-code poll gave up and
   cascaded into a dozen unrelated NET failures (#283). Use `scripts/wait_lib.sh`: `wait_for` polls until a
@@ -376,8 +380,8 @@ from main (`docs/design/regression-baselines.md`, #121), so:
   fireworks, confetti, coin toss, lobby codes) and keeps shader `TIME` under 0.1 ms (crowd, ribbon
   boards, rings). The menu music stays silent (its clock is wall time) and the home lobby's camera
   drift holds still. It doesn't stop easing that depends on frame count: wait a fixed number of
-  frames, not until a condition. Net cases take ports from the harness's own unseeded `port_rng`
-  so parallel runs don't collide.
+  frames, not until a condition. Net cases take ports from `PortPick.free_port` (own unseeded RNG,
+  skips held ports, #947) so parallel runs don't collide.
 - Capture names are the comparison keys. Don't rename or delete one to hide a diff.
 - Every player-visible state a PR adds or changes gets a capture. A bug fix for something visible
   adds the capture that would have shown it.
