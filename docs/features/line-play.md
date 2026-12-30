@@ -123,6 +123,10 @@ An engaged pair carries `leverage` in [-1, +1] on the defender (`LinePlay.strugg
 - **Bot mirrors (#838).** On scrimmage plays a bot C or OL can mirror a pending juke after its reaction delay.
   Easy waits 0.18 s and misses 40% of jukes, Normal waits 0.12 s and misses 25%, and Hard waits 0.08 s and
   misses 10%. The juke can still beat the bot if the rusher switches sides before it reacts.
+  - While a forward pass is in the air (#938) an engaged bot C/OL keeps holding his block (stick on the rusher),
+    so his mirror still applies. Before, he got no input once the ball left the QB's hand, and every juke in
+    the flight landed (`-JUKE_GAIN`), a bot rusher's or a human's. The snap's flight and unengaged linemen are unchanged.
+    All-bot effect: see [Bot linemen in the pass's flight](#bot-linemen-in-the-passs-flight-all-bot-numbers-938) below.
 - **Bot rusher jukes (#839).** An engaged bot rusher (the team without the ball; `src/sim/ai_line_jukes.gd`) works
   a rhythm: a beat every `AI_JUKE_EVERY` (0.3 s) of the grab, the first beat square. On a hashed share of beats,
   his level's `juke_rate` (`AI_JUKE_RATE`: Easy 35%, Normal 55%, Hard 75%), he commits: his stick goes to a side
@@ -304,6 +308,29 @@ line for line (the whole `bot_stats` output matches), so only Easy moves:
   Leaving his rush alone between jukes cut that to 7 failing tests; the straight first contact to none. In the
   12-minute games, (1) alone gave 10.98 and 9.32 yards/play and only 19 and 59 pancakes.
 
+### Bot linemen in the pass's flight, all-bot numbers (#938)
+`tools/bot_stats.gd`, 12-minute all-bot games at Easy, Normal and Hard, both kickoffs: 6 games per size, summed.
+`origin/main` `d2906d41` against this change (2026-12-30, WSL headless). "In flight" counts the events while a
+forward pass is in the air (a scratch copy of the tool with one extra counter):
+
+| | 5v5 main | 5v5 #938 | 7v7 main | 7v7 #938 |
+|---|---|---|---|---|
+| Plays | 405 | 376 | 483 | 479 |
+| Completions | 250/299 (84%) | 243/295 (82%) | 210/385 (55%) | 234/380 (62%) |
+| Interceptions | 25 | 18 | 65 | 67 |
+| Yards/play | 11.97 | 11.43 | 9.53 | 9.77 |
+| Sacks | 0 | 0 | 0 | 0 |
+| Pancakes (in flight) | 67 (1) | 89 (16) | 104 (1) | 135 (35) |
+| Leverage sheds (in flight) | 14 (1) | 13 (0) | 26 (14) | 19 (1) |
+
+- The direct effect is the flight window: the jukes there used to land (7v7: 14 leverage sheds in flight), and
+  now bot blockers mirror most of them, so pancakes in flight go from 1 to 16 and 35. Nearly all of the pancake
+  rise comes from there.
+- The rest moves the way any change to a deterministic all-bot game does: once one play differs, the rest
+  of the game differs too. In 24-minute games 7v7 completions were 55% → 62% again and 5v5 84% → 80%;
+  yards/play 9.48 → 9.47 and 11.82 → 11.13. Every existing test, including the tuned single-snap QB-read
+  samples, passes without a new baseline.
+
 ### Animations (#522)
 Each result has its own clip on both athletes (`src/game/line_pose.gd`, called from `player.gd`). Clips are
 Quaternius UAL ones already in the project, with procedural body tweaks on top; nothing waits on the retarget
@@ -421,7 +448,9 @@ pipeline (#388).
   `src/game/art/leverage_bar.gdshader` (#523). `tools/line_play_reps.gd` — scripted tuning reps.
 - Tests: `tests/test_blocking.gd`, `tests/test_live_controls.gd` (Grab, spin shed), `tests/test_line_play.gd` (contact read table + each outcome, leverage bar: pancake, pancake down-time per mode's hold, shed, timeout, spin/dash; block modes: `block_mode` per call, the mode table, hold, push/give, drive, chop, bar drift), `tests/test_line_pose.gd` (each result's clip kind on both sides, joiner and replay copies, distinct clips), `tests/visual/line_play_clips_test.gd` (a capture per result), `tests/test_low_input.gd` (`low` on the wire), `tests/test_controls.gd` (keys, pad map), `tests/test_line_hud.gd` (cues on host and joiner, bars),
   `tests/visual/line_hud_test.gd` (bar and cue captures), `tests/test_bot_line_mirror.gd`, `tests/flow/segments/bot_blocker_mirror.gd`
-  and `tests/visual/bot_blocker_mirror_test.gd` (bot mirrors, #838), `tests/test_bot_line_reads.gd` (bot read weights,
+  and `tests/visual/bot_blocker_mirror_test.gd` (bot mirrors, #838; with the pass in the air, #938:
+  `test_mirrors_while_the_pass_is_in_the_air`, `tests/flow/segments/bot_blocker_mirror_in_flight.gd`,
+  `tests/visual/bot_blocker_mirror_flight_test.gd` `bot-mirror-in-flight`), `tests/test_bot_line_reads.gd` (bot read weights,
   counters, the pass-pro rule, repeatable picks, the AI tag, outcomes through `LinePlay.read` in a World, a repeated
   match; #902: per-level memory, Hard counters a repeated read more often than Easy, also in a World), `tests/flow/segments/bot_line_read.gd` and `tests/visual/bot_line_read_test.gd` (`bot-read-win`: a bot center
   that has seen you dip goes HIGH over a real dip; #840), `tests/test_bot_line_jukes.gd` (beat cadence, difficulty

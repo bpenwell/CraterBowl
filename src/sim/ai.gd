@@ -258,6 +258,8 @@ func think(world, human_ids: Array) -> Dictionary:
 				out[a.id] = {"dir": dir, "sprint": false}
 			elif (a.role == Athlete.Role.OL or a.role == Athlete.Role.C) and c != null:
 				out[a.id] = Steer.protect(world, a, c)
+			elif (a.role == Athlete.Role.OL or a.role == Athlete.Role.C) and in_air and a.engaged_with >= 0:
+				out[a.id] = Steer.approach_block(world, a, null, a.position)   # #938: hold the block (and its mirror) through the pass's flight
 		elif defense_enabled and in_air:
 			out[a.id] = _cover(world, a, null)
 	if in_air and reach_enabled and not world.is_chaos():
