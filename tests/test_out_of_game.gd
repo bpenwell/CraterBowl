@@ -146,10 +146,10 @@ func test_camera_settings_roundtrip_defaults_and_apply() -> void:
 	m.free()
 
 func test_controls_rebind_moves_and_swaps() -> void:
-	var b := Controls.rebind({}, "snap", KEY_Y)
-	assert_eq(b, {"snap": KEY_Y}, "rebind to free key")
+	var b := Controls.rebind({}, "snap", KEY_P)
+	assert_eq(b, {"snap": KEY_P}, "rebind to free key")
 	var tr := Controls.translation(b)
-	assert_eq(tr.get(KEY_Y), KEY_SPACE, "Y acts as snap")
+	assert_eq(tr.get(KEY_P), KEY_SPACE, "P acts as snap")
 	assert_eq(tr.get(KEY_SPACE), KEY_NONE, "old key disabled (moved, not duplicated)")
 	# rebinding to a key in use swaps
 	var c := Controls.rebind({}, "snap", KEY_F)
