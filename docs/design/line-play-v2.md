@@ -92,11 +92,13 @@ An engaged pair has `leverage` in [-1, +1]: -1 = rusher sheds, +1 = blocker panc
   The window's opening tick is derived from engagement time and time remaining. Together with the blocker,
   rusher and snap spot, it gives one deterministic miss roll across the full window. This input stays on the host.
 - Opening reads (#840, `ai_line_reads.gd`): `AI.think` tags the inputs of bot C/OL (team with the ball) and DL
-  with `bot_read`. `LinePlay.read_pair` reads both athletes' natural height and side from their inputs as before
+  with `bot_read`, whose value is the team's difficulty profile (#902, as `ai_line.gd`'s mirror profile). `LinePlay.read_pair` reads both athletes' natural height and side from their inputs as before
   (a pass blocker's LOW already counted as MID), then a tagged bot's `ReadAI.choose` pick replaces his: a draw
-  over weights (the natural read `AI_READ_NATURAL_W`; `AI_READ_COUNTER_W` for each option that beats one of the
-  opponent's last `AI_READ_MEMORY` reads; 0 for illegal options) with `hash([id, jam_serial, read_reps, salt])`.
-  Both reads are then remembered (`Athlete.read_hist` / `read_reps`, host-only, kept across plays) and
+  over weights (the natural read `AI_READ_NATURAL_W`; the profile's `read_counter` for each option that beats one
+  of the opponent's last `read_memory` reads, from `AI_READ_COUNTER_W` / `AI_READ_MEMORIES` by level, Normal 1 and 4
+  as #840 had them; 0 for illegal options) with `hash([id, jam_serial, read_reps, salt])`.
+  Both reads are then remembered (`Athlete.read_hist`, the last `AI_READ_MEMORY` = the longest level memory, and
+  `read_reps`; host-only, kept across plays) and
   `LinePlay.read` resolves the hit, so humans and bots share one resolver. The blocking station strips the tag
   from its bots (`drills.gd`): its scripted rush and calibrated linemates (#534) read as before. No wire change: the tag and the memory stay on the host and the
   outcome already rides `last_read`.

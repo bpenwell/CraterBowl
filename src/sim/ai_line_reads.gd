@@ -5,9 +5,10 @@ extends RefCounted
 ## The pick is a weighted draw from a hash of the play (`jam_serial`, bumped once a formation),
 ## the athlete and his rep (`read_reps`): no RNG state, so a replayed match repeats every read.
 ## His natural read (what his input gives, as for a human: MID, the side he is moving to) weighs
-## AI_READ_NATURAL_W, and each of the opponent's last AI_READ_MEMORY reads (`read_hist`, kept for
-## humans and bots alike) adds AI_READ_COUNTER_W to every option that beats it. So a bot that has
-## seen nothing plays straight, and one that has seen you repeat a read leans to its counter.
+## AI_READ_NATURAL_W, and each of the opponent's last `read_memory` reads (`read_hist`, kept for
+## humans and bots alike) adds `read_counter` to every option that beats it: both from his team's
+## difficulty profile (#902, AI_READ_MEMORIES / AI_READ_COUNTER_W), which the tag carries. So a bot
+## that has seen nothing plays straight, and one that has seen you repeat a read leans to its counter.
 ## Host-only: the tag rides bot inputs, never the wire.
 
 const T := preload("res://src/sim/tuning.gd")
@@ -16,30 +17,32 @@ const LinePlay := preload("res://src/sim/line_play.gd")
 
 const KEY := "bot_read"
 
-## Tag this tick's bot linemen: C/OL on the team with the ball, DL on the other team.
-static func tag(world, inputs: Dictionary) -> void:
+## Tag this tick's bot linemen (C/OL on the team with the ball, DL on the other team) with their
+## team's difficulty profile.
+static func tag(world, inputs: Dictionary, profiles: Array) -> void:
 	var team: int = world.possession_team()
 	for id in inputs:
 		var a = world.get_athlete(id)
 		var blocker: bool = a.team == team and (a.role == Athlete.Role.C or a.role == Athlete.Role.OL)
 		if blocker or (a.team != team and a.role == Athlete.Role.DL):
-			inputs[id][KEY] = true
+			inputs[id][KEY] = profiles[a.team]
 
 ## [height weights by LinePlay.Height, side weights by LinePlay.Side] for bot `a` against `opp`,
-## from his `natural` [height, side]. 0 = not legal: a pass blocker (ANCHOR) never goes LOW, a bot
+## from his `natural` [height, side] and his difficulty profile `p`. 0 = not legal: a pass blocker (ANCHOR) never goes LOW, a bot
 ## in the air stays HIGH and a rusher slower than ENGAGE_FOE_MOVING stays MIDDLE (his natural read:
 ## the rules `LinePlay.height` / `side` apply to a human).
-static func weights(a, opp, blocker: bool, mode: int, natural: Array) -> Array:
+static func weights(a, opp, blocker: bool, mode: int, natural: Array, p: Dictionary) -> Array:
 	var hw := [0, 0, 0]
 	var sw := [0, 0, 0]
 	hw[natural[0]] = T.AI_READ_NATURAL_W
 	sw[natural[1]] = T.AI_READ_NATURAL_W
-	for code in opp.read_hist:
+	var k: int = p["read_counter"]
+	for code in opp.read_hist.slice(-p["read_memory"]):
 		for o in 3:
 			if LinePlay.beats(o, code / 3):
-				hw[o] += T.AI_READ_COUNTER_W
+				hw[o] += k
 			if _side_beats(blocker, o, code % 3):
-				sw[o] += T.AI_READ_COUNTER_W
+				sw[o] += k
 	if blocker and mode == LinePlay.Mode.ANCHOR:
 		hw[LinePlay.Height.LOW] = 0
 	if a.is_jumping():
@@ -60,9 +63,9 @@ static func _side_beats(blocker: bool, o: int, v: int) -> bool:
 		return false
 	return o == v if blocker else o != LinePlay.Side.MIDDLE and o != v
 
-## Bot `a`'s [height, side] against `opp` this rep, from his `natural` [height, side].
-static func choose(a, opp, blocker: bool, mode: int, natural: Array) -> Array:
-	var w := weights(a, opp, blocker, mode, natural)
+## Bot `a`'s [height, side] against `opp` this rep, from his `natural` [height, side] and profile `p`.
+static func choose(a, opp, blocker: bool, mode: int, natural: Array, p: Dictionary) -> Array:
+	var w := weights(a, opp, blocker, mode, natural, p)
 	return [_pick(w[0], hash([a.id, a.jam_serial, a.read_reps, 0])),
 		_pick(w[1], hash([a.id, a.jam_serial, a.read_reps, 1]))]
 
