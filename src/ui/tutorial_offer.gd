@@ -15,6 +15,7 @@ static func open(menu) -> void:
 		menu.content.remove_child(c)
 		c.queue_free()
 	menu._status("")
+	menu._refresh_profile()   # the header shows the name just picked (show_screen does it for home)
 	menu.content.add_child(UITheme.heading("New to the crater?", 40, UITheme.CYAN))
 	menu._text("A two-minute tutorial teaches the basics in five steps: move and sprint, catch, throw, tackle and block. Each step waits until you've done it once. You can replay it any time from Training.")
 	var row := HBoxContainer.new()

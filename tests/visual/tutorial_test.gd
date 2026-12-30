@@ -1,6 +1,7 @@
 extends "res://tests/visual/harness.gd"
 ## Guided tutorial (#24, src/sim/tutorial.gd). `tutorial-offer`: a first launch's Continue fills the
-## welcome panel with the tutorial offer, Play the tutorial focused, Skip beside it.
+## welcome panel with the tutorial offer, Play the tutorial focused, Skip beside it, the header
+## already showing the new name.
 ## `tutorial-step-1-move` … `tutorial-step-5-block`: each step's prompt as the player sees it, the
 ## coaching card with the bound keys filled in (W A S D, SHIFT, SPACE, J, F, RIGHT MOUSE), the status
 ## pill, the scorebug line and the step's world (the catch step's ring). `tutorial-step-3-throw-pad`:
@@ -32,6 +33,7 @@ func _run() -> void:
 	var play := _button(menu, "Play the tutorial")
 	check(play != null and play.has_focus() and _button(menu, "Skip") != null, "the offer: Play the tutorial (focused) or Skip")
 	check(not menu.play_cluster.visible, "no PLAY button behind the offer")
+	check(menu.profile_name.text == "ACE", "the header shows the name just picked (%s)" % menu.profile_name.text)
 	await capture("tutorial-offer")
 	menu.queue_free()
 	await process_frame

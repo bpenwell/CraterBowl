@@ -59,7 +59,8 @@ func steps() -> Array:
 			menu.content.find_child("NameEdit", true, false).text = "Ace"
 			_button("Continue").pressed.emit()
 			check(_button("Play the tutorial") != null and _button("Skip") != null, "Continue offers the tutorial")
-			check(menu.current == "welcome" and not menu.play_cluster.visible, "the offer stays in the welcome panel")],
+			check(menu.current == "welcome" and not menu.play_cluster.visible, "the offer stays in the welcome panel")
+			check(menu.profile_name.text == "ACE", "the header shows the name just picked (%s)" % menu.profile_name.text)],
 		[3, func():
 			check(_button("Play the tutorial").has_focus(), "Play the tutorial has focus")
 			_button("Play the tutorial").pressed.emit()
