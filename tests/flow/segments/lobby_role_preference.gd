@@ -2,7 +2,7 @@ extends "res://tests/flow/segment.gd"
 ## #855: the real lobby key changes a position preference independently of ready.
 
 func setup() -> void:
-	var port := 30000 + randi() % 20000
+	var port := PortPick.free_port(30000, 49999)
 	var code: String = main._host_game(port, {"size": 3, "advertise": "127.0.0.1"})
 	check(not code.is_empty(), "the private lobby opened")
 

@@ -6,9 +6,9 @@ extends SceneTree
 
 const MMServer := preload("res://src/net/mm_server.gd")
 const MMClient := preload("res://src/net/mm_client.gd")
-# Random per run (override: MENU_MM_PORT): fixed ports made parallel smoke runs from different
-# sessions/worktrees collide ("matchmaker up" failed). Same pattern as net_test.sh / mm_test.sh.
-var MM_PORT := int(OS.get_environment("MENU_MM_PORT")) if OS.get_environment("MENU_MM_PORT") != "" else 26000 + (Time.get_ticks_usec() + OS.get_process_id() * 7) % 1800 * 2
+# Random per run, and free (#947): fixed or held ports made parallel smoke runs collide ("matchmaker
+# up" failed). MENU_MM_PORT is the first try; a held one moves, as `listen` does for net_test.sh / mm_test.sh.
+var MM_PORT := preload("res://tests/port_pick.gd").free_port(26000, 29598, 2, int(OS.get_environment("MENU_MM_PORT")))
 var HOST_PORT := MM_PORT + 1
 
 class MenuWithFailedMapping extends "res://src/ui/main_menu.gd":

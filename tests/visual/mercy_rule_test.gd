@@ -10,7 +10,7 @@ func _run() -> void:
 	current_scene = game
 	game.opening_kickoff = false
 	game.auto_next = false
-	var port := port_rng.randi_range(31000, 44000)
+	var port := PortPick.free_port(31000, 44000)
 	game._host_game(port, {"advertise": "127.0.0.1"})
 	check(game.is_server() and game.in_lobby(), "private lobby opened")
 	game.lobby.code = "3Z000-02QE0"   # fixed display text for the capture

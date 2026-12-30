@@ -31,7 +31,7 @@ func _run() -> void:
 	var mms := DeadlineServer.new()
 	mms.name = "TimeoutMatchmaker"
 	root.add_child(mms)
-	var port := 30000 + (Time.get_ticks_usec() + OS.get_process_id()) % 5000 * 2
+	var port := PortPick.free_port(30000, 39998, 2)
 	if not _expect(mms.start(port) == OK, "loopback matchmaker is listening"):
 		return
 	var game_port := port + 1

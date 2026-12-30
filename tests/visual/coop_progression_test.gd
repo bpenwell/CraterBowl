@@ -17,7 +17,7 @@ func _run() -> void:
 	var mm := MMServer.new()
 	mm.name = "Matchmaker"
 	root.add_child(mm)
-	var port := port_rng.randi_range(31000, 47000)
+	var port := PortPick.free_port(31000, 47000)
 	if mm.start(port) != OK:
 		check(false, "matchmaker listens on a local port")
 		finish()

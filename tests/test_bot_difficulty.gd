@@ -26,6 +26,7 @@ func test_normal_is_todays_constants() -> void:
 	assert_eq(n["cover_trail"], T.AI_COVER_TRAIL, "normal trail")
 	assert_eq(n["throw_miss"], 0.0, "normal miss")
 	assert_eq(n["pass_power"], T.AI_QB_PASS_POWER, "normal power")
+	assert_eq(n["read_memory"], 4, "normal line reads weigh the #840 memory (#902)")
 	assert_eq(AI.new().profiles, [n, n], "a new AI is Normal on both teams")
 	assert_eq(BotDifficulty.miss(n, 25.0, 2.0), Vector2.ZERO, "normal never misses")
 
@@ -41,6 +42,8 @@ func test_easy_and_hard_move_every_knob() -> void:
 	assert_true(e["chasers"] < n["chasers"], "easy: fewer defenders break on a thrown ball")
 	assert_true(h["zone_squeeze"] > n["zone_squeeze"], "hard: zone defenders squeeze the nearest receiver")
 	assert_true(e["moves"] < n["moves"] and n["moves"] < h["moves"], "carrier moves (#208): easy fewer, hard more")
+	assert_true(e["read_memory"] < n["read_memory"] and n["read_memory"] <= h["read_memory"],
+		"easy linemen weigh fewer of your last reads (#902)")
 	var m := BotDifficulty.miss(e, 25.0, 2.0)
 	assert_true(m.length() > 0.0 and m.length() <= e["throw_miss"], "easy miss within its range (%.2f)" % m.length())
 	assert_eq(BotDifficulty.miss(e, 25.0, 2.0), m, "misses are deterministic")

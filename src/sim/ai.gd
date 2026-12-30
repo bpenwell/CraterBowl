@@ -264,7 +264,7 @@ func think(world, human_ids: Array) -> Dictionary:
 		Reach.apply(world, out)
 	_respect_blocking_zone(world, out)
 	LineAI.prepare_mirrors(world, out, profiles)
-	ReadAI.tag(world, out)   # #840: bot linemen choose their contact read
+	ReadAI.tag(world, out, profiles)   # #840: bot linemen choose their contact read (#902: at their level)
 	if jukes_enabled:
 		JukeAI.apply(world, out, profiles)
 	return out
