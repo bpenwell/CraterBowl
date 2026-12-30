@@ -358,6 +358,24 @@ reports) and every client would record it into its replay. Unreliable on channel
 second later. Measured 2026-12-23 on WSL localhost (one process, frame-polled): the first ENet ack sets the
 RTT directly (7–14 ms), so a fresh connection doesn't start with a false warning from ENet's 500 ms default. The `nq` packet advances `Protocol.VERSION` to 46.
 
+### Public QB election (#857)
+
+Host-run, in queue matches only (`GameContext.queue_match`: `lobby.expected > 0`), classic mode, per team with
+two or more humans; `components/qb_election.gd` opens round 1 once `series.state` leaves `TOSS` and round 2
+when `clock.half` reaches 2. The rules for one round are in `src/net/qb_vote.gd`, keyed by athlete id. The host
+broadcasts the event `qb_vote` `{team, r, t, c}` on open, on every counted vote and when a candidate's peer
+leaves (`peer_left`): `r` the round (1 or 2), `t` seconds left (the client counts down locally), `c` one
+`[athlete id, name, career QBR, votes]` per candidate, QBR `-1.0` for none. A client shows it only for its own
+team and drops malformed entries. A seated client votes with the action `{"a": "qb_vote", "c": athlete id}`,
+which `main._step_authoritative` hands (through `GameContext.take_vote`, as `rematch`) to `vote_from(sender's athlete, c)` before the whitelist;
+`QbVote.vote` ignores a non-int `c`, a non-candidate, a repeat and anything after the timeout. When the round
+closes and `world.phase` isn't LIVE, the host swaps the two slots' owners in the roster, re-points peers with
+`NetSession.move_athletes({winner: qb, qb: winner})` (input acks follow, no `welcome`, as for Shuffle), re-sends
+`looks`, and broadcasts `qb_elect` `{team, r, qb, n, votes, of, moves}`. A client applies `moves[my_id]` when it
+is an int naming an athlete it has: `net.my_athlete`, `my_id` and the controlled athlete follow, and its predictor
+keeps its `seq`. The new event pair and the action took `Protocol.VERSION` to 47: an older client would miss
+`qb_elect` and keep driving the athlete the host moved it off.
+
 ### When to bump `Protocol.VERSION`
 
 Bump it by one, in the same PR, whenever a host and a client built from different commits could
