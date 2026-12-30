@@ -155,8 +155,11 @@ func think(world, human_ids: Array) -> Dictionary:
 	var custom_line: bool = not world.custom_play.is_empty() and not world.forward_pass_thrown   # drawn block jobs
 	var loose: bool = world.ball.state == world.ball.State.LOOSE
 	var in_air: bool = c == null and world.ball.state == world.ball.State.IN_FLIGHT and world.forward_pass_thrown
-	var pass_phase: bool = c != null and c.team == world.offense_team and c.role == Athlete.Role.QB \
-		and c.position.y <= world.los_y and not world.forward_pass_thrown and (world.is_chaos() or not world.ball_crossed_los) \
+	# #939: the snap (or a pitch) in the air is its catcher's ball for the rush, the pass pro and the
+	# coverage, so they play from the snap; jobs that need the ball in hand still go by `c`.
+	var holder = c if c != null else world.get_athlete(world._snap_to_id)
+	var pass_phase: bool = holder != null and holder.team == world.offense_team and holder.role == Athlete.Role.QB \
+		and holder.position.y <= world.los_y and not world.forward_pass_thrown and (world.is_chaos() or not world.ball_crossed_los) \
 		and (not run_call or (exchange and not world.is_option()))
 	var landing := _landing_point(world) if in_air else Vector2.INF
 	if in_air and not world.kick_live and not world.is_chaos():   # kick catches ignore the jump; chaos walls bend the path
@@ -209,21 +212,21 @@ func think(world, human_ids: Array) -> Dictionary:
 					var lane: Vector2 = world.run_lane()
 					out[a.id] = Steer.approach_block(world, a, target, lane)
 					continue
-		if c != null and a.team != c.team:
+		if holder != null and a.team != holder.team:
 			if not defense_enabled:
 				continue
 			if pass_phase and (a.role != Athlete.Role.DL or not world.custom_defense.is_empty()):
 				var assignment: Dictionary = world.defense_assignment(a)
 				match assignment.get("kind", ""):
-					"rush": out[a.id] = Steer.pursue(world, a, c)
+					"rush": out[a.id] = Steer.pursue(world, a, holder)
 					"zone": out[a.id] = Steer.arrive(a, BotDifficulty.zone_spot(profiles[a.team], world, assignment.target))
-					"spy": out[a.id] = Steer.spy(world, a, c)
-					_: out[a.id] = _cover(world, a, c)
+					"spy": out[a.id] = Steer.spy(world, a, holder)
+					_: out[a.id] = _cover(world, a, holder)
 				var press: Dictionary = Press.bot_input(world, a, profiles[a.team]["jam"]) if assignment.get("kind", "") in ["zone", "man", ""] else {}
 				if not press.is_empty():
 					out[a.id] = press   # #35: jam a receiver at the line first
 			else:
-				out[a.id] = Steer.pursue(world, a, c)
+				out[a.id] = Steer.pursue(world, a, holder)
 			continue
 		if c != null and a.team == c.team and not pass_phase:
 			out[a.id] = Steer.escort(world, a, c)
@@ -256,8 +259,8 @@ func think(world, human_ids: Array) -> Dictionary:
 				var dir := Steer.avoid(world, a, _route_dir(world, a))
 				Press.release(world, a, profiles[a.team]["release"], dir)   # #35: dash through a jam
 				out[a.id] = {"dir": dir, "sprint": false}
-			elif (a.role == Athlete.Role.OL or a.role == Athlete.Role.C) and c != null:
-				out[a.id] = Steer.protect(world, a, c)
+			elif (a.role == Athlete.Role.OL or a.role == Athlete.Role.C) and holder != null:
+				out[a.id] = Steer.protect(world, a, holder)
 		elif defense_enabled and in_air:
 			out[a.id] = _cover(world, a, null)
 	if in_air and reach_enabled and not world.is_chaos():

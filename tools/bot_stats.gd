@@ -3,6 +3,7 @@ extends SceneTree
 ## godot --headless --path . -s res://tools/bot_stats.gd [-- --minutes=4 --size=7 --level=hard --jam=0.7 --release=0.75 --reach=0]
 ## --jam / --release override both teams' press knobs (#35, src/sim/press.gd) after --level.
 ## --reach=0 turns off bot reach on contested passes (#823); RAW `reached` counts passes with a reach.
+## RAW `pressures` (#939): sacks plus throws with a free defender inside AI_QB_PRESSURE of the passer.
 const Tick := preload("res://src/sim/tick.gd")
 const World := preload("res://src/sim/world.gd")
 const Match := preload("res://src/sim/match.gd")
@@ -10,6 +11,7 @@ const Roster := preload("res://src/sim/roster.gd")
 const AI := preload("res://src/sim/ai.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const LinePlay := preload("res://src/sim/line_play.gd")
+const T := preload("res://src/sim/tuning.gd")
 func _initialize() -> void:
 	var minutes := 4.0
 	var size := 7
@@ -31,6 +33,8 @@ func _initialize() -> void:
 	var los0 := [25.0]
 	w.event.connect(func(n, d):
 		ev[n] = ev.get(n, 0) + 1
+		if n == "throw" and w.athletes.any(func(x): return x.team != w.offense_team and x.can_act() and x.engaged_with < 0 \
+				and x.position.distance_to(w.get_athlete(d["by"]).position) <= T.AI_QB_PRESSURE): ev["pressured"] = ev.get("pressured", 0) + 1
 		if n == "jam": ev["jam_" + d["outcome"]] = ev.get("jam_" + d["outcome"], 0) + 1
 		if n == "read": ev["read_" + LinePlay.LABELS[d["outcome"]]] = ev.get("read_" + LinePlay.LABELS[d["outcome"]], 0) + 1
 		if n == "tackle" and w.get_athlete(d["carrier"]).role == Athlete.Role.QB and w.get_athlete(d["carrier"]).team == w.offense_team \
@@ -51,7 +55,7 @@ func _initialize() -> void:
 	print("gains: ", gains)
 	print("yards/play: %.2f over %d plays" % [gains.reduce(func(a, g): return a + g, 0.0) / maxf(1, gains.size()), gains.size()])
 	print("score: ", m.score)
-	print("RAW throws=%d catch=%d int=%d plays=%d yards=%.1f points=%d jam=%d release=%d whiff=%d breakup=%d reached=%d blocks=%d sacks=%d pancakes=%d" % [throws, ev.get("catch", 0), ev.get("interception", 0), gains.size(),
+	print("RAW throws=%d catch=%d int=%d plays=%d yards=%.1f points=%d jam=%d release=%d whiff=%d breakup=%d reached=%d blocks=%d sacks=%d pancakes=%d pressures=%d" % [throws, ev.get("catch", 0), ev.get("interception", 0), gains.size(),
 		gains.reduce(func(a, g): return a + g, 0.0), m.score[0] + m.score[1], ev.get("jam_jam", 0), ev.get("jam_release", 0), ev.get("jam_whiff", 0),
-		ev.get("breakup", 0), reached.size(), ev.get("block", 0), ev.get("sack", 0), ev.get("pancake", 0)])
+		ev.get("breakup", 0), reached.size(), ev.get("block", 0), ev.get("sack", 0), ev.get("pancake", 0), ev.get("sack", 0) + ev.get("pressured", 0)])
 	quit()
