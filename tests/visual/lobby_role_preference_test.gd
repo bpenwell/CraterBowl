@@ -8,7 +8,7 @@ func _run() -> void:
 	var game = preload("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
 	current_scene = game
-	var port := port_rng.randi_range(28000, 29999)
+	var port := PortPick.free_port(28000, 29999)
 	var code: String = game._host_game(port, {"size": 5, "advertise": "127.0.0.1"})
 	check(not code.is_empty(), "the private lobby opened")
 	if code.is_empty():

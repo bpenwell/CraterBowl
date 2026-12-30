@@ -18,7 +18,7 @@ Measured numbers and when to call a run hung: "Gate runtimes" below. This is the
 | Nothing got slower (render budget + CPU medians) | `./scripts/perf.sh` | ~15s |
 | Scene boots clean + scripted play works | `./scripts/smoke.sh` (also runs net + mm) | ~3.5–4 min |
 | Rendered cases' `check()`s and captures (copy, layout, HUD) | `./scripts/visual_test.sh [case ...]` (full `check.sh` only, where Xvfb exists) | ~40 min all, ~10 s a case |
-| Networked behavior | `./scripts/net_test.sh` (host + client flow, with a spectator game, `net_client.gd --watch`, in the lobby first that watches the start and leaves through the Esc menu, #868, then host-loss phases that SIGKILL a host with the client in the match, #56, and in a quiet lobby, #175, then a client forced to `--protocol-version=0` that must be refused with the version reason, #165, then `tests/net_late_join.gd`: one process, a bare client joins after the host called a custom play and defense and must resolve both, #513, then `tests/net_text_chat.gd`: one process, three bare clients seated, team / all text chat routing, spoofed, oversize and over-rate lines, host and local mute, #863, then `tests/net_lobby_seats.gd`: one process, the host and five bare clients pick private seats and two ask for the last open one in the same lobby step, #856), `./scripts/mm_test.sh`, `./scripts/mm_coop_test.sh` (co-op vs bots host + matched client, #263); lobby seat cap: `godot --headless --path . -s res://tests/net_capacity.gd` (one process, host + 8 joiners; run by smoke.sh) | ~15s each |
+| Networked behavior | `./scripts/net_test.sh` (host + client flow, with a spectator game, `net_client.gd --watch`, in the lobby first that watches the start and leaves through the Esc menu, #868, then host-loss phases that SIGKILL a host with the client in the match, #56, and in a quiet lobby, #175, then a client forced to `--protocol-version=0` that must be refused with the version reason, #165, then `tests/net_late_join.gd`: one process, a bare client joins after the host called a custom play and defense and must resolve both, #513, then `tests/net_text_chat.gd`: one process, three bare clients seated, team / all text chat routing, spoofed, oversize and over-rate lines, host and local mute, #863, then `tests/net_lobby_seats.gd`: one process, the host and five bare clients pick private seats and two ask for the last open one in the same lobby step, #856), `./scripts/mm_test.sh`, `./scripts/mm_coop_test.sh` (co-op vs bots host + matched client, #263, who then elect their QB and re-vote at halftime through `tests/qb_vote_client.gd`, #857); lobby seat cap: `godot --headless --path . -s res://tests/net_capacity.gd` (one process, host + 8 joiners; run by smoke.sh) | ~15s each |
 | **What it looks like** (visuals, HUD, camera, art) | `./scripts/shot.sh ...` then view the PNGs | ~30s |
 | **What changed visually** (PR evidence) | `./scripts/before_after.sh ...` then `./scripts/pr_evidence.sh <PR#> <out>` | ~1–4 min |
 
@@ -191,13 +191,24 @@ your change**, and stage only your own paths (`AGENTS.md` "Shipping").
   use it. To watch it move off a taken port, hold one (say, a `--matchmaker` on it) and pass it as the first try:
   `LISTEN_FIRST=<port>` (every `listen`), or `MMPORT=<port>` for the two matchmaking scripts.
   `bash tests/listen_port_test.sh` (check.sh `smoke-ports`) covers the retry with a stub listener. Tests that bind
-  inside GDScript (`menu_flow.gd`, `coop_queue_flow.gd`, `tests/visual` net cases) don't retry yet (#947).
+  inside GDScript (`menu_flow.gd`, `coop_queue_flow.gd`, `tests/visual` net cases, game_flow segments that host)
+  take their port from `PortPick.free_port(lo, hi, span)` (`tests/port_pick.gd`, #947): a random port whose `span`
+  ports all bind as UDP right now, up to 20 tries, else `PORT PICK FAIL` and -1. It probes with `PacketPeerUDP`
+  because a failed ENet bind logs an engine `ERROR:` that fails the run even if a retry then binds. Visual cases
+  and segments inherit the const; `test_port_pick.gd` covers it. `MENU_MM_PORT=<held port>` shows menu_flow move off one.
 - Never wait for a process to start with a fixed `sleep` or a fixed-count poll: on a loaded machine (load
   average 20-60 on WSL) Godot boots many times slower, and the old 50 x 0.1 s invite-code poll gave up and
   cascaded into a dozen unrelated NET failures (#283). Use `scripts/wait_lib.sh`: `wait_for` polls until a
   generous deadline (`WAIT_SECS`, default 90 s) and stops early when the awaited process exits; on failure
   name the step that never happened and `show_logs` the relevant logs. `timeout` caps are hang guards and
   get the same headroom. This never loosens an assertion: a passing run waits only as long as it needs.
+  The same goes for a flow's end: `tests/net_client.gd` runs its final checks when the host's summary arrives
+  (it follows the awards), not at a fixed frame. Frame 1500 lost its margin as `net_host.gd` grew fixtures, and a
+  late one failed the rematch checks too (#934). `FINAL_DEADLINE` (90 s after launch) only ends a host that
+  never gets there: one `NET FAIL` line says so, the fixtures it never reached fail their own checks, and the
+  awards and rematch checks are skipped. The client prints `NET final checks at frame N, S s after launch` for
+  the margin (about 1110 and 31 s idle). To try it, `NET_FIXTURE_DELAY=30 ./scripts/net_test.sh` holds a host
+  fixture 30 s longer, well past frame 1500, and still passes; `NET_FIXTURE_DELAY=999` fails at the deadline.
 - Timing checks use medians and generous budgets. Count-based checks (triangles, nodes, events) are preferred
   because they're identical on every machine.
 - A wall-clock bound on a frame-driven timer must discount time the code under test deliberately doesn't
@@ -376,8 +387,8 @@ from main (`docs/design/regression-baselines.md`, #121), so:
   fireworks, confetti, coin toss, lobby codes) and keeps shader `TIME` under 0.1 ms (crowd, ribbon
   boards, rings). The menu music stays silent (its clock is wall time) and the home lobby's camera
   drift holds still. It doesn't stop easing that depends on frame count: wait a fixed number of
-  frames, not until a condition. Net cases take ports from the harness's own unseeded `port_rng`
-  so parallel runs don't collide.
+  frames, not until a condition. Net cases take ports from `PortPick.free_port` (own unseeded RNG,
+  skips held ports, #947) so parallel runs don't collide.
 - Capture names are the comparison keys. Don't rename or delete one to hide a diff.
 - Every player-visible state a PR adds or changes gets a capture. A bug fix for something visible
   adds the capture that would have shown it.
