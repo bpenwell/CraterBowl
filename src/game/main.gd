@@ -870,8 +870,7 @@ func _join_game(target: String, port: int, opts: Dictionary) -> void:
 				net.send_lobby_action({"a": "ready"}))
 	net.snapshot_received.connect(_on_snapshot)
 	net.event_received.connect(func(n, data):
-		if n == "snap":
-			replay.context = "%s, %s" % [series.clock.label(), series.downs.label()]
+		if n == "snap": replay.context = "%s, %s" % [series.clock.label(), series.downs.label()]
 		replay.record_event(n, data)
 		if n in ["snap", "throw"]: world.last_thrower_id = int(data.get("by", -1))   # #822: predicted reach skips the passer
 		_on_world_event(n, data))
