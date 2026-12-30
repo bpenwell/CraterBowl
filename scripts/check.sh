@@ -37,6 +37,7 @@ step unit ./scripts/test.sh
 step perf-context bash tests/perf_failure_context_test.sh
 step perf ./scripts/perf.sh
 if [ "${1:-}" != "--fast" ]; then
+  step unit-filter bash tests/unit_filter_test.sh
   step smoke-timeout bash tests/smoke_flow_timeout_test.sh
   step smoke-cleanup bash tests/smoke_cleanup_test.sh
   step smoke ./scripts/smoke.sh
