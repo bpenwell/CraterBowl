@@ -1580,8 +1580,7 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 			if act is Dictionary and act.get("a", "") == "look":
 				peer_looks[pa[0]] = Cosmetics.sanitize_look(act.get("look", {}))
 				_sync_looks()
-			elif act.get("a", "") == "rematch": rematch.vote_from(pa[0], act.get("s") is bool and act["s"])
-			elif act.get("a", "") == "qb_vote": ctx.qb_election.vote_from(pa[1], act.get("c"))
+			elif act.get("a", "") in ["rematch", "qb_vote"]: ctx.take_vote(pa, act)   # #26, #857
 			else:
 				Protocol.apply_action(series, pa[1], act)
 	var snap_delay := T.AI_SNAP_DELAY

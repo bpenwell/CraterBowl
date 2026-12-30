@@ -365,7 +365,7 @@ broadcasts the event `qb_vote` `{team, r, t, c}` on open, on every counted vote 
 leaves (`peer_left`): `r` the round (1 or 2), `t` seconds left (the client counts down locally), `c` one
 `[athlete id, name, career QBR, votes]` per candidate, QBR `-1.0` for none. A client shows it only for its own
 team and drops malformed entries. A seated client votes with the action `{"a": "qb_vote", "c": athlete id}`,
-which `main._step_authoritative` hands to `vote_from(sender's athlete, c)` before the whitelist, like `rematch`;
+which `main._step_authoritative` hands (through `GameContext.take_vote`, as `rematch`) to `vote_from(sender's athlete, c)` before the whitelist;
 `QbVote.vote` ignores a non-int `c`, a non-candidate, a repeat and anything after the timeout. When the round
 closes and `world.phase` isn't LIVE, the host swaps the two slots' owners in the roster, re-points peers with
 `NetSession.move_athletes({winner: qb, qb: winner})` (input acks follow, no `welcome`, as for Shuffle), re-sends

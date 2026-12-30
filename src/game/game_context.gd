@@ -162,6 +162,13 @@ func reseat(aid: int) -> void:
 	if _main.is_server():
 		_main._sync_looks()
 
+## Host: a client's vote action, `pa` = [peer, athlete, action]: the #26 rematch or the #857 QB vote.
+func take_vote(pa: Array, act) -> void:
+	if act["a"] == "qb_vote":
+		qb_election.vote_from(pa[1], act.get("c"))
+	else:
+		_main.rematch.vote_from(pa[0], act.get("s") is bool and act["s"])
+
 # --- components/match_awards.gd: final-whistle records (#704) ---
 var stats:
 	get: return _main.stats
