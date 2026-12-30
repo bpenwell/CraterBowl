@@ -85,12 +85,14 @@ func test_settings_roundtrip_and_validation() -> void:
 	s.master_volume = 0.3
 	s.matchmaker = "mm.example.net:24600"
 	s.upnp = false
+	assert_true(s.net_tag_icons, "teammates' connection warnings default on (#885)")
+	s.net_tag_icons = false
 	s.bindings = {"snap": KEY_K}
 	assert_true(s.save(path), "saved")
 	var t := Settings.new()
 	t.load_file(path)
-	assert_eq([t.player_name, t.display_mode, t.render_scale, t.max_fps, t.master_volume, t.matchmaker, t.upnp, t.bindings],
-		["Ace", "windowed", 0.75, 144, 0.3, "mm.example.net:24600", false, {"snap": KEY_K}], "roundtrip")
+	assert_eq([t.player_name, t.display_mode, t.render_scale, t.max_fps, t.master_volume, t.matchmaker, t.upnp, t.net_tag_icons, t.bindings],
+		["Ace", "windowed", 0.75, 144, 0.3, "mm.example.net:24600", false, false, {"snap": KEY_K}], "roundtrip")
 	# corrupt values are clamped / defaulted
 	var cf := ConfigFile.new()
 	cf.set_value("video", "fullscreen", false)  # saved by older releases
