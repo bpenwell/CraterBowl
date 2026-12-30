@@ -107,6 +107,12 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   at `AI_SPY_BLITZ_TIME` (3.5 s) or when the QB crosses the line; others sit deep (`AI_DEEP_ZONE` 14 yd).
 - **Ball in the air:** the 2 nearest players per side break to the predicted landing point; man defenders play the receiver's hands, not the ball.
 - **Tackling:** pursuers lead the carrier and dive within `AI_DIVE_RANGE` (2 yd). Everyone chases a loose ball.
+- **Kick blocks (#914, `src/sim/ai_kick_rush.gd`):** on punts and field goals the DL rush from the snap and pursue the
+  kicker. On the defense's `kick_block` share of kicks (hashed from the kicker, the LOS and the play: Easy 1 %, Normal 2 %,
+  Hard 3 %) they go for the block instead: each dashes out of his block (`World.evade`, one move charge), sprints at the
+  spot just in front of the kicker and dives at it inside `AI_KICK_DIVE_RANGE` (3.5 yd). A bot punter holds the snap
+  0.35 s first (`AI_KICK_HOLD`). Against bot protection a call blocks the kick, so Normal blocks about 2 % of punts and
+  field goals. Why, numbers and what didn't work: [kicking.md](kicking.md) "Design decisions".
 - **Press / jam (#35, `src/sim/press.gd`):** on Hard (`jam` knob), on 15 % of plays (hashed from the CB, his receiver
   and the LOS) a CB takes the nearest receiver within `JAM_ENGAGE` (4 yd) at the line for the first `JAM_BOT_WINDOW`
   (1 s): he steps to where the receiver is going and presses Grab within `JAM_REACH + JAM_BOT_LEAD` (2 yd), then plays
@@ -159,6 +165,7 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 | `read_memory` (linemen's reads, #902) | 2 | 4 | 4 | how many of your last contact reads a bot lineman weighs toward their counters: after four dips in a row he goes HIGH over the next one 1 in 7 (Easy) or 1 in 4 (Normal, Hard) |
 | `jam` (press, #35) | 0 | 0 | 0.15 | share of plays a bot CB jams a receiver at the line |
 | `release` (press, #35) | 0 | 0.5 | 0.75 | share of jam windups a bot receiver dashes through |
+| `kick_block` (kick blocks, #914) | 1 % | 2 % | 3 % | share of punts and field goals a bot defense goes for the block on (new: Normal blocked none before) |
 
 - Bot linemen's opening contact reads (#840: straight until they have seen your reads, then leaning to the counters)
   scale with the level through `read_memory` above (#902): Easy barely adapts; Hard reads as Normal does, because
@@ -287,6 +294,7 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 - `src/sim/ai.gd` — all bot inputs, play calling, QB reads, coverage.
   `src/sim/ai_steer.gd` — stateless steering it calls: arrive, pursue (and dive), spy, run the ball, escort, block (#410).
   `src/sim/ai_kick.gd` — punts, field goals and kickoffs: protection, the bot kick, coverage, returns, fair catch (#588).
+  `src/sim/ai_kick_rush.gd` — bot rushers going for a blocked punt or field goal (#914).
   `src/sim/ai_hot_route.gd` — the bot QB's pre-snap blitz read and hot route (#482).
   `src/sim/ai_moves.gd` — the bot carrier's spin and dash, and a trailing bot team's late timeout (#208).
   `src/sim/ai_reach.gd` — the bot reach on a contested pass (#823).
@@ -306,6 +314,7 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   `test_bot_skips_jumps_it_does_not_need`), `tests/visual/bot_jump_contest_test.gd` (`bot-jump-contest`), `tests/test_bot_reach.gd` (when bots reach, reach on/off comparisons, an all-bot game), `tests/visual/bot_reach_contest_test.gd` (`bot-reach-contest`), `tests/test_defensive_playbook.gd`, `tests/test_run_game.gd`,
   `tests/test_bot_hot_routes.gd` (blitz look or built-in blitz call → one hot route, base look → none), `tests/visual/bot_hot_route_test.gd` (`bot-hot-route-receiver`),
   `tests/test_chaos_scoring.gd` (`test_ai_passes_before_clock`), `tests/test_match_sizes.gd` (3v3/5v5 bot games),
+  `tests/test_bot_kick_block.gd` (the block call, dash, dive and sweep, #914), `tests/visual/bot_kick_block_test.gd` (`bot-kick-block`),
   `tests/test_bot_moves.gd` (each move rule, yards against empty meters, all-bot games that spin, dash and call a late
   timeout), `tests/visual/bot_moves_test.gd` (`bot-carrier-spin`, `bot-late-timeout`).
 

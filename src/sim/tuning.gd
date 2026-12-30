@@ -272,3 +272,8 @@ const KICKOFF_DEFAULT_POWER := 0.85    # Space / play clock kickoff
 const AI_FG_MAX := 50.0            # longest field goal (kick distance) a bot tries
 const AI_GO_FOR_IT := 2.0          # bots go for it on 4th & this or less past midfield
 const AI_FAIR_CATCH_PRESSURE := 5.0    # bot returner fair-catches when coverage is this close to the landing spot (#189)
+# #914 bot kick blocks (ai_kick_rush.gd). Numbers and the sweep: docs/features/kicking.md "Design decisions".
+const AI_KICK_BLOCK := [0.01, 0.02, 0.03]   # Easy, Normal, Hard: share of punts / FGs a bot defense goes for the block
+const AI_KICK_BLOCK_AHEAD := 1.5         # yd in front of the kicker: the spot a block rusher runs and dives at
+const AI_KICK_DIVE_RANGE := 3.5          # yd from that spot: he dives (a dive covers DIVE_SPEED * DIVE_TIME = 3.85)
+const AI_KICK_HOLD := {"punt": 0.35, "fg": 0.15}   # s a bot kicker holds the snap before he kicks (punter's steps)

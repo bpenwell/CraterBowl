@@ -14,7 +14,7 @@ Measured numbers and when to call a run hung: "Gate runtimes" below. This is the
 |---|---|---|
 | Everything below in order, fail-fast | `./scripts/check.sh [--fast]` | 5–6 min / 2–3 min |
 | Every script compiles + perf/purity lint rules | `./scripts/lint.sh` | ~15s |
-| Rules/sim logic is right | `./scripts/test.sh` | ~1.5 min |
+| Rules/sim logic is right | `./scripts/test.sh` (all), `./scripts/test.sh test_bot_reach.gd test_bots.gd` (just these `tests/test_*.gd` files, same log checks; an unknown name fails, #900) | ~1.5 min all |
 | Nothing got slower (render budget + CPU medians) | `./scripts/perf.sh` | ~15s |
 | Scene boots clean + scripted play works | `./scripts/smoke.sh` (also runs net + mm) | ~3.5–4 min |
 | Rendered cases' `check()`s and captures (copy, layout, HUD) | `./scripts/visual_test.sh [case ...]` (full `check.sh` only, where Xvfb exists) | ~40 min all, ~10 s a case |
@@ -89,8 +89,10 @@ changes `src/sim` or the wire without bumping `Protocol.VERSION` past main's, an
 | `unit` | `tests/test_*.gd` via `tests/run_tests.gd` | rule/sim regressions. Includes `test_determinism.gd` (two 7v7 and Chaosball bot games stay bit-identical) and `test_render_perf.gd` (view interpolation, cache sharing, low-poly primitives) |
 | `perf-context` | `bash tests/perf_failure_context_test.sh`, a stub benchmark below and above the scene budget | failed timing reports include workload and host context (#879) |
 | `perf` | `tests/render_budget.gd` (triangles, instances, shadow casters, materials, skinned meshes in the real scene: counts, so they never flake) plus `tools/bench.gd` (median per-tick CPU, object growth) | order-of-magnitude slowdowns, per-frame allocation leaks. Budgets: `docs/optimization/README.md` §4 |
+| `unit-filter` | `bash tests/unit_filter_test.sh`, real Godot runs of `test.sh` with two file names and with an unknown one | `test.sh` file names ignored (the whole suite runs) or an unknown name silently running nothing (#900) |
 | `smoke-timeout` | `bash tests/smoke_flow_timeout_test.sh`, a disposable gameplay process that hangs, fails an assertion, or passes but logs an engine `ERROR:` | timeout diagnostics; the engine-error check (#280) |
 | `smoke-cleanup` | `bash tests/smoke_cleanup_test.sh`, stub Godot runs of `smoke.sh` that fail at boot, fail in the net test, or get SIGTERM mid-flow | scratch saves left in the user dir (#258) |
+| `smoke-ports` | `bash tests/listen_port_test.sh`, a stub listener on a held port that keeps running or exits, every port held, a listener that never answers | a matchmaker or host on a port a parallel run holds failing the gate instead of moving to another port (#925, #941) |
 | `smoke` | boot 300 frames, `tests/game_flow.gd`, `tests/menu_flow.gd`, net, matchmaking (casual and competitive), user-data guard | anything player-facing end to end |
 | `visual` | `scripts/visual_test.sh`, every `tests/visual` case under Xvfb. Full run only, and only where `xvfb-run` exists; otherwise, or with `CHECK_VISUAL=0`, it prints `VISUAL SKIPPED (<why>)` and the last line says `visual skipped: <why>` | a visual case's `check()` going red while everything above passes: #139 changed the taunt copy and `pause_controls_test.gd` still asserted the old text (#232) |
 
@@ -181,6 +183,15 @@ your change**, and stage only your own paths (`AGENTS.md` "Shipping").
   change it in the same commit as the behavior and say so in the message.
 - Anything that binds a port picks a random one per run (`net_test.sh`, `mm_test.sh`, `menu_flow.gd`):
   several sessions run `smoke.sh` at once, and a fixed port made `menu_flow` fail whenever two overlapped.
+  A random port can still be one a parallel run holds (#925, #941), so a script that starts a Godot listener
+  uses `listen LOG LINE CMD...` (`scripts/wait_lib.sh`), with `@PORT@` in CMD where the port goes. It picks a port in
+  20000-31999 and waits for the listener's `LINE PORT: OK` (`MM server on`, `NET host on`). On
+  `LINE PORT: Can't create` it kills the listener and starts it again on another port, up to `LISTEN_TRIES` (5).
+  `mm_test.sh`, `mm_coop_test.sh`, every `net_test.sh` host (one-process cases too) and smoke's `net_capacity.gd`
+  use it. To watch it move off a taken port, hold one (say, a `--matchmaker` on it) and pass it as the first try:
+  `LISTEN_FIRST=<port>` (every `listen`), or `MMPORT=<port>` for the two matchmaking scripts.
+  `bash tests/listen_port_test.sh` (check.sh `smoke-ports`) covers the retry with a stub listener. Tests that bind
+  inside GDScript (`menu_flow.gd`, `coop_queue_flow.gd`, `tests/visual` net cases) don't retry yet (#947).
 - Never wait for a process to start with a fixed `sleep` or a fixed-count poll: on a loaded machine (load
   average 20-60 on WSL) Godot boots many times slower, and the old 50 x 0.1 s invite-code poll gave up and
   cascaded into a dozen unrelated NET failures (#283). Use `scripts/wait_lib.sh`: `wait_for` polls until a

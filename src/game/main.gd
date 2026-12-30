@@ -266,6 +266,7 @@ func _ready() -> void:
 		series.clock.quarter_length = quarter_minutes * 60.0
 		series.clock.reset()
 	quick_chat = add_component(preload("res://src/game/components/quick_chat.gd").new())
+	add_component(preload("res://src/game/components/net_quality_hud.gd").new())   # ping table, link warnings (#885): ctx.net_hud
 	team_ping = add_component(preload("res://src/game/components/team_ping.gd").new())
 	text_chat = add_component(preload("res://src/game/components/text_chat.gd").new())
 	spectator = add_component(preload("res://src/game/components/spectator.gd").new())

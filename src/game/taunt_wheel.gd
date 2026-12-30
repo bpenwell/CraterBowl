@@ -4,12 +4,14 @@ extends Control
 ## turning meanwhile) and the slice it points at lights up. Releasing the key returns the
 ## highlighted taunt; releasing in the hub's dead zone cancels. A quick tap with no drag
 ## repeats the last taunt. Only the chosen id goes over the wire (main.taunt).
+## UI sounds (#932): the selector moving onto a slice ticks, and a release that picks one clicks.
 ## Selection math lives in radial_select.gd.
 
 const Emotes := preload("res://src/sim/emotes.gd")
 const Radial := preload("res://src/game/radial_select.gd")
 const UITheme := preload("res://src/ui/ui_theme.gd")
 const Controls := preload("res://src/ui/controls.gd")
+const UiSounds := preload("res://src/ui/ui_sounds.gd")
 
 const R_OUT := 210.0      # px (720p canvas): outer edge of the slices
 const R_IN := 80.0        # inner edge of the slices; the hub sits inside
@@ -77,9 +79,12 @@ func open_wheel(chat_labels: Dictionary = {}) -> void:
 func drag(rel: Vector2) -> void:
 	if not open:
 		return
+	var was := highlighted_index()
 	selector = Radial.drag(selector, rel, MAX_DRAG)
 	if selector.length() > DEAD_ZONE:
 		left_dead = true
+	var now := highlighted_index()
+	UiSounds.cue("tick", now >= 0 and now != was)   # a stick held on a slice drags every frame: only a change ticks
 	queue_redraw()
 
 ## Close on key release. Returns the taunt to perform, or "" to cancel.
@@ -93,6 +98,7 @@ func release() -> String:
 		if id != "":
 			last_id = id
 	close()
+	UiSounds.cue("click", id != "")
 	return id
 
 ## Close without performing (menu opened, replay started, focus lost).
