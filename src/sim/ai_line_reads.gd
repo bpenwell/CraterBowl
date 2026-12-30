@@ -6,9 +6,9 @@ extends RefCounted
 ## the athlete and his rep (`read_reps`): no RNG state, so a replayed match repeats every read.
 ## His natural read (what his input gives, as for a human: MID, the side he is moving to) weighs
 ## AI_READ_NATURAL_W, and each of the opponent's last `read_memory` reads (`read_hist`, kept for
-## humans and bots alike) adds `read_counter` to every option that beats it: both from his team's
-## difficulty profile (#902, AI_READ_MEMORIES / AI_READ_COUNTER_W), which the tag carries. So a bot
-## that has seen nothing plays straight, and one that has seen you repeat a read leans to its counter.
+## humans and bots alike; `read_memory` from his team's difficulty profile, which the tag carries,
+## #902) adds AI_READ_COUNTER_W to every option that beats it. So a bot that has seen nothing plays
+## straight, and one that has seen you repeat a read leans to its counter.
 ## Host-only: the tag rides bot inputs, never the wire.
 
 const T := preload("res://src/sim/tuning.gd")
@@ -36,13 +36,12 @@ static func weights(a, opp, blocker: bool, mode: int, natural: Array, p: Diction
 	var sw := [0, 0, 0]
 	hw[natural[0]] = T.AI_READ_NATURAL_W
 	sw[natural[1]] = T.AI_READ_NATURAL_W
-	var k: int = p["read_counter"]
 	for code in opp.read_hist.slice(-p["read_memory"]):
 		for o in 3:
 			if LinePlay.beats(o, code / 3):
-				hw[o] += k
+				hw[o] += T.AI_READ_COUNTER_W
 			if _side_beats(blocker, o, code % 3):
-				sw[o] += k
+				sw[o] += T.AI_READ_COUNTER_W
 	if blocker and mode == LinePlay.Mode.ANCHOR:
 		hw[LinePlay.Height.LOW] = 0
 	if a.is_jumping():

@@ -74,15 +74,15 @@ The opening hit is a read of both athletes at the engage tick (`LinePlay.read_pa
   and side he brings with a weighted draw keyed by a hash of the play (`jam_serial`), the athlete and his rep
   (`read_reps`), so a repeated match repeats every read:
   - His natural read (MID, and the side his steering moves him to, as his input would read for a human) weighs
-    `AI_READ_NATURAL_W` (12). Each of the opponent's last `read_memory` reads adds `read_counter` to every option
-    that beats it: HIGH over a dip, LOW (a chop) under a MID grab, MID against a jumper; a bot blocker leans to the
+    `AI_READ_NATURAL_W` (12). Each of the opponent's last `read_memory` reads adds `AI_READ_COUNTER_W` (1) to every
+    option that beats it: HIGH over a dip, LOW (a chop) under a MID grab, MID against a jumper; a bot blocker leans to the
     side a rusher keeps taking, a bot rusher away from the side a blocker keeps cheating to. A MIDDLE read teaches
     no side.
-  - Both numbers come from the bot's difficulty (#902; `AI_READ_MEMORIES` / `AI_READ_COUNTER_W`, the profile rides
-    the read tag): Easy weighs your last 2 reads at 1 each, Normal your last 4 at 1 (the #840 values), Hard your
-    last 4 at 2. So a bot that has seen nothing plays straight at every level, as bots did before #840, and one that
-    has seen you dip four times goes HIGH over the next dip 1 time in 7 on Easy (2 of 14), a quarter of the time on
-    Normal (4 of 16) and 2 times in 5 on Hard (8 of 20). Mixing your reads keeps him guessing.
+  - `read_memory` comes from the bot's difficulty (#902; `AI_READ_MEMORIES`, the profile rides the read tag): Easy
+    weighs your last 2 reads, Normal and Hard your last 4 (the #840 value). So a bot that has seen nothing plays
+    straight at every level, as bots did before #840, and one that has seen you dip four times goes HIGH over the
+    next dip 1 time in 7 on Easy (2 of 14) and a quarter of the time on Normal and Hard (4 of 16). Mixing your reads
+    keeps him guessing. Why Hard doesn't lean harder: [Design decisions](#design-decisions).
   - Only legal picks: a pass blocker never goes LOW (the anchor rule below), a bot in the air stays HIGH and a
     rusher slower than `ENGAGE_FOE_MOVING` reads MIDDLE, as a human would. A bot's HIGH is abstract: he doesn't
     leave the ground or pay jump stamina; the result clip comes from the outcome.
@@ -260,22 +260,23 @@ held block times out and `BLOCKER_BEATEN` keeps him from re-engaging.
 
 ### Bot reads by difficulty, all-bot numbers (#902)
 `tools/bot_stats.gd`, 12-minute all-bot games, both kickoffs summed per level and size (both teams at the level).
-`origin/main` `00b4591f` against this change (2026-12-29, WSL headless):
+`origin/main` `00b4591f` against this change (2026-12-29, WSL headless). Normal and Hard games are the same games,
+line for line (the whole `bot_stats` output matches), so only Easy moves:
 
-| Level, size | Plays main / #902 | Blocks | Yards/play | Points | Read mix main | Read mix #902 |
+| Easy | Plays | Blocks | Sacks | Yards/play | Points | Read mix |
 |---|---|---|---|---|---|---|
-| Easy 5v5 | 136 / 138 | 319 / 340 | 13.13 / 9.97 | 171 / 144 | TIE 80%, BEAT 16%, CHOP 4%, FLIP 1% | TIE 86%, BEAT 11%, CHOP 3% |
-| Easy 7v7 | 159 / 133 | 532 / 577 | 10.88 / 12.21 | 99 / 130 | TIE 74%, BEAT 21%, CHOP 3%, FLIP and WIN 1% | TIE 83%, BEAT 13%, CHOP 3% |
-| Normal 5v5 | 127 / 127 | 369 / 369 | 12.20 / 12.20 | 220 / 220 | TIE 78%, BEAT 18%, CHOP 3%, FLIP 1% | identical |
-| Normal 7v7 | 163 / 163 | 554 / 554 | 9.43 / 9.43 | 92 / 92 | TIE 75%, BEAT 21%, CHOP 4%, FLIP 1% | identical |
-| Hard 5v5 | 152 / 133 | 373 / 325 | 10.42 / 10.82 | 192 / 215 | TIE 80%, BEAT 17%, CHOP 3% | TIE 73%, BEAT 22%, CHOP 3%, FLIP and WIN 1% |
-| Hard 7v7 | 152 / 143 | 571 / 526 | 9.54 / 10.36 | 131 / 123 | TIE 76%, BEAT 21%, CHOP 3% | TIE 65%, BEAT 27%, CHOP 6%, FLIP and WIN 1% |
+| 5v5 main | 136 | 319 | 0 | 13.13 | 171 | TIE 80%, BEAT 16%, CHOP 4%, FLIP 1% |
+| 5v5 #902 | 138 | 340 | 0 | 9.97 | 144 | TIE 86%, BEAT 11%, CHOP 3% |
+| 7v7 main | 159 | 532 | 0 | 10.88 | 99 | TIE 74%, BEAT 21%, CHOP 3%, FLIP and WIN 1% |
+| 7v7 #902 | 133 | 577 | 0 | 12.21 | 130 | TIE 83%, BEAT 13%, CHOP 3% |
 
-- Normal games are the same games, line for line (the whole `bot_stats` output matches). Easy linemen lean less on
-  the counters, so more contacts are square ties (BEAT 16-21% down to 11-13%); Hard linemen lean harder, so more
-  rushers slip (BEAT up to 22-27%), fewer contacts become grabs (blocks down 9%) and pancakes fall from 104 to 69.
-  Sacks stay at 0 at every level: bot QBs still throw before a free rusher arrives. Yards/play move both ways
-  within the game-to-game spread of two games per row; the read mix is the stable signal.
+- Easy linemen lean less on the counters, so more contacts are square ties (BEAT 16-21% down to 11-13%) and more
+  become grabs. Sacks stay at 0. Yards/play move both ways within the spread of two games per row; the read mix is
+  the stable signal.
+- In `tests/test_bot_difficulty.gd`'s 7v7 series (32 shootouts per matchup), Easy got harder to beat for bots:
+  Normal v Easy went from 15-4 (+42) on main to 13-9 (+21), Hard v Easy from 17-5 (+54) to 18-5 (+69); Hard v Normal
+  stays 10-8 (+3) (#951). A bot that leans less on counters is harder for another bot to exploit; against a player
+  who repeats a read, Easy is the forgiving one.
 
 ### Bot rusher jukes, all-bot numbers (#839)
 `tools/bot_stats.gd`, 12-minute all-bot games at Easy, Normal and Hard, both kickoffs: 6 games per size, summed.
@@ -386,6 +387,12 @@ pipeline (#388).
 - Bot rusher jukes (#839) ride the rusher's stick rather than a separate juke flag, so the bar, the mirror window,
   a bot blocker's #838 mirror and the human blocker's view all see one thing: the rusher stepping to a side. The
   beat is fixed and the commit roll hashed, so the cadence is tuneable and repeatable without an RNG.
+- Hard bot linemen read with Normal's memory (#902). Leaning harder made Hard lose ground to Normal in
+  `tests/test_bot_difficulty.gd`'s 7v7 series (Hard v Normal is 10-8, +3, on main; Easy weighing 2 reads in all
+  rows): counter weight 2 went 8-11 (−21) and failed the ordering test; memory 6 or 8 went 9-9 (−3) and failed it;
+  weight 2 for Hard rushers only went 9-13 (−24), for Hard blockers only 10-9 (+6), rushers at 3 went 10-8 (0).
+  Against another bot who mostly plays straight, a counter is usually the wrong guess, so a bigger lean costs the
+  leaner. A Hard lean that pays off would have to answer only reads repeated past break-even (#952).
 - Bot opening reads (#840) start from the bot's natural read and add counters to what the opponent did, rather
   than drawing from fixed weights. Tried first: every bot drew from MID 8 / LOW 1 / HIGH 1 and MIDDLE 6 / 1 / 1.
   All-bot 7v7 slips went from 6% to 30% of reads, and the single-snap bot tests moved: each runs identical
@@ -404,7 +411,7 @@ pipeline (#388).
 - `src/sim/line_play.gd` — contact read (`height`, `side`, `read`, `read_pair`, `apply`; #518) and leverage bar (`stick_side`, `struggle`, `finish`, `pancake_down`, `quantize_leverage`; #519), block modes (`mode_for`, `hold`, `drive`, `bar_bias`, `slide`; #520). Constants in `src/sim/tuning.gd`.
 - `src/sim/ai.gd` — `_respect_blocking_zone` (#253). `src/sim/ai_steer.gd` — `protect`, `approach_block`, `pursue`, `qb_pocket`.
 - `src/sim/ai_line.gd` — bot C/OL juke mirrors (#838). `src/sim/ai_line_reads.gd` — bot opening reads (#840: `tag`,
-  `weights`, `choose`, `remember`; per-level weights from `bot_difficulty.gd`, #902). `src/sim/ai_line_jukes.gd` — bot rusher jukes (#839: `apply`, `side`,
+  `weights`, `choose`, `remember`; per-level memory from `bot_difficulty.gd`, #902). `src/sim/ai_line_jukes.gd` — bot rusher jukes (#839: `apply`, `side`,
   `beat_side`). `tools/bot_stats.gd` prints the all-bot read mix, blocks and sacks.
 - `src/game/line_pose.gd` — the result clips (#522): `kind_of` from synced state, `play`, `apply_body`; `player.gd` calls in.
 - `src/game/main.gd` — Grab (right mouse / LT) and Low (C / LB) input, `World.HUMAN` flag on local and peer inputs, protection/run-block art.
@@ -416,7 +423,7 @@ pipeline (#388).
   `tests/visual/line_hud_test.gd` (bar and cue captures), `tests/test_bot_line_mirror.gd`, `tests/flow/segments/bot_blocker_mirror.gd`
   and `tests/visual/bot_blocker_mirror_test.gd` (bot mirrors, #838), `tests/test_bot_line_reads.gd` (bot read weights,
   counters, the pass-pro rule, repeatable picks, the AI tag, outcomes through `LinePlay.read` in a World, a repeated
-  match; #902: per-level weights, Hard counters a repeated read more often than Easy, also in a World), `tests/flow/segments/bot_line_read.gd` and `tests/visual/bot_line_read_test.gd` (`bot-read-win`: a bot center
+  match; #902: per-level memory, Hard counters a repeated read more often than Easy, also in a World), `tests/flow/segments/bot_line_read.gd` and `tests/visual/bot_line_read_test.gd` (`bot-read-win`: a bot center
   that has seen you dip goes HIGH over a real dip; #840), `tests/test_bot_line_jukes.gd` (beat cadence, difficulty
   rates, side changes, repeatable rhythms, the straight first contact, a real rep's juke on the bar),
   `tests/flow/segments/bot_rusher_juke.gd` and `tests/visual/bot_rusher_juke_test.gd` (`bot-juke-open`,

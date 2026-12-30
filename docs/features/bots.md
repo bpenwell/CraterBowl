@@ -156,13 +156,14 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 | `moves` (carrier, #208) | 0.5 | 1 | 1.5 | scales how often a bot carrier spins or dashes away from a dive |
 | `mirror_delay` / `mirror_miss` (linemen, #838) | 0.18 s / 40% | 0.12 s / 25% | 0.08 s / 10% | reaction time and miss chance when a rusher jukes in a grab |
 | `juke_rate` (rushers, #839) | 35% | 55% | 75% | share of 0.3 s beats an engaged bot rusher jukes on (after his first contact) |
-| `read_memory` / `read_counter` (linemen's reads, #902) | 2 / 1 | 4 / 1 | 4 / 2 | how many of your last contact reads a bot lineman weighs, and the weight each adds to its counters (natural read 12): after four dips in a row he goes HIGH over the next one 1 in 7 (Easy), 1 in 4 (Normal), 2 in 5 (Hard) |
+| `read_memory` (linemen's reads, #902) | 2 | 4 | 4 | how many of your last contact reads a bot lineman weighs toward their counters: after four dips in a row he goes HIGH over the next one 1 in 7 (Easy) or 1 in 4 (Normal, Hard) |
 | `jam` (press, #35) | 0 | 0 | 0.15 | share of plays a bot CB jams a receiver at the line |
 | `release` (press, #35) | 0 | 0.5 | 0.75 | share of jam windups a bot receiver dashes through |
 
 - Bot linemen's opening contact reads (#840: straight until they have seen your reads, then leaning to the counters)
-  scale with the level through `read_memory` / `read_counter` above (#902). Rules and all-bot numbers per level:
-  [line-play.md](line-play.md#contact-read-518).
+  scale with the level through `read_memory` above (#902): Easy barely adapts; Hard reads as Normal does, because
+  leaning harder lost bot-vs-bot (numbers and what was tried: [line-play.md](line-play.md#design-decisions)).
+  Rules: [line-play.md](line-play.md#contact-read-518).
 - **Measured** (`tests/test_bot_difficulty.gd`, 7v7 drive shootouts from 8 spots between midfield and the opponent 22,
   each side driving once per spot; 2026-11-29): Hard v Easy 6-1 (+18 pts), Hard v Normal 3-0 (+9), Normal v Easy 3-0 (+9).
   With #208's carrier moves, from 16 spots (midfield to the opponent 20, every 2 yd; 2026-12-04): Hard v Easy 6-2 (+21),
