@@ -6,16 +6,16 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 GODOT="${GODOT:-godot}"
-MMPORT="${MMPORT:-$((24900 + RANDOM % 200))}"
+LISTEN_FIRST="${MMPORT:-}"   # the matchmaker port to try first; listen (wait_lib.sh) moves off a taken one (#941)
 . scripts/wait_lib.sh
 LOGS=".mmc-server.log .mmc-a.log .mmc-b.log"
-fail() { kill_tree ${A:-} ${B:-} $MM; wait ${A:-} ${B:-} $MM 2>/dev/null; echo "MM COOP TEST FAIL: $1"; show_logs $LOGS; exit 1; }
+fail() { kill_tree ${A:-} ${B:-} ${MM:-}; wait ${A:-} ${B:-} ${MM:-} 2>/dev/null; echo "MM COOP TEST FAIL: $1"; show_logs $LOGS; exit 1; }
 rm -f $LOGS
 "$GODOT" --headless --path . --import >/dev/null 2>&1 || true
 # The fixture receives ordinary enqueues but holds matching until both clients are present.
-timeout $((60 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/mm_coop_server.gd -- --port="$MMPORT" > .mmc-server.log 2>&1 &
-MM=$!
-wait_for "$WAIT_SECS" "$MM" log_has "^MM server on $MMPORT: OK" .mmc-server.log || fail "matchmaker never listened on $MMPORT after ${WAITED}s"
+listen .mmc-server.log "MM server on" timeout $((60 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/mm_coop_server.gd -- --port=@PORT@ ||
+  fail "matchmaker never listened on $LISTEN_PORT after ${WAITED}s"
+MM=$LISTEN_PID MMPORT=$LISTEN_PORT
 client() {   # client NAME RATING LOG
   timeout $((55 + WAIT_SECS)) "$GODOT" --headless --path . -- --queue=coop --mm=127.0.0.1:"$MMPORT" --size=3 --advertise=127.0.0.1 \
     --name="$1" --rating="$2" --profile-file=user://test_mmc_$1_profile.json --leaderboard-file=user://test_mmc_$1_lb.json \

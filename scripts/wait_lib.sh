@@ -1,4 +1,4 @@
-# Shared waits for the multi-process smoke scripts (net_test.sh, mm_test.sh, mm_coop_test.sh). Source it.
+# Shared waits and port picking for the multi-process smoke scripts (net_test.sh, mm_test.sh, mm_coop_test.sh). Source it.
 # A loaded machine (load average 20-60 on WSL) can take many times longer to boot Godot than an
 # idle one, so never wait for process startup with a fixed sleep or a fixed-count poll (#283):
 # poll until a generous deadline, stop early when the process being waited on has exited, and on
@@ -49,4 +49,30 @@ show_logs() {
     echo "--- last ${LOG_TAIL:-20} lines of $f"
     tail -n "${LOG_TAIL:-20}" "$f" 2>/dev/null
   done
+}
+
+# listen LOG LINE CMD...: start a listener (matchmaker or game host) in the background on a free UDP port.
+# Every CMD argument's @PORT@ becomes the port; its output goes to LOG. The listener prints
+# "LINE PORT: OK" once bound and "LINE PORT: <error>" when it can't bind (a port a parallel run holds
+# gives "Can't create"): then it's killed and started again on another port, up to LISTEN_TRIES times
+# (#925, #941). The first try is LISTEN_FIRST when set (mm_test.sh passes MMPORT), else random in
+# 20000-31999, below the Linux and Windows ephemeral ranges. Sets LISTEN_PORT and LISTEN_PID.
+# Returns 1 when the listener never says OK; it's stopped then, and WAITED is the last try's wait.
+LISTEN_TRIES="${LISTEN_TRIES:-5}"
+listen() {
+  local log=$1 line=$2 try first=${LISTEN_FIRST:-}
+  shift 2
+  for ((try = 1; try <= LISTEN_TRIES; try++)); do
+    LISTEN_PORT=${first:-$((20000 + RANDOM % 12000))}
+    first=""
+    "${@//@PORT@/$LISTEN_PORT}" > "$log" 2>&1 &
+    LISTEN_PID=$!
+    if wait_for "$WAIT_SECS" "$LISTEN_PID" log_has "^$line $LISTEN_PORT: " "$log"; then
+      log_has "^$line $LISTEN_PORT: OK" "$log" && return 0
+      echo "listen: $(grep -m1 -E "^$line $LISTEN_PORT: " "$log"), try $try of $LISTEN_TRIES; trying another port"
+    fi
+    kill_tree "$LISTEN_PID"; wait "$LISTEN_PID" 2>/dev/null
+    log_has "^$line $LISTEN_PORT: " "$log" || return 1   # never answered: not a taken port
+  done
+  return 1
 }
