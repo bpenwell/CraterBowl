@@ -166,7 +166,7 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   like for a touchback, out of bounds, downed or fair catch. These have 0 yards and are never highlights. Each play stores:
   - the line of scrimmage, the offense and the QB at the snap
   - pass or run (a throw makes it a pass)
-  - tags from interception, recovery-turnover, blocked-kick and sack events (the first pickup of a blocked
+  - tags from interception, recovery-turnover and blocked-kick events and the `tackle` event's `sack` flag (#911) (the first pickup of a blocked
     kick isn't a recovery-turnover; the sim's loose-ball `recovery` event carries its spot, `at`)
   - `whistle`, the frame it ended on. Since v10, `end` (where its clip stops) can be later (#561)
   - yards (end spot minus LOS, clamped to the goal lines; the offense always attacks +y)

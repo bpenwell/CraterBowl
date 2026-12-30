@@ -1296,6 +1296,7 @@ func _whistle(reason: String, data: Dictionary) -> void:
 		dead_ball_spot.y += credit * attack_sign(c.team)
 		c.position = dead_ball_spot   # the dead ball (and its carrier) sits at the spot
 		data["progress"] = credit
+	if reason == "tackle" and Tackling.is_sack(self, c, data): data["sack"] = true   # #911
 	dead_ball_team = c.team
 	data["spot"] = dead_ball_spot
 	c.velocity = Vector2.ZERO
