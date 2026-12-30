@@ -11,6 +11,8 @@ if [ "$MODE" = "chaos" ]; then QUEUE=casual; PARTY="--mode=chaosball"; fi
 # dupname: competitive with both players named Ann (#59: seating must not be keyed by display name).
 NAME_B=Ben
 if [ "$MODE" = "dupname" ]; then QUEUE=competitive; NAME_B=Ann; fi
+# #29: ranked unlocks at level 5; the test profiles are fresh, so both clients say they've reached it.
+UNLOCK="--level=5"
 . scripts/wait_lib.sh   # wait_for / log_has / show_logs / kill_tree: deadline polls, never fixed counts (#283)
 LOGS=".mm-server.log .mm-a.log .mm-b.log"
 # fail WHAT: stop everything, say which step never happened, and show the log tails.
@@ -20,11 +22,11 @@ rm -f $LOGS
 listen .mm-server.log "MM server on" timeout $((60 + WAIT_SECS)) "$GODOT" --headless --path . -- --matchmaker --port=@PORT@ ||
   fail "matchmaker never listened on $LISTEN_PORT after ${WAITED}s"
 MM=$LISTEN_PID MMPORT=$LISTEN_PORT
-timeout $((55 + WAIT_SECS)) "$GODOT" --headless --path . -- --queue=$QUEUE $PARTY --mm=127.0.0.1:"$MMPORT" --size=3 --advertise=127.0.0.1 --name=Ann --rating=1000 --profile-file=user://test_mm_profile.json --leaderboard-file=user://test_mm_lb.json --ranked-file=user://test_mm_ranked.json > .mm-a.log 2>&1 &
+timeout $((55 + WAIT_SECS)) "$GODOT" --headless --path . -- --queue=$QUEUE $PARTY --mm=127.0.0.1:"$MMPORT" --size=3 --advertise=127.0.0.1 --name=Ann --rating=1000 $UNLOCK --profile-file=user://test_mm_profile.json --leaderboard-file=user://test_mm_lb.json --ranked-file=user://test_mm_ranked.json > .mm-a.log 2>&1 &
 A=$!
 # A queues first (it used to get a fixed 0.5 s head start).
 wait_for "$WAIT_SECS" "$MM $A" log_has "^MM enqueue [0-9]+ -> true" .mm-server.log || fail "first client never reached the queue after ${WAITED}s"
-timeout $((55 + WAIT_SECS)) "$GODOT" --headless --path . -- --queue=$QUEUE $PARTY --mm=127.0.0.1:"$MMPORT" --size=3 --advertise=127.0.0.1 --name=$NAME_B --rating=1050 --profile-file=user://test_mm_b_profile.json --leaderboard-file=user://test_mm_b_lb.json --ranked-file=user://test_mm_b_ranked.json > .mm-b.log 2>&1 &
+timeout $((55 + WAIT_SECS)) "$GODOT" --headless --path . -- --queue=$QUEUE $PARTY --mm=127.0.0.1:"$MMPORT" --size=3 --advertise=127.0.0.1 --name=$NAME_B --rating=1050 $UNLOCK --profile-file=user://test_mm_b_profile.json --leaderboard-file=user://test_mm_b_lb.json --ranked-file=user://test_mm_b_ranked.json > .mm-b.log 2>&1 &
 B=$!
 started() { log_has "NET match started" .mm-a.log .mm-b.log && log_has "NET assigned athlete" .mm-a.log .mm-b.log; }
 ok=0

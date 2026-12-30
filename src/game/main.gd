@@ -950,7 +950,7 @@ func _queue_up(args: Dictionary) -> void:
 	var err := mm_client.queue_up(addr, mm_port, mode, MatchConfig.normalize(args.get("size", 7)),
 		float(args.get("rating", rk.rating(my_key))), player_name,
 		str(args.get("party", "")).get_slice(":", 0), int(str(args.get("party", "x:1")).get_slice(":", 1)) if str(args.get("party", "")).find(":") > 0 else 1,
-		"chaosball" if str(args.get("mode", "")) == "chaosball" else "classic", seat_token)
+		"chaosball" if str(args.get("mode", "")) == "chaosball" else "classic", seat_token, int(args.get("games", profile.games)), int(args.get("level", profile.level())))
 	print("QUEUE %s via %s:%d: %s" % [mode, addr, mm_port, error_string(err)])
 	if err != OK:
 		_show_connection_failure.call_deferred(MATCHMAKER_UNREACHABLE_STATUS)

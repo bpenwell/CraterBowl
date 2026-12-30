@@ -225,6 +225,15 @@ func _setup() -> void:
 			check(rec.opts == {"join": real_code, "watch": true}, "WATCH joins the same code as a spectator %s" % str(rec.opts))
 			_btn(menu.content, "Quick match").pressed.emit()
 			check(rec.opts.get("queue") == "casual" and rec.opts.get("mm") == "127.0.0.1:%d" % MM_PORT and rec.opts.get("host-port") == "24566", "quick match -> casual queue %s" % str(rec.opts))
+			# #29: a level-0 profile with no matches has ranked locked: disabled, the note says why, and a
+			# press (the home PLAY selector's path too) puts the reason in the footer instead of queueing.
+			var locked_note: Label = menu.content.find_child("RankedLocked", true, false)
+			check(_btn(menu.content, "Ranked").disabled and locked_note != null and locked_note.text.begins_with("Ranked unlocks at level 5"),
+				"ranked locked for a new player")
+			rec.opts = {}
+			_btn(menu.content, "Ranked").pressed.emit()
+			check(rec.opts.is_empty() and menu.status_label.text.begins_with("Ranked unlocks at level 5"), "locked ranked doesn't queue %s" % str(rec.opts))
+			menu.profile.games = 10   # 10 finished matches unlock it below level 5 (the next screen reloads the file)
 			_btn(menu.content, "Ranked").pressed.emit()
 			check(rec.opts.get("queue") == "competitive", "ranked -> competitive queue")
 			var ps: OptionButton = menu.content.find_child("PartySize", true, false)
