@@ -260,18 +260,18 @@ held block times out and `BLOCKER_BEATEN` keeps him from re-engaging.
 
 ### Bot reads by difficulty, all-bot numbers (#902)
 `tools/bot_stats.gd`, 12-minute all-bot games, both kickoffs summed per level and size (both teams at the level).
-`origin/main` `00b4591f` against this change (2026-12-29, WSL headless). Normal and Hard games are the same games,
+`origin/main` `793b1283` against this change (2026-12-30, WSL headless). Normal and Hard games are the same games,
 line for line (the whole `bot_stats` output matches), so only Easy moves:
 
 | Easy | Plays | Blocks | Sacks | Yards/play | Points | Read mix |
 |---|---|---|---|---|---|---|
-| 5v5 main | 136 | 319 | 0 | 13.13 | 171 | TIE 80%, BEAT 16%, CHOP 4%, FLIP 1% |
-| 5v5 #902 | 138 | 340 | 0 | 9.97 | 144 | TIE 86%, BEAT 11%, CHOP 3% |
-| 7v7 main | 159 | 532 | 0 | 10.88 | 99 | TIE 74%, BEAT 21%, CHOP 3%, FLIP and WIN 1% |
-| 7v7 #902 | 133 | 577 | 0 | 12.21 | 130 | TIE 83%, BEAT 13%, CHOP 3% |
+| 5v5 main | 131 | 326 | 0 | 11.94 | 183 | TIE 78%, BEAT 19%, CHOP 2%, FLIP 1% |
+| 5v5 #902 | 143 | 354 | 0 | 10.95 | 156 | TIE 86%, BEAT 13%, CHOP 1% |
+| 7v7 main | 141 | 525 | 0 | 10.93 | 118 | TIE 73%, BEAT 22%, CHOP 5%, FLIP 1% |
+| 7v7 #902 | 147 | 548 | 0 | 11.70 | 75 | TIE 79%, BEAT 20%, CHOP 1% |
 
-- Easy linemen lean less on the counters, so more contacts are square ties (BEAT 16-21% down to 11-13%) and more
-  become grabs. Sacks stay at 0. Yards/play move both ways within the spread of two games per row; the read mix is
+- Easy linemen lean less on the counters, so more contacts are square ties (TIE 73-78% up to 79-86%) and more
+  become grabs; chops (a counter to a MID grab) fall to 1%. Sacks stay at 0. Yards/play move both ways within the spread of two games per row; the read mix is
   the stable signal.
 - In `tests/test_bot_difficulty.gd`'s 7v7 series (32 shootouts per matchup), Easy got harder to beat for bots:
   Normal v Easy went from 15-4 (+42) on main to 13-9 (+21), Hard v Easy from 17-5 (+54) to 18-5 (+69); Hard v Normal
