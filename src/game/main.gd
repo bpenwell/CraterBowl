@@ -289,8 +289,8 @@ func _ready() -> void:
 	ctx.qb_election = add_component(preload("res://src/game/components/qb_election.gd").new())   # #857: public QB vote
 	awards = add_component(MatchAwards.new())
 	add_component(preload("res://src/game/components/body_spacing.gd").new())   # drawn bodies a body apart (#458)
-	for v in views:
-		v.sync()
+	add_component(preload("res://src/game/components/match_trace.gd").new())   # --quit-after-match (#933)
+	for v in views: v.sync()
 	camera = Camera3D.new()
 	camera.name = "FollowCamera"
 	add_child(camera)
