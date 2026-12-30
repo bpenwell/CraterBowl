@@ -118,6 +118,7 @@ func _station() -> void:
 			d.build(w, "blocking")
 			w.event.connect(d.on_event)
 			var ai := AI.new()
+			ai.jukes_enabled = false   # as main.gd sets it in drills (#839)
 			var k := roundi(maxf(0, delay_ms) / 1000.0 / DT)
 			var hist := []
 			var clean := 0

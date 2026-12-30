@@ -20,7 +20,8 @@ Only CC0 / permissive assets. Never use assets, names, UI or audio from Gridiron
 Original (made in this repo): stadium bowl/crowd/towers/arches/jumbotron geometry, turf/sky/ribbon/emblem shaders, helmet + facemask + pads, football, overlay.
 In-match sound effects: the play cues (whistle, clap, throw, catch, kick, tackle) are CC0 recordings and the
 big-event cues (incompletion, big hit, touchdown, interception, fumble, Chaosball explosion, #876) are original,
-synthesized by `tools/sfx/synth_cues.gd` and released CC0. Files, sources and recipes: `assets/sfx/CREDITS.md`.
+synthesized by `tools/sfx/synth_cues.gd` and released CC0. So are the menu and HUD button sounds (`ui_tick.wav`, `ui_click.wav`, #893),
+synthesized by the same tool on 2026-12-24 (no samples or recordings). Files, sources and recipes: `assets/sfx/CREDITS.md`.
 
 The opponent uniform is an original skinned model with its own padded jersey,
 gloves, pants, cleats, helmet and cage. Open `tools/characters/OpponentUniform.blend`

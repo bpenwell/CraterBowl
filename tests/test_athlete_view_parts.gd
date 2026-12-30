@@ -10,17 +10,18 @@ const Cos := preload("res://src/sim/cosmetics.gd")
 const Replay := preload("res://src/sim/replay.gd")
 const ThrowPose := preload("res://src/game/throw_pose.gd")
 const ProneLift := preload("res://src/game/prone_lift.gd")
+const BoneFollow := preload("res://src/game/art/bone_follow.gd")
 
 func test_gear_numbers_and_look() -> void:
 	var v = _view()
-	assert_true(v.hand_r.get_parent() is BoneAttachment3D and v.hand_r.get_parent().bone_name == "hand_r", "the ball hand rides hand_r")
+	assert_true(v.hand_r.get_parent() is BoneFollow and v.hand_r.get_parent().name == &"hand_rBone", "the ball hand rides hand_r")
 	assert_true(v.hand_r.scale.is_equal_approx(Vector3.ONE / PlayerNode.MODEL_SCALE), "gear holders are sized in yards")
 	var head = v._open_helmet.get_parent()
-	while head != null and not head is BoneAttachment3D:
+	while head != null and not head is BoneFollow:
 		head = head.get_parent()
-	assert_true(head != null and head.bone_name == "Head", "the open helmet hangs on the Head bone")
+	assert_true(head != null and head.name == &"HeadBone", "the open helmet hangs on the Head bone")
 	var chest = v._open_gear.get_parent()
-	assert_true(chest.get_parent() is BoneAttachment3D and chest.get_parent().bone_name == "spine_03", "pads ride the chest")
+	assert_true(chest.get_parent() is BoneFollow and chest.get_parent().name == &"spine_03Bone", "pads ride the chest")
 	assert_eq(v._open_gear.get_child_count(), 2, "pads and neck roll")
 	for part in v._open_gear.get_children():
 		assert_eq(part.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "small gear casts no shadow")

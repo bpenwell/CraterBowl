@@ -24,6 +24,7 @@ func _drill(kind: String) -> Array:
 
 ## Run one rep with `policy(world, drill) -> input` for the human. Returns true if reset requested.
 func _run(w: World, d: Drills, ai: AI, policy: Callable, max_frames: int = 900) -> bool:
+	ai.jukes_enabled = false   # as main.gd sets it in drills (#839)
 	for i in max_frames:
 		var inputs := ai.think(w, [d.me])
 		d.override_inputs(w, inputs)

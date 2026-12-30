@@ -4,6 +4,7 @@ extends "res://tests/visual/harness.gd"
 ## camera fixed to the Head bone. Nothing depends on wall-clock time or frame count.
 
 const PlayerView := preload("res://src/game/player.gd")
+const BoneFollow := preload("res://src/game/art/bone_follow.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 ## [label, clip, time (s)]: idle (menus, POTG), run, dive (#387 launch), down (prone after it), taunts, celebrations, hit.
 const POSES := [["idle / POTG", "Idle", 0.4], ["sprint", "Sprint", 0.25],
@@ -88,9 +89,9 @@ func _cell(grid: GridContainer, i: int, cam_dir: Vector3, opponent: bool) -> voi
 	if not opponent:
 		var helmet: MeshInstance3D = v._open_helmet
 		var ba := helmet.get_parent()
-		while ba != null and not ba is BoneAttachment3D:
+		while ba != null and not ba is BoneFollow:
 			ba = ba.get_parent()
-		check(ba != null and ba.bone_name == "Head", "%s: helmet follows the Head bone" % pose[0])
+		check(ba != null and ba.name == &"HeadBone", "%s: helmet follows the Head bone" % pose[0])
 		check(helmet.is_visible_in_tree(), "%s: local helmet is drawn" % pose[0])
 	else:
 		check(not v._open_helmet.is_visible_in_tree(), "%s: opponent hides the open helmet" % pose[0])
