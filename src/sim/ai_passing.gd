@@ -100,6 +100,11 @@ static func decide(world, qb, profile: Dictionary, lead: Callable) -> void:
 	# back sits under the descent and picks the ball, so prefer any receiver with a clear arc.
 	if forced and not lane_clear(world, qb.team, from, target, power, 1.0):
 		target = _clear_arc_target(world, qb, from, profile, lead, power, target, deep_cover_one)
+	# #967: a free rusher at the catch while the receivers are still at the line: the led spot is away
+	# from them all, so the throw would be grounding. Hold (qb_pocket drifts away) and read next tick.
+	var v := Passing.solve_velocity(from, target, power, world.gravity())
+	if world.would_ground(qb, target, Passing.time_to_height(v, from.z, T.CATCH_HEIGHT, world.gravity())):
+		return
 	world.throw(qb.id, target, power, false, false)
 
 ## Best separation + depth read among receivers whose whole flight is clear, else `fallback`.
