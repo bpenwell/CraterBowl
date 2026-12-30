@@ -21,6 +21,11 @@ const DISPLAY_MODES := {
 }
 ## #874: one Settings slider per audio bus (default_bus_layout.tres): [var, bus, label].
 ## The var saves as audio/<var minus "_volume">; a file without the key keeps the default.
+## Settings → Online switches: [var, label, node name] (#885 added the name-tag warnings).
+const ONLINE_CHECKS := [
+	["upnp", "Open my router port automatically when hosting (UPnP)", "Upnp"],
+	["net_tag_icons", "Show connection warnings on teammates' name tags", "NetTagIcons"],
+]
 const VOLUMES := [
 	["master_volume", "Master", "Master volume"],
 	["sfx_volume", "SFX", "Effects volume"],
@@ -42,6 +47,7 @@ var home_mode := ""              # last mode picked on the home screen's PLAY se
 var bot_difficulty := "normal"   # #264: easy | normal | hard (difficulty_picker.gd)
 var matchmaker := DEFAULT_MM     # host[:port]
 var upnp := true                 # try to open the port on the router when hosting
+var net_tag_icons := true        # #885: connection warnings on teammates' name tags
 var bindings := {}               # action -> keycode overrides (see controls.gd)
 var camera_zoom := CameraZoom.DEFAULT   # mouse-wheel follow-camera zoom (#140), MIN..MAX
 var camera_fov := DEFAULT_FOV    # #25: match camera vertical FOV (deg), FOV_MIN..FOV_MAX
@@ -73,6 +79,7 @@ func load_file(path: String = DEFAULT_PATH) -> void:
 	if matchmaker == "":
 		matchmaker = DEFAULT_MM
 	upnp = bool(cf.get_value("online", "upnp", upnp))
+	net_tag_icons = bool(cf.get_value("online", "net_tag_icons", net_tag_icons))
 	camera_zoom = CameraZoom.clamp_zoom(float(cf.get_value("camera", "zoom", camera_zoom)))
 	camera_fov = clampf(float(cf.get_value("camera", "fov", camera_fov)), FOV_MIN, FOV_MAX)
 	mouse_sensitivity = clampf(float(cf.get_value("camera", "mouse_sensitivity", mouse_sensitivity)), SENS_MIN, SENS_MAX)
@@ -102,6 +109,7 @@ func save(path: String = DEFAULT_PATH) -> bool:
 	cf.set_value("player", "bot_difficulty", bot_difficulty)
 	cf.set_value("online", "matchmaker", matchmaker)
 	cf.set_value("online", "upnp", upnp)
+	cf.set_value("online", "net_tag_icons", net_tag_icons)
 	cf.set_value("camera", "zoom", camera_zoom)
 	cf.set_value("camera", "fov", camera_fov)
 	cf.set_value("camera", "mouse_sensitivity", mouse_sensitivity)

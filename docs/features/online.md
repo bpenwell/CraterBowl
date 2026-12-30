@@ -58,8 +58,27 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
   At kickoff every picker plays their seat, and a host whose default seat (HOME QB/LB) was picked takes a free one.
   A size change keeps the seats that still exist and sends the rest back to Auto. Queue matches seat by the
   matchmaker's teams and 1v1 Catching has its own roles, so neither offers seats.
-- Online players keep their host-assigned athlete during the match. Public QB voting (#857) and confirmed
-  huddle swaps (#858) build on the lobby preferences.
+- Online players keep their host-assigned athlete during the match, except for the public QB election below.
+  Confirmed huddle swaps (#858) build on the lobby preferences.
+
+### Public QB election (#857)
+- In a matchmade classic match (casual, ranked or co-op queue), every team with **two or more humans** votes
+  for its quarterback: once the coin toss is over, and once more at halftime (the only re-vote). Private lobbies
+  keep free choice, a lone human already plays QB (seating fills the QB slot first), and Chaosball and
+  1v1 Catching have no vote.
+- A panel on the left lists the team's humans with their **career QBR** from the host's leaderboard
+  (`-` for someone with no passes on the host's records) and the votes so far, plus a countdown:
+  `VOTE FOR YOUR QB  13`, at halftime `HALFTIME QB RE-VOTE`. The Extra-point / toss key (**1**, D-Left on a pad)
+  moves the highlight, the Two-point key (**2**, D-Right) votes. Those keys stay with the coin toss and the try
+  while either is up.
+- One vote per human, for any teammate, yourself included. Bots neither stand nor vote. The round closes when
+  everyone has voted or after **15 s**.
+- **The winner** has the most votes. A tie goes to the current QB, then to the higher career QBR (no passes ranks
+  below any rating), then to the lower athlete number. Nobody voting keeps the current QB; if a bot holds the
+  QB slot (its human left), the best passer takes it. The same votes always elect the same QB.
+- The new QB takes the QB athlete at the next dead ball (a round that closes mid-play waits for the whistle),
+  and the old QB takes the winner's athlete. The panel shows `QB: <NAME>` and the vote count for 4 s.
+  A teammate who leaves stops standing, and votes for them are void, so their voters can vote again.
 
 ### Queues (`src/net/matchmaker.gd`)
 | Rule | Casual | Competitive (Ranked) |
@@ -113,6 +132,23 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 
 - **Host can't open its port (#299):** if another program (or a second Crater Bowl) already holds the UDP port, hosting stops there. No lobby opens and no invite code is issued, since that code would send friends to whatever holds the port. A menu host goes back to the menu and the footer reads **Couldn't host on port N. Is another game using it?**; a CLI/headless `--host` exits with code 1. A matchmade host that hits this leaves its joiners waiting (#303). Tests: `tests/test_host_port_in_use.gd` (CLI exit code), `tests/visual/host_port_in_use_test.gd` (menu).
 
+### Connection quality (#885)
+- **Your link:** while your own connection to the host is bad, a small amber pill shows in the top-left corner
+  with what is wrong, e.g. `PING 176 ms · LOSS 4%`: `PING` (round trip over 150 ms), `JITTER` (round-trip
+  variance over 40 ms), `LOSS` (over 2 % of packets lost). It stays small so all three fit beside the centered
+  hot-route pill. Each part clears once its value is back at 120 ms, 30 ms or 1 %, so a
+  link sitting on a line doesn't make it blink. It never shows offline, in the lobby or during a replay, and the
+  host never sees one (the host has no link of its own); nor does a spectator (#868), whose lag hurts no play.
+- **Everyone's ping:** holding **Tab** online hangs a **PING** column under the scoreboard: one row per human,
+  the host first (`HOST`), then each team, the name in its team color and the round trip in ms (green, or amber
+  while that player's link is over a threshold). Bots have no row. Everyone sees everyone's numbers; whether only
+  the host should see exact numbers, and everyone else just the warnings, is the owner question on #885.
+- **Teammates' name tags:** a teammate whose link is over a threshold gets its worst flag after the name
+  (`Mia · LAG`; loss beats lag beats jitter). Opponents' tags never show it. Settings → Online → "Show connection
+  warnings on teammates' name tags" turns it off (on by default).
+- The host reads each player's numbers from ENet once a second and sends them in one small packet; your own pill
+  uses your own ENet link to the host. Wire format and thresholds: [netcode](../design/netcode.md#connection-quality-885).
+
 ### Catch reach online (#822)
 - The held reach plays as it does offline ([offense](offense.md#catching), [defense](defense.md)): hold **left click**,
   the **Throw** key or **RT** during a Classic pass for 0.5 yd more catch reach at 80% run speed. Your input carries
@@ -129,6 +165,16 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 - **Invite code = address.** No server is needed to resolve codes. The downside is that a code changes whenever the host's IP or port does.
 - **Queue matches start only with the full matched group** (`Lobby.expected`), so no one is seated by a bot because they joined late.
 - **The deadline ends the host order (#308).** The matchmaker re-queues the waiting players immediately. A recovered host searches again with its existing connection. Accepting a late invite code would keep the waiting players reserved longer or risk interrupting a new match. See [pending hosts](../design/matchmaking.md).
+- **Public QBs are elected, after the toss and at halftime (#857).** Gridiron showed each candidate's QBR in its QB vote
+  and re-voted at half-time; our first-come seating otherwise hands QB to whoever the host seated first. The vote
+  runs during the kickoff, not in the lobby, because a queue lobby starts the moment the last player joins and the
+  teams only exist from then on. Ties keep the current QB before QBR decides, the change nobody can be surprised by
+  (as Rematch keeps the teams on a tie). The swap waits for a dead ball so nobody changes athlete mid-play. QBR is
+  the host's leaderboard because that is the only career record (ratings and leaderboards live on the host's disk,
+  #28): a client-reported QBR would be self-asserted. The vote borrows the try keys (1 / 2, D-Left / D-Right on a
+  pad), the only pair free on keyboard and pad during a kickoff; rejected: digit-per-candidate (a pad has no digits,
+  and 3 to 7 belong to the lobby). The host's leaderboard is keyed by display name, so two players with the same name
+  share a QBR.
 - **A lobby preference is shared before ready-up.** The roster derives the available roles from the match size.
   The Replay binding gives the text lobby a keyboard and controller control using its existing input path.
   Seat selection (#856, below) and votes have separate rules under #18.
@@ -160,6 +206,19 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 - `src/game/main.gd` (`_host_game`, `_join_game`, `_queue_up`, `_step_lobby`, `_start_from_lobby`) and `src/ui/main_menu.gd` (`_screen_online`, `_queue`, `host_match`, `_with_port`).
 - Watching (#868): `src/game/components/spectator.gd` and `main.spectating()`; its tests are listed in [social.md](social.md#code-and-tests).
 - Tests: `tests/test_lobby.gd`, `tests/test_matchmaker.gd`, `tests/test_protocol.gd`, `tests/test_roster.gd`, `tests/test_out_of_game.gd` (registry, advertiser, public-IP check), `tests/test_port_mapper.gd` (UPnP map/unmap lifetime with a fake router), `tests/net_host.gd` + `tests/net_client.gd` via `scripts/net_test.sh` (second phase: SIGKILLs the host and expects the client on the menu with "Host disconnected", #56, within `DROP_AFTER` + 0.75 s of the last host packet, own frame hitches excluded, after the banner, #86, #279; then the same with the client unready in a lobby that stayed quiet for `DROP_AFTER` + 1 s, #175), `tests/test_netcode.gd` (`test_watchdog_*`: warn/drop thresholds, lag spike recovers, only seated clients, own-hitch cap; `test_lobby_heartbeat_arms_the_watchdog`, #175), `tests/visual/host_lost_test.gd` (rendered menu after the host quits), `tests/visual/host_stall_test.gd` (rendered "Connection to host lost…" banner; it clears on a packet, then drops at 4 s with ENet still connected), `tests/visual/lobby_host_stall_test.gd` (`lobby-host-stall-banner`: the same banner over the lobby once the heartbeat stops, then the menu at 4 s, #175), `scripts/mm_test.sh` (`MODE=casual|competitive|party|chaos`), `tests/test_coop_queue.gd` + `scripts/mm_coop_test.sh` (two independently queued clients, real invite relay, both on team 0, `ranked=false`) + `tests/coop_queue_flow.gd` (menu button -> solo coop match with bots, through the real menu and an in-process matchmaker) + `tests/visual/coop_queue_test.gd` (`coop-queue-entry`), all run by smoke.sh or visual_test.sh (#263), `tests/menu_flow.gd` (classic and Chaosball private hosts), `tests/visual/private_lobby_chaosball_test.gd` (rendered Chaosball lobby), `tests/visual/size_picker_chaosball_test.gd` (Size row locked to 3v3 under Chaosball, #83), `tests/test_protocol_version.gd` + `tests/visual/version_mismatch_test.gd` + `net_test.sh` phase 3 (version handshake, #165), `tests/test_mm_versions.gd` (several versions on one matchmaker, #222), `tests/test_lobby.gd` `test_duel_mode_seats_two` + `tests/net_duel_host.gd`/`tests/net_duel_client.gd` in `net_test.sh` (1v1 Catching lobby, #698), `tests/test_lobby_seats.gd` + `tests/net_lobby_seats.gd` in `net_test.sh` (host and five clients in one process; two ask for the last open seat in the same lobby step) + `net_test.sh`'s client presses F and sees its seat in the list + `tests/visual/lobby_seat_pick_test.gd` (`lobby-seat-open`, `lobby-seat-picked`) for private seat picks (#856), `tests/test_lobby.gd` `test_opponent_names_*` + `net_test.sh` ("host O hides opponents' names on the client") + `tests/visual/opponent_names_lobby_test.gd` (`lobby-opponent-names-on`/`-off`) for the opponent-names setting (#505).
+- Connection quality (#885): `src/net/net_quality.gd` (ENet sampling, the `nq` table, thresholds and hysteresis),
+  `src/game/components/net_quality_hud.gd` (pill, Tab column, name-tag badge), `settings_store.gd` `net_tag_icons`.
+  Tests: `tests/test_net_quality.gd` (thresholds, hysteresis, clamping and rejecting a bad table, the host's send),
+  `net_test.sh` ("the host's connection table: a non-zero rtt for us and the host's own row"), and
+  `tests/visual/net_quality_test.gd` (`net-quality-warning`, `net-quality-tab-board`, fixed injected numbers),
+  `tests/visual/net_settings_test.gd` (`settings-online`: the switch, default on, saved off), `tests/test_out_of_game.gd` (settings round trip).
+- Public QB election (#857): `src/net/qb_vote.gd` (one round's rules: votes, tie-break, timeout), `src/game/components/qb_election.gd`
+  (rounds, QBR from the host's leaderboard, the dead-ball swap, the panel and keys), `game_context.gd:qb_election`/`queue_match`/`reseat`.
+  Tests: `tests/test_qb_vote.gd` (tally, ties, timeout, leavers, career QBR; the component on a fake context: after the toss,
+  the halftime re-vote and no third, the dead-ball swap and its moves, no vote in private, lone-human or Chaosball teams),
+  `scripts/mm_coop_test.sh` with `tests/qb_vote_client.gd` (two queued players share team 0: both vote Ben, whose QBR
+  the host reads from its leaderboard and both panels show; Ben's machine takes the QB athlete; the halftime re-vote
+  puts Ann back), `tests/visual/qb_vote_test.gd` (`qb-vote-open`, `qb-vote-voted`, `qb-vote-elected`, `qb-revote-halftime`).
 - Catch reach online (#822): `Protocol.input_packet` / `sanitize_input` (`reach`), `REACH_FLAG` in the snapshot,
   `World.predict_step` and `client_predictor.gd`. Tests: `tests/test_reach_online.gd` (the wire flag, press and release
   through the host and back in its snapshots, prediction bit-identical to the host, reconcile, the passer) and

@@ -8,6 +8,7 @@ const Ranked := preload("res://src/sim/ranked.gd")
 const World := preload("res://src/sim/world.gd")
 
 var _main
+var qb_election   # components/qb_election.gd (#857), set by main._ready (keeps main.gd under its size budget)
 
 func _init(main) -> void:
 	_main = main
@@ -128,10 +129,45 @@ func scorebug_rect() -> Rect2:
 	var bug: Control = _main.pres.overlay.bug
 	return bug.get_global_rect() if bug.is_visible_in_tree() else Rect2()
 
+## The hold-Tab scoreboard (#885: components/net_quality_hud.gd hangs its ping list under it).
+var scoreboard_held: bool:
+	get: return _main.scoreboard_held
+
+func scoreboard_rect() -> Rect2:
+	var board: Control = _main.pres.overlay.scoreboard
+	return board.get_global_rect() if board.is_visible_in_tree() else Rect2()
+
+## #885: the connection warning after athlete `id`'s name tag ("" for none; components/net_quality_hud.gd).
+func link_badge(id: int) -> String:
+	return net_hud.badge(id) if net_hud != null else ""
+
+var net_hud: Node:   # components/net_quality_hud.gd, found by its node name (main.gd keeps no var for it)
+	get: return _main.get_node_or_null("NetQualityHud")
+
 ## #26: a new match in this session, every human on the same athlete unless a Shuffle (#695)
 ## `moves` them, old athlete -> new (main.start_rematch).
 func start_rematch(moves: Dictionary = {}) -> void:
 	_main.start_rematch(moves)
+
+## #857: the host opened this match from a matchmaker order (casual, ranked or co-op queue).
+func queue_match() -> bool:
+	return _main.lobby.expected > 0
+
+## #857: a QB election moved this machine's human onto athlete `aid` mid-match (-1: only others
+## moved). The host re-sends every look, so each player's cosmetics follow them.
+func reseat(aid: int) -> void:
+	if aid >= 0:
+		_main.my_id = aid
+		_main.set_controlled(aid)
+	if _main.is_server():
+		_main._sync_looks()
+
+## Host: a client's vote action, `pa` = [peer, athlete, action]: the #26 rematch or the #857 QB vote.
+func take_vote(pa: Array, act) -> void:
+	if act["a"] == "qb_vote":
+		qb_election.vote_from(pa[1], act.get("c"))
+	else:
+		_main.rematch.vote_from(pa[0], act.get("s") is bool and act["s"])
 
 # --- components/match_awards.gd: final-whistle records (#704) ---
 var stats:

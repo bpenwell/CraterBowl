@@ -266,6 +266,7 @@ func _ready() -> void:
 		series.clock.quarter_length = quarter_minutes * 60.0
 		series.clock.reset()
 	quick_chat = add_component(preload("res://src/game/components/quick_chat.gd").new())
+	add_component(preload("res://src/game/components/net_quality_hud.gd").new())   # ping table, link warnings (#885): ctx.net_hud
 	team_ping = add_component(preload("res://src/game/components/team_ping.gd").new())
 	text_chat = add_component(preload("res://src/game/components/text_chat.gd").new())
 	spectator = add_component(preload("res://src/game/components/spectator.gd").new())
@@ -285,6 +286,7 @@ func _ready() -> void:
 	add_component(StickAim.new())
 	add_component(DuelResult.new())   # 1v1 Catching's result screen (#23)
 	rematch = add_component(Rematch.new())
+	ctx.qb_election = add_component(preload("res://src/game/components/qb_election.gd").new())   # #857: public QB vote
 	awards = add_component(MatchAwards.new())
 	add_component(preload("res://src/game/components/body_spacing.gd").new())   # drawn bodies a body apart (#458)
 	for v in views:
@@ -1579,8 +1581,7 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 			if act is Dictionary and act.get("a", "") == "look":
 				peer_looks[pa[0]] = Cosmetics.sanitize_look(act.get("look", {}))
 				_sync_looks()
-			elif act.get("a", "") == "rematch":
-				rematch.vote_from(pa[0], act.get("s") is bool and act["s"])
+			elif act.get("a", "") in ["rematch", "qb_vote"]: ctx.take_vote(pa, act)   # #26, #857
 			else:
 				Protocol.apply_action(series, pa[1], act)
 	var snap_delay := T.AI_SNAP_DELAY

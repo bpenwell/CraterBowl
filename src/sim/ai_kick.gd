@@ -6,12 +6,16 @@ const T := preload("res://src/sim/tuning.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const World := preload("res://src/sim/world.gd")
 const Steer := preload("res://src/sim/ai_steer.gd")
+const KickRush := preload("res://src/sim/ai_kick_rush.gd")
 
 ## Punt / field goal before the kick: a bot kicker kicks once the snap is in; the
-## line protects; rushers (DL) go for the block; the rest hold their spots.
-static func protect(world, human_ids: Array, k, offense_on: bool, defense_on: bool) -> Dictionary:
+## line protects; rushers (DL) pursue the kicker, or on the defense's hashed share of kicks
+## (`profiles`, one BotDifficulty profile per team: `kick_block`) dash free and dive at the kick
+## (#914); the rest hold their spots.
+static func protect(world, human_ids: Array, k, offense_on: bool, defense_on: bool, profiles: Array) -> Dictionary:
 	var out := {}
-	if not human_ids.has(k.id) and world.play_time >= T.SNAP_TIME + 0.15:
+	var block: bool = KickRush.goes(world, k, profiles[1 - k.team]["kick_block"])
+	if not human_ids.has(k.id) and world.play_time >= T.SNAP_TIME + T.AI_KICK_HOLD[world.kick_play]:
 		_kick(world, k)
 		if world.kicked:
 			return out
@@ -26,7 +30,7 @@ static func protect(world, human_ids: Array, k, offense_on: bool, defense_on: bo
 			elif world.kick_play == "punt":
 				out[a.id] = {"dir": Vector2(0, 1), "sprint": false}   # release into coverage
 		elif defense_on and a.role == Athlete.Role.DL:
-			out[a.id] = Steer.pursue(world, a, k)
+			out[a.id] = KickRush.rush(world, a, k) if block else Steer.pursue(world, a, k)
 	return out
 
 static func _kick(world, k) -> void:

@@ -58,8 +58,9 @@ grep -E "MENU (OK|FAIL|FLOW)" .menu-flow.log | grep -vE "MENU OK" ; echo "menu c
 if engine_errors .menu-flow.log || [ $menu -ne 0 ]; then echo "MENU FLOW FAIL"; exit 1; fi
 # Two-process online test (host + client over localhost)
 ./scripts/net_test.sh || exit 1
-# Lobby seat cap (#54): in-process host + 8 joiners over localhost, random port
-timeout 60 "$GODOT" --headless --path . -s res://tests/net_capacity.gd -- --port=$((27000 + RANDOM % 2000)) > .net-capacity.log 2>&1
+# Lobby seat cap (#54): in-process host + 8 joiners over localhost, on a port listen moves off when it's taken (#925)
+. scripts/wait_lib.sh
+listen .net-capacity.log "NET host on" timeout 60 "$GODOT" --headless --path . -s res://tests/net_capacity.gd -- --port=@PORT@ && wait "$LISTEN_PID"
 cap=$?
 grep -E "CAP FAIL|NET CAPACITY" .net-capacity.log
 if engine_errors .net-capacity.log || [ $cap -ne 0 ]; then echo "NET CAPACITY FAIL"; exit 1; fi
