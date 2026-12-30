@@ -96,21 +96,21 @@ func test_rushers_go_at_the_snap_and_the_kick_waits_for_the_hold() -> void:
 	for kind in ["punt", "fg"]:
 		var w := _kick_match(kind, 40.0).world
 		var ai := AI.new()
-		var kicked_at := [-1.0]
-		w.event.connect(func(n, _d): if n == "kick": kicked_at[0] = w.play_time)
+		var kicked_at := -1.0
 		var dl := w.find_role(1, R.DL)
 		var start := dl.position
 		assert_true(w.snap(), "snapped")
 		var moved := false
 		for i in 120:
-			var inp := ai.think(w, [])
-			if w.ball.state == w.ball.State.IN_FLIGHT and not w.kicked:
+			var inp := ai.think(w, [])   # a bot kick happens in here (Kick.protect)
+			if w.kicked:
+				kicked_at = w.play_time
+				break
+			if w.ball.state == w.ball.State.IN_FLIGHT:
 				moved = moved or inp.has(dl.id)
 			w.step(inp, DT)
-			if kicked_at[0] >= 0.0:
-				break
 		assert_true(moved and dl.position.distance_to(start) > 0.5, "%s: the DL rushes while the snap is in the air" % kind)
-		assert_near(kicked_at[0], T.SNAP_TIME + T.AI_KICK_HOLD[kind], DT * 1.5, "%s: the bot kicks after the snap and its hold" % kind)
+		assert_near(kicked_at, T.SNAP_TIME + T.AI_KICK_HOLD[kind], DT * 1.5, "%s: the bot kicks after the snap and its hold" % kind)
 
 ## The issue's sweep: 4th down from every LOS 12..89 at 4th & 3 and 4th & 8, 7v7 bots on both sides
 ## (the bots' own punt / FG call), each kick run until it's blocked or past the block window. One
@@ -126,16 +126,7 @@ func _sweep(share: float) -> Dictionary:
 		for t in 2:
 			ai.profiles[t] = ai.profiles[t].merged({"kick_block": share}, true)
 	var out := {"kicks": 0, "punts": 0, "fgs": 0, "calls": 0, "blocks": 0, "uncalled": 0}
-	var called := [false]
-	w.event.connect(func(n, d):
-		if n == "kick":
-			out["kicks"] += 1
-			out["punts" if d["kind"] == "punt" else "fgs"] += 1
-			called[0] = KickRush.goes(w, w.kicker(), ai.profiles[1 - w.offense_team]["kick_block"])
-			out["calls"] += 1 if called[0] else 0
-		elif n == "kick_blocked":
-			out["blocks"] += 1
-			out["uncalled"] += 0 if called[0] else 1)
+	# Counted from World state, not w.event: a handler holding `w` would be a reference cycle (a leak at exit).
 	for los in range(12, 90):
 		for dist in [3.0, 8.0]:
 			m.start(0, float(los))
@@ -148,10 +139,17 @@ func _sweep(share: float) -> Dictionary:
 				a.sprint_locked = false
 			m.call_kick(AI.fourth_down_call(w.los_y, m.goal(), w.field.endzone_depth, dist))
 			w.snap()
+			var called := KickRush.goes(w, w.kicker(), ai.profiles[1]["kick_block"])
 			for i in 90:
 				w.step(ai.think(w, []), DT)
 				if w.phase == World.Phase.DEAD or w.kick_blocked or (w.kicked and Vector2(w.ball.position.x, w.ball.position.y).distance_to(w.kick_spot) > T.KICK_BLOCK_WINDOW):
 					break
+			if w.kicked:
+				out["kicks"] += 1
+				out["punts" if w.kick_play == "punt" else "fgs"] += 1
+				out["calls"] += 1 if called else 0
+				out["blocks"] += 1 if w.kick_blocked else 0
+				out["uncalled"] += 1 if w.kick_blocked and not called else 0
 	return out
 
 ## Target: Normal blocks about 2 % of punts and field goals (the NFL blocks about 1 % of punts and
