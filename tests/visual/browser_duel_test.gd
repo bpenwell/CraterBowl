@@ -13,7 +13,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var mm := MMServer.new()
 	root.add_child(mm)
-	var port := 30000 + port_rng.randi() % 20000
+	var port := PortPick.free_port(30000, 49999)
 	var started := mm.start(port) == OK
 	check(started, "loopback matchmaker starts")
 	if not started:

@@ -20,7 +20,7 @@ func _run() -> void:
 	current_scene = game
 	game.opening_kickoff = false
 	game.auto_next = false
-	port = 30000 + port_rng.randi() % 19000
+	port = PortPick.free_port(30000, 48999)
 	check(game._host_game(port, {"size": 7, "advertise": "127.0.0.1"}) != "", "a direct 7v7 lobby opens")
 	if not game.is_server():
 		await finish()

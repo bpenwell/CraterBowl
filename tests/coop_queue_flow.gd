@@ -11,7 +11,7 @@ extends SceneTree
 const MMServer := preload("res://src/net/mm_server.gd")
 const MM := preload("res://src/net/matchmaker.gd")
 
-var MM_PORT := 28000 + (Time.get_ticks_usec() + OS.get_process_id() * 7) % 1500 * 2
+var MM_PORT := preload("res://tests/port_pick.gd").free_port(28000, 30998, 2)   # and HOST_PORT free (#947)
 var HOST_PORT := MM_PORT + 1
 
 class Rec:
