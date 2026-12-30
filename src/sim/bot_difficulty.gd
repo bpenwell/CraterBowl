@@ -7,7 +7,8 @@ extends RefCounted
 ##   per side who break on a thrown ball; was a fixed 2)
 ## - throw accuracy: `throw_miss` (yd a lead spot can miss by) and `pass_power` (velocity)
 ## - carrier moves (#208): `moves` scales how often a bot carrier answers a dive (ai_moves.gd)
-## - line play (#838): `mirror_delay` (s) and `mirror_miss` (%) tune bot linemen's juke reactions
+## - line play (#838): `mirror_delay` (s) and `mirror_miss` (%) tune bot linemen's juke reactions;
+##   `juke_rate` (%, #839) = share of beats an engaged bot rusher jukes on (ai_line_jukes.gd)
 ## - press (#35, press.gd): `jam` = share of plays a bot CB jams a receiver at the line,
 ##   `release` = share of jam windups a receiver answers with a dash. Normal never jams, so an
 ##   all-Normal bot game has no jams and stays as it was; it still answers a human's jam.
@@ -26,15 +27,15 @@ const ZONE_RADIUS := 8.0   # yd: a zone defender only squeezes a receiver this c
 const PROFILES := {
 	"easy": {"level": "easy", "read_delay": 0.5, "throw_miss": 2.5, "pass_power": T.AI_QB_PASS_POWER,
 		"cover_reaction": 0.5, "cover_trail": 1.8, "zone_squeeze": 0.0, "chasers": 1, "moves": 0.5,
-		"mirror_delay": T.AI_MIRROR_DELAYS[0], "mirror_miss": T.AI_MIRROR_MISS[0],
+		"mirror_delay": T.AI_MIRROR_DELAYS[0], "mirror_miss": T.AI_MIRROR_MISS[0], "juke_rate": T.AI_JUKE_RATE[0],
 		"jam": 0.0, "release": 0.0, "kick_block": T.AI_KICK_BLOCK[0]},
 	"normal": {"level": "normal", "read_delay": 0.0, "throw_miss": 0.0, "pass_power": T.AI_QB_PASS_POWER,
 		"cover_reaction": T.AI_COVER_REACTION, "cover_trail": T.AI_COVER_TRAIL, "zone_squeeze": 0.0, "chasers": 2, "moves": 1.0,
-		"mirror_delay": T.AI_MIRROR_DELAYS[1], "mirror_miss": T.AI_MIRROR_MISS[1],
+		"mirror_delay": T.AI_MIRROR_DELAYS[1], "mirror_miss": T.AI_MIRROR_MISS[1], "juke_rate": T.AI_JUKE_RATE[1],
 		"jam": 0.0, "release": 0.5, "kick_block": T.AI_KICK_BLOCK[1]},
 	"hard": {"level": "hard", "read_delay": -0.3, "throw_miss": 0.0, "pass_power": 0.75,
 		"cover_reaction": 0.1, "cover_trail": 0.3, "zone_squeeze": 0.2, "chasers": 2, "moves": 1.5,
-		"mirror_delay": T.AI_MIRROR_DELAYS[2], "mirror_miss": T.AI_MIRROR_MISS[2],
+		"mirror_delay": T.AI_MIRROR_DELAYS[2], "mirror_miss": T.AI_MIRROR_MISS[2], "juke_rate": T.AI_JUKE_RATE[2],
 		"jam": 0.15, "release": 0.75, "kick_block": T.AI_KICK_BLOCK[2]},
 }
 

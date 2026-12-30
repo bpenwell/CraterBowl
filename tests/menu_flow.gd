@@ -79,6 +79,46 @@ func _key(code: int, pressed: bool = true) -> void:
 	ev.pressed = pressed
 	root.push_input(ev)
 
+## A real mouse event at the middle of `c`: motion, or a left press + release with `click`.
+func _mouse_at(c: Control, click := false) -> void:
+	var at: Vector2 = c.get_global_transform_with_canvas() * (c.size * 0.5)
+	var evs: Array[InputEvent] = []
+	if click:
+		for down in [true, false]:
+			var b := InputEventMouseButton.new()
+			b.button_index = MOUSE_BUTTON_LEFT
+			b.pressed = down
+			evs.append(b)
+	else:
+		evs.append(InputEventMouseMotion.new())
+	for ev in evs:
+		ev.position = at
+		ev.global_position = at
+		root.push_input(ev, true)
+
+## #893: menu sounds through real input on the Online panel. A nav key moving the focus ticks, a
+## screen grabbing focus doesn't; the mouse moving onto a button ticks, and clicking it clicks (the
+## focus the click moves stays quiet). Headless is silent (UiSounds.silent), so these are the counts;
+## tests/flow/segments/ui_sounds.gd checks the real playback on the UI bus.
+func _ui_sounds() -> void:
+	var ui = launch.get_node("UiSounds")
+	var n := func(cue: String) -> int: return ui.played.get(cue, 0)
+	var tick: int = n.call("tick")
+	var click: int = n.call("click")
+	var classic := _btn(menu.content, "Classic")
+	classic.grab_focus()
+	check(n.call("tick") == tick, "a screen focusing a button is quiet")
+	_key(KEY_RIGHT)
+	_key(KEY_RIGHT, false)
+	check(menu.get_viewport().gui_get_focus_owner() == _btn(menu.content, "Chaosball (3v3, low-g)") and n.call("tick") == tick + 1,
+		"Right moves the focus to Chaosball with one tick (%d)" % (n.call("tick") - tick))
+	var five := _btn(menu.content, "5v5")
+	_mouse_at(five)
+	check(n.call("tick") == tick + 2 and n.call("click") == click, "the mouse onto 5v5 ticks once (%d)" % (n.call("tick") - tick - 1))
+	_mouse_at(five, true)
+	check(n.call("click") == click + 1 and n.call("tick") == tick + 2 and menu.pick_size == 5,
+		"clicking 5v5 picks it with one click and no tick (click %d, tick %d)" % [n.call("click") - click, n.call("tick") - tick - 2])
+
 func _initialize() -> void:
 	steps = [[1, _setup]]
 
@@ -160,6 +200,7 @@ func _setup() -> void:
 			root.add_child(fake_host)
 			fake_host.connected.connect(func(): fake_host.register_lobby({"code": "AAAAA-BBBBB", "name": "Zed's match", "size": 5, "players": 3}))
 			fake_host.open("127.0.0.1", MM_PORT)],
+		[7, _ui_sounds],
 		[300, func():
 			var b = menu.browser
 			check(b != null and b.state == "online", "browser connected to matchmaker")
@@ -243,10 +284,10 @@ func _setup() -> void:
 			check(not launch.settings.bindings.has("snap") and not launch._xlate.has(KEY_M), "M refused for Snap")
 			check(menu.status_bar.visible and menu.status_label.text.contains("lobby mode"), "refusal says why: " + menu.status_label.text)
 			menu.content.find_child("Bind_snap", true, false).pressed.emit()
-			_key(KEY_Y)],
+			_key(KEY_P)],
 		[306, func():
-			check(launch.settings.bindings.get("snap") == KEY_Y, "rebind through real key press")
-			check(launch._xlate.get(KEY_Y) == KEY_SPACE, "translation live")
+			check(launch.settings.bindings.get("snap") == KEY_P, "rebind through real key press")
+			check(launch._xlate.get(KEY_P) == KEY_SPACE, "translation live")
 			check(not menu.status_bar.visible, "a good rebind clears the refusal")
 			menu.show_screen("online")
 			menu.pick_size = 3
@@ -297,11 +338,11 @@ func _setup() -> void:
 		[962, func():
 			var g = current_scene
 			check(g.world.phase == g.World.Phase.PRESNAP, "old Space key disabled after rebind")
-			_key(KEY_Y)],
+			_key(KEY_P)],
 		[964, func():
 			var g = current_scene
-			check(g.world.phase != g.World.Phase.PRESNAP, "rebound Y snaps the ball (real input path)")
-			_key(KEY_Y, false)
+			check(g.world.phase != g.World.Phase.PRESNAP, "rebound P snaps the ball (real input path)")
+			_key(KEY_P, false)
 			var m := InputEventJoypadMotion.new()
 			m.axis = JOY_AXIS_LEFT_X
 			m.axis_value = 1.0
@@ -321,7 +362,7 @@ func _setup() -> void:
 			var help = launch._overlay.find_child("ControlsHelp", true, false)
 			var rows: Dictionary = help.rows("keyboard")
 			check(help.visible and rows.get("Grab") == ["R-CLICK"] and rows.get("Scoreboard") == ["TAB"]
-				and rows.get("Snap") == ["Y"], "pause Controls lists the gameplay bindings (rebound snap Y): %s" % str(rows))
+				and rows.get("Snap") == ["P"], "pause Controls lists the gameplay bindings (rebound snap P): %s" % str(rows))
 			button.pressed.emit()
 			check(not help.visible, "Controls toggles the existing help")
 			_key(KEY_ESCAPE)],

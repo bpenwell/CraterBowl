@@ -16,6 +16,7 @@ const HotRoute := preload("res://src/sim/ai_hot_route.gd")
 const Moves := preload("res://src/sim/ai_moves.gd")
 const LineAI := preload("res://src/sim/ai_line.gd")
 const ReadAI := preload("res://src/sim/ai_line_reads.gd")
+const JukeAI := preload("res://src/sim/ai_line_jukes.gd")
 const Press := preload("res://src/sim/press.gd")
 const Reach := preload("res://src/sim/ai_reach.gd")
 
@@ -29,6 +30,9 @@ var offense_enabled := true
 ## #823: bots reach on contested passes (ai_reach.gd). main.gd turns it off where a human can't
 ## reach (online until #822, practice), so bots never hold a control the humans lack.
 var reach_enabled := true
+## #839: engaged bot rushers juke (ai_line_jukes.gd). main.gd turns it off in drills: the blocking
+## station scripts its own rush (blocking_coach.gd) against calibrated linemates (#534).
+var jukes_enabled := true
 
 var _presnap_t := 0.0
 var _presnap_called := false
@@ -261,6 +265,8 @@ func think(world, human_ids: Array) -> Dictionary:
 	_respect_blocking_zone(world, out)
 	LineAI.prepare_mirrors(world, out, profiles)
 	ReadAI.tag(world, out)   # #840: bot linemen choose their contact read
+	if jukes_enabled:
+		JukeAI.apply(world, out, profiles)
 	return out
 
 ## #253: bot linemen never drift past the blocking zone before a pass or run. Within

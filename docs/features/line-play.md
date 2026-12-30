@@ -117,8 +117,20 @@ An engaged pair carries `leverage` in [-1, +1] on the defender (`LinePlay.strugg
   stay on the host. `Protocol.VERSION` 19.
 - **Bot mirrors (#838).** On scrimmage plays a bot C or OL can mirror a pending juke after its reaction delay.
   Easy waits 0.18 s and misses 40% of jukes, Normal waits 0.12 s and misses 25%, and Hard waits 0.08 s and
-  misses 10%. The juke can still beat the bot if the rusher switches sides before it reacts. Purposeful bot
-  rusher jukes are tracked in #839.
+  misses 10%. The juke can still beat the bot if the rusher switches sides before it reacts.
+- **Bot rusher jukes (#839).** An engaged bot rusher (the team without the ball; `src/sim/ai_line_jukes.gd`) works
+  a rhythm: a beat every `AI_JUKE_EVERY` (0.3 s) of the grab, the first beat square. On a hashed share of beats,
+  his level's `juke_rate` (`AI_JUKE_RATE`: Easy 35%, Normal 55%, Hard 75%), he commits: his stick goes to a side
+  of the blocker axis (0.8 across, past `JUKE_MIN`) and stays there for the beat. Back-to-back jukes change sides;
+  one after a square beat takes a hashed side. On the other beats his stick is his usual rush. The bar reads his
+  stick as it reads a human's, so every juke opens the same `MIRROR_WINDOW`: a human blocker sees him step to a
+  side and has 0.2 s to put his own stick there (a bot blocker answers with its #838 mirror).
+  - Hashed from the play (`jam_serial`), the athlete, his rep (`read_reps`) and the beat: no RNG, a replayed match
+    repeats every juke, and a human can't learn one fixed rhythm.
+  - His first contact of the match is straight (no jukes), as a bot read with no memory plays straight (#840).
+  - Human rushers keep their own stick. The blocking station turns bot jukes off (`AI.jukes_enabled`): its coach
+    scripts the rush and its linemates are calibrated (#534).
+  - All-bot effect: see [Bot rusher jukes, all-bot numbers](#bot-rusher-jukes-all-bot-numbers-839) below.
 
 ### Run / pass block modes (#520)
 `World.block_mode()` reads the play call: `DRIVE` on a run call (`is_run_play()`), `ANCHOR` on a pass call and on
@@ -241,6 +253,32 @@ held block times out and `BLOCKER_BEATEN` keeps him from re-engaging.
   16 gave BEAT 19% and 9.89 yards/play. 12 keeps the 7v7 offense near the 16 result while a bot still answers a read
   you repeat four times one rep in four.
 
+### Bot rusher jukes, all-bot numbers (#839)
+`tools/bot_stats.gd`, 12-minute all-bot games at Easy, Normal and Hard, both kickoffs: 6 games per size, summed.
+`origin/main` `8e101616` against this change (2026-12-24, WSL headless):
+
+| | 5v5 main | 5v5 #839 | 7v7 main | 7v7 #839 |
+|---|---|---|---|---|
+| Plays | 363 | 415 | 491 | 474 |
+| Blocks (won or tied reads) | 1100 | 1061 | 1580 | 1657 |
+| Sacks | 0 | 0 | 0 | 0 |
+| Yards/play | 12.13 | 11.85 | 10.12 | 9.95 |
+| Interceptions | 24 | 24 | 67 | 59 |
+| Points | 663 | 583 | 314 | 322 |
+| Pancakes | 58 | 77 | 68 | 104 |
+| Leverage sheds | 5 | 14 | 3 | 32 |
+| Read mix | TIE 81%, BEAT 16%, CHOP 3% | TIE 79%, BEAT 17%, CHOP 3% | TIE 72%, BEAT 23%, CHOP 4%, FLIP 1% | TIE 75%, BEAT 21%, CHOP 3%, FLIP 1% |
+
+- The bar now settles more blocks both ways: bot blockers mirror most jukes (pancakes up a third to a half) and
+  miss some (leverage sheds from a handful to 14 and 32). Yards/play move under 3%, sacks stay at 0 and blocks
+  still form; the opening read mix doesn't move (jukes come after the grab).
+- Tried first, both dropped: (1) the square beats also took over his stick (pushing straight into the blocker), and
+  (2) no straight first contact. The single-snap bot QB tests run one fresh world per rep, so a rusher's hashed
+  rhythm and his changed rush repeat in every rep: 7v7 Deep Shot vs Cover 1 went from 2 to 17 picks (Normal v
+  Hard), 7v7 Slants vs Cover 2 kept 6 of 9 catches with 8 picks, and the full bot game failed `fumbles rare`.
+  Leaving his rush alone between jukes cut that to 7 failing tests; the straight first contact to none. In the
+  12-minute games, (1) alone gave 10.98 and 9.32 yards/play and only 19 and 59 pancakes.
+
 ### Animations (#522)
 Each result has its own clip on both athletes (`src/game/line_pose.gd`, called from `player.gd`). Clips are
 Quaternius UAL ones already in the project, with procedural body tweaks on top; nothing waits on the retarget
@@ -321,6 +359,9 @@ pipeline (#388).
 - Bot C/OL mirroring uses a reaction policy on the existing leverage window (#838). Keeping the response in
   the bar calculation allows the bot to contest a juke while it continues to protect the pocket or drive its
   assigned run lane. The snap spot, athlete pair and opening tick supply one repeatable miss roll per juke.
+- Bot rusher jukes (#839) ride the rusher's stick rather than a separate juke flag, so the bar, the mirror window,
+  a bot blocker's #838 mirror and the human blocker's view all see one thing: the rusher stepping to a side. The
+  beat is fixed and the commit roll hashed, so the cadence is tuneable and repeatable without an RNG.
 - Bot opening reads (#840) start from the bot's natural read and add counters to what the opponent did, rather
   than drawing from fixed weights. Tried first: every bot drew from MID 8 / LOW 1 / HIGH 1 and MIDDLE 6 / 1 / 1.
   All-bot 7v7 slips went from 6% to 30% of reads, and the single-snap bot tests moved: each runs identical
@@ -339,7 +380,8 @@ pipeline (#388).
 - `src/sim/line_play.gd` — contact read (`height`, `side`, `read`, `read_pair`, `apply`; #518) and leverage bar (`stick_side`, `struggle`, `finish`, `pancake_down`, `quantize_leverage`; #519), block modes (`mode_for`, `hold`, `drive`, `bar_bias`, `slide`; #520). Constants in `src/sim/tuning.gd`.
 - `src/sim/ai.gd` — `_respect_blocking_zone` (#253). `src/sim/ai_steer.gd` — `protect`, `approach_block`, `pursue`, `qb_pocket`.
 - `src/sim/ai_line.gd` — bot C/OL juke mirrors (#838). `src/sim/ai_line_reads.gd` — bot opening reads (#840: `tag`,
-  `weights`, `choose`, `remember`). `tools/bot_stats.gd` prints the all-bot read mix, blocks and sacks.
+  `weights`, `choose`, `remember`). `src/sim/ai_line_jukes.gd` — bot rusher jukes (#839: `apply`, `side`,
+  `beat_side`). `tools/bot_stats.gd` prints the all-bot read mix, blocks and sacks.
 - `src/game/line_pose.gd` — the result clips (#522): `kind_of` from synced state, `play`, `apply_body`; `player.gd` calls in.
 - `src/game/main.gd` — Grab (right mouse / LT) and Low (C / LB) input, `World.HUMAN` flag on local and peer inputs, protection/run-block art.
 - `src/game/components/body_spacing.gd` — drawn bodies a body apart (#458); tests `tests/test_body_spacing.gd`,
@@ -351,12 +393,15 @@ pipeline (#388).
   and `tests/visual/bot_blocker_mirror_test.gd` (bot mirrors, #838), `tests/test_bot_line_reads.gd` (bot read weights,
   counters, the pass-pro rule, repeatable picks, the AI tag, outcomes through `LinePlay.read` in a World, a repeated
   match), `tests/flow/segments/bot_line_read.gd` and `tests/visual/bot_line_read_test.gd` (`bot-read-win`: a bot center
-  that has seen you dip goes HIGH over a real dip; #840), `tests/test_run_game.gd`
+  that has seen you dip goes HIGH over a real dip; #840), `tests/test_bot_line_jukes.gd` (beat cadence, difficulty
+  rates, side changes, repeatable rhythms, the straight first contact, a real rep's juke on the bar),
+  `tests/flow/segments/bot_rusher_juke.gd` and `tests/visual/bot_rusher_juke_test.gd` (`bot-juke-open`,
+  `bot-juke-landed`: you block a juking bot rusher; #839), `tests/test_run_game.gd`
   (run-block targets), `tests/test_training.gd` (blocking station), `tests/visual/peer_human_block_test.gd`
   (host flags a joined peer's lineman as human), `tests/test_penalties.gd` (bot linemen stay inside the blocking zone).
 
 ## Open issues
-- #15 Line Play 2.0 umbrella: #521 bots, with #839 (bot rusher jukes) left
+- #15 Line Play 2.0 umbrella: #521 bots
 - #902 bot read adaptation by difficulty
 - #535 `MIRROR_WINDOW` vs reaction time and latency (owner decision after a human playtest)
 - #534 blocking station levels 2-3 near-unwinnable for a Grab blocker

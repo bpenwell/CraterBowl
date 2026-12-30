@@ -1,6 +1,7 @@
 extends SceneTree
 ## Renders the big-event cues of #876 into assets/sfx/<cue>.wav: the incompletion thud, the big hit,
-## the touchdown fanfare, the interception and fumble stings and the Chaosball explosion. Every one is
+## the touchdown fanfare, the interception and fumble stings and the Chaosball explosion; then the menu
+## and HUD button sounds of #893 (ui_tick, ui_click; their gains are in src/ui/ui_sounds.gd). Every one is
 ## synthesized here from sine partials and seeded noise (no samples, no third-party recordings), so the
 ## files are original to Crater Bowl. The seed is fixed, so a re-run writes the same files. Run from the
 ## repo root, then listen before committing (the gains that level them in a match are in sfx.gd CUES):
@@ -14,7 +15,7 @@ var rng := RandomNumberGenerator.new()
 
 func _init() -> void:
 	rng.seed = 876
-	for cue in ["incomplete", "big_hit", "touchdown", "interception", "fumble", "explosion"]:
+	for cue in ["incomplete", "big_hit", "touchdown", "interception", "fumble", "explosion", "ui_tick", "ui_click"]:   # new cues go last: the seeded noise of the earlier ones stays the same
 		_write(cue, call(cue))
 	quit()
 
@@ -84,6 +85,21 @@ func explosion() -> PackedFloat32Array:
 		var at := 0.04 + pow(rng.randf(), 1.8) * 1.2
 		_noise(b, at, 0.012, 0.003, rng.randf_range(0.15, 0.5) * exp(-at / 0.6), 6000.0, 1500.0)
 	_drive(b, 2.0)
+	return b
+
+## Hover / focus (#893): a 2.4 kHz ping that dies in a few ms over a tiny noise click. Barely there.
+func ui_tick() -> PackedFloat32Array:
+	var b := _buf(0.05)
+	_tone(b, 0.0, 0.05, 2400.0, 2100.0, 0.008, 1.0, [1.0, 0.0, 0.15], 0.001)
+	_noise(b, 0.0, 0.012, 0.002, 0.5, 9000.0, 2500.0)
+	return b
+
+## Press (#893): two quick rising blips a fifth apart (A5, E6), a soft "confirm".
+func ui_click() -> PackedFloat32Array:
+	var b := _buf(0.13)
+	_tone(b, 0.0, 0.06, 880.0, 880.0, 0.025, 0.8, [1.0, 0.25, 0.08], 0.002)
+	_tone(b, 0.04, 0.09, 1318.51, 1318.51, 0.03, 0.7, [1.0, 0.25, 0.08], 0.002)
+	_noise(b, 0.0, 0.01, 0.002, 0.25, 6000.0, 1500.0)
 	return b
 
 func _buf(sec: float) -> PackedFloat32Array:

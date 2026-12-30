@@ -97,7 +97,9 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 - **Teammates of the carrier** move between him and the nearest pursuer; blocks form on contact.
 
 ### Defense
-- **DL** always rushes the carrier. Blitz calls add the LB.
+- **DL** always rushes the carrier. Blitz calls add the LB. A bot rusher held in a grab jukes side to side on a
+  0.3 s beat, more often at higher levels, from his second contact of the match (#839, `src/sim/ai_line_jukes.gd`;
+  rules: [line-play.md](line-play.md#leverage-bar-519)).
 - **Man (Cover 1, Goal Line Man, Deep Man):** at the snap each receiver gets the nearest free CB/S (LBs only take backs).
   Defenders trail with a reaction lag (`AI_COVER_REACTION` 0.25 s, `AI_COVER_TRAIL` 0.8 yd) and hold level/inside until the receiver passes them.
 - **Zone calls:** defenders hold a landmark (`DEFENSE_UNDER_DEPTH` 8, `DEFENSE_DEEP_DEPTH` 18, `DEFENSE_PREVENT_DEPTH` 25, `DEFENSE_GOAL_DEPTH` 4 yd).
@@ -159,6 +161,7 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 | `chasers` (coverage) | 1 | 2 | 2 | defenders per side who break on a thrown ball |
 | `moves` (carrier, #208) | 0.5 | 1 | 1.5 | scales how often a bot carrier spins or dashes away from a dive |
 | `mirror_delay` / `mirror_miss` (linemen, #838) | 0.18 s / 40% | 0.12 s / 25% | 0.08 s / 10% | reaction time and miss chance when a rusher jukes in a grab |
+| `juke_rate` (rushers, #839) | 35% | 55% | 75% | share of 0.3 s beats an engaged bot rusher jukes on (after his first contact) |
 | `jam` (press, #35) | 0 | 0 | 0.15 | share of plays a bot CB jams a receiver at the line |
 | `release` (press, #35) | 0 | 0.5 | 0.75 | share of jam windups a bot receiver dashes through |
 | `kick_block` (kick blocks, #914) | 1 % | 2 % | 3 % | share of punts and field goals a bot defense goes for the block on (new: Normal blocked none before) |
@@ -292,6 +295,9 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   `src/sim/ai_hot_route.gd` — the bot QB's pre-snap blitz read and hot route (#482).
   `src/sim/ai_moves.gd` — the bot carrier's spin and dash, and a trailing bot team's late timeout (#208).
   `src/sim/ai_reach.gd` — the bot reach on a contested pass (#823).
+  `src/sim/ai_line.gd`, `src/sim/ai_line_reads.gd`, `src/sim/ai_line_jukes.gd` — bot linemen's mirrors (#838), opening
+  reads (#840) and rusher jukes (#839); tests `tests/test_bot_line_mirror.gd`, `tests/test_bot_line_reads.gd`,
+  `tests/test_bot_line_jukes.gd`.
 - `src/sim/defensive_playbook.gd` — call catalog and `suggest`.
 - `src/sim/world.gd` — `man_assignments`, `defense_assignment`, `protection_target`, `run_block_assignments`.
 - `src/sim/roster.gd` — slot ownership; `src/game/main.gd` — `_step_authoritative` (snap delay, AI tick).
