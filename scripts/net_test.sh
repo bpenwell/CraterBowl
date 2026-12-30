@@ -120,7 +120,7 @@ if [ $status -ne 0 ]; then
   show_logs .net-late-join.log; echo "NET TEST FAIL (late join)"; exit 1
 fi
 # #863: team / all text chat through the host: routing, a spoofed or oversize line, the rate cap, host and local mute.
-timeout $((30 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_text_chat.gd -- --port=$((PORT + 6000)) --no-kickoff --profile-file="$host_profile" > .net-text-chat.log 2>&1
+listen .net-text-chat.log "NET host on" timeout $((30 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_text_chat.gd -- --port=@PORT@ --no-kickoff --profile-file="$host_profile" && wait "$LISTEN_PID"
 status=$?
 grep -E "NET (FAIL|TEXT CHAT)" .net-text-chat.log
 if [ $status -ne 0 ]; then
