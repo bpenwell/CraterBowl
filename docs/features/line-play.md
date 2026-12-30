@@ -310,7 +310,7 @@ line for line (the whole `bot_stats` output matches), so only Easy moves:
 
 ### Bot linemen in the pass's flight, all-bot numbers (#938)
 `tools/bot_stats.gd`, 12-minute all-bot games at Easy, Normal and Hard, both kickoffs: 6 games per size, summed.
-`origin/main` `d2906d41` against this change (2026-12-30, WSL headless). "In flight" counts the events while a
+`origin/main` `fcf751ea` against this change (2026-12-30, WSL headless; `d2906d41` gave the same numbers). "In flight" counts the events while a
 forward pass is in the air (a scratch copy of the tool with one extra counter):
 
 | | 5v5 main | 5v5 #938 | 7v7 main | 7v7 #938 |
