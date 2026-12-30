@@ -287,6 +287,7 @@ func _ready() -> void:
 	add_component(DuelResult.new())   # 1v1 Catching's result screen (#23)
 	rematch = add_component(Rematch.new())
 	ctx.qb_election = add_component(preload("res://src/game/components/qb_election.gd").new())   # #857: public QB vote
+	ctx.seat_names = add_component(preload("res://src/game/components/seat_names.gd").new())   # #916: the host's seat table
 	awards = add_component(MatchAwards.new())
 	add_component(preload("res://src/game/components/body_spacing.gd").new())   # drawn bodies a body apart (#458)
 	add_component(preload("res://src/game/components/match_trace.gd").new())   # --quit-after-match (#933)
@@ -589,11 +590,11 @@ func _player_on_athlete(aid: int) -> int:
 	var slot := roster.slot_of_athlete(aid)
 	return roster.slots[slot]["owner"] if slot >= 0 else (LOCAL_PLAYER if aid == my_id else -1)
 
-## Display name of whoever controls athlete `aid` right now ("Bot" for AI).
+## Display name of whoever controls athlete `aid` right now ("Bot" for AI); a client asks the host's seat table (#916).
 func owner_name(aid: int) -> String:
 	var owner := _player_on_athlete(aid)
-	if owner < 0:
-		return "Bot"
+	if owner < 0 or is_client():
+		return ctx.seat_names.name_of(aid) if is_client() else "Bot"
 	if lobby.players.has(owner):
 		return str(lobby.players[owner]["name"])
 	return player_name if owner == LOCAL_PLAYER else "P%d" % owner
@@ -1109,8 +1110,7 @@ func _on_assigned(aid: int) -> void:
 	predictor = Predictor.new()
 	set_controlled(aid)
 	print("NET assigned athlete %d" % aid)
-	# Our look goes to the host; we only show it once the host echoes it back.
-	net.send_action({"a": "look", "look": profile.equipped})
+	net.send_action({"a": "look", "look": profile.equipped})   # the host echoes it back; only then do we show it
 
 ## Client: rebuild for the host's size and rules when its welcome says otherwise (seat or spectator).
 func adopt_host_rules() -> void:
