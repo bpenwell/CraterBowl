@@ -8,6 +8,7 @@ const Ranked := preload("res://src/sim/ranked.gd")
 const World := preload("res://src/sim/world.gd")
 
 var _main
+var qb_election   # components/qb_election.gd (#857), set by main._ready (keeps main.gd under its size budget)
 
 func _init(main) -> void:
 	_main = main
@@ -150,6 +151,26 @@ var net_hud: Node:   # components/net_quality_hud.gd, found by its node name (ma
 ## `moves` them, old athlete -> new (main.start_rematch).
 func start_rematch(moves: Dictionary = {}) -> void:
 	_main.start_rematch(moves)
+
+## #857: the host opened this match from a matchmaker order (casual, ranked or co-op queue).
+func queue_match() -> bool:
+	return _main.lobby.expected > 0
+
+## #857: a QB election moved this machine's human onto athlete `aid` mid-match (-1: only others
+## moved). The host re-sends every look, so each player's cosmetics follow them.
+func reseat(aid: int) -> void:
+	if aid >= 0:
+		_main.my_id = aid
+		_main.set_controlled(aid)
+	if _main.is_server():
+		_main._sync_looks()
+
+## Host: a client's vote action, `pa` = [peer, athlete, action]: the #26 rematch or the #857 QB vote.
+func take_vote(pa: Array, act) -> void:
+	if act["a"] == "qb_vote":
+		qb_election.vote_from(pa[1], act.get("c"))
+	else:
+		_main.rematch.vote_from(pa[0], act.get("s") is bool and act["s"])
 
 # --- components/match_awards.gd: final-whistle records (#704) ---
 var stats:
