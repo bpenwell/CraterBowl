@@ -289,8 +289,7 @@ func _ready() -> void:
 	awards = add_component(MatchAwards.new())
 	add_component(preload("res://src/game/components/body_spacing.gd").new())   # drawn bodies a body apart (#458)
 	add_component(preload("res://src/game/components/match_trace.gd").new())   # --quit-after-match (#933)
-	for v in views:
-		v.sync()
+	for v in views: v.sync()
 	camera = Camera3D.new()
 	camera.name = "FollowCamera"
 	add_child(camera)
