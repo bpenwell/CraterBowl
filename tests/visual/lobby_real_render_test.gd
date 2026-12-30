@@ -26,6 +26,10 @@ func _run() -> void:
 	for b in menu.content.find_children("*", "Button", true, false):
 		if b.text.to_upper() == "CONTINUE":
 			b.pressed.emit()
+	await process_frame
+	for b in menu.content.find_children("*", "Button", true, false):
+		if b.text.to_upper() == "SKIP":   # #24: a first launch offers the tutorial after Continue
+			b.pressed.emit()
 	for i in 30:
 		await process_frame
 	check(menu.current == "home" and menu.lobby.hero != null, "home lobby shows the player's athlete")
