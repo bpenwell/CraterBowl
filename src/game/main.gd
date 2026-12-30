@@ -102,6 +102,7 @@ var crosshair: Control
 var taunt_wheel: TauntWheel
 var quick_chat
 var team_ping   # components/team_ping.gd (#862)
+var text_chat   # components/text_chat.gd (#863)
 var spectator   # #868: watching by invite code without a seat (components/spectator.gd)
 var ai := AI.new()
 var last_whistle := ""
@@ -267,6 +268,7 @@ func _ready() -> void:
 		series.clock.reset()
 	quick_chat = add_component(preload("res://src/game/components/quick_chat.gd").new())
 	team_ping = add_component(preload("res://src/game/components/team_ping.gd").new())
+	text_chat = add_component(preload("res://src/game/components/text_chat.gd").new())
 	spectator = add_component(preload("res://src/game/components/spectator.gd").new())
 	_setup_net()
 	if args.has("replay"):
@@ -794,6 +796,7 @@ func _ensure_net() -> void:
 		add_child(net)
 		quick_chat.attach(net)
 		team_ping.attach(net)
+		text_chat.attach(net)
 
 ## Open a hosted match (lobby by default). opts: playclock, no_lobby, start_when_ready, advertise, expected, size, mode
 func _host_game(port: int, opts: Dictionary) -> String:
@@ -1577,10 +1580,8 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 			if act is Dictionary and act.get("a", "") == "look":
 				peer_looks[pa[0]] = Cosmetics.sanitize_look(act.get("look", {}))
 				_sync_looks()
-			elif act.get("a", "") == "rematch":
-				rematch.vote_from(pa[0], act.get("s") is bool and act["s"])
-			elif act.get("a", "") == "qb_vote":
-				qb_election.vote_from(pa[1], act.get("c"))
+			elif act.get("a", "") == "rematch": rematch.vote_from(pa[0], act.get("s") is bool and act["s"])
+			elif act.get("a", "") == "qb_vote": qb_election.vote_from(pa[1], act.get("c"))   # #857
 			else:
 				Protocol.apply_action(series, pa[1], act)
 	var snap_delay := T.AI_SNAP_DELAY

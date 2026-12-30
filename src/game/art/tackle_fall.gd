@@ -106,6 +106,8 @@ class Hold extends SkeletonModifier3D:
 
 func _init(v) -> void:
 	view = v
+	# A reconfigure detaches the view; its skeleton can still update before it's freed (#918).
+	view.tree_exiting.connect(stop)
 
 ## run: the carrier's velocity before the hit (yd/s); impulse: the hit (mass x yd/s, world);
 ## point: where it lands on him (world). fumble: the ball is live, so he gets up quicker.

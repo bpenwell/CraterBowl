@@ -76,6 +76,7 @@ var _awaiting_hello := {}      # server: peer_id -> true until its hello arrives
 var _action_rate := preload("res://src/net/rate_limit.gd").new(ACTION_RATE_MAX, "NET action cap")   # server (#55)
 var quick_chat := preload("res://src/net/quick_chat_net.gd").new(self)   # team callouts (#861)
 var team_ping := preload("res://src/net/ping_net.gd").new(self)   # team pings (#862)
+var text_chat := preload("res://src/net/text_chat_net.gd").new(self)     # team / all text chat (#863)
 
 func _ready() -> void:
 	api = SceneMultiplayer.new()
@@ -448,6 +449,7 @@ func _on_packet(from: int, bytes: PackedByteArray) -> void:
 				actions.append([from, peer_athlete[from], msg["act"]])
 		"qc", "qc_line": quick_chat.receive(from, msg)
 		"ping", "ping_at": team_ping.receive(from, msg)
+		"tc", "tc_line": text_chat.receive(from, msg)
 		"lact":
 			# Drained only while the lobby is open (main._step_lobby), so later ones would pile up (#55).
 			if (mode == Mode.SERVER and lobby != null and lobby.phase == lobby.Phase.LOBBY and lobby.players.has(from)
