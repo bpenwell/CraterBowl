@@ -96,6 +96,7 @@ func test_worst_case_snapshot_fits_one_enet_packet() -> void:
 		ath.recover_t = 5.0
 		ath.dive_t = 5.0
 		ath.engaged_with = w.athletes.size() - 1 - ath.id
+		ath.reaching = true   # #822: team int bit 14
 	var snap := P.encode_snapshot(m, 1 << 30, {13: (1 << 31) - 1})
 	var size := Codec.encode(snap).size() + RAW_HEADER   # the wire format since protocol 35 (#164)
 	print("    worst-case 7v7 snapshot: %d of %d bytes" % [size, ENET_UNFRAGMENTED])
@@ -106,6 +107,7 @@ func test_worst_case_snapshot_fits_one_enet_packet() -> void:
 	assert_eq(b.world.route_of.get(5), Routes.ROUTE_NAMES[-1], "route in the role int")
 	assert_eq(b.world.hot_route_id, 2, "hot tag in the role int")
 	assert_eq(b.world.athletes[4].role, w.athletes[4].role, "role beside them")
+	assert_true(b.world.athletes[4].reaching, "held reach in the team int (#822)")
 	assert_near(b.world.athletes[4].move_t, T.SPIN_TIME, 0.001, "move timer in ms")
 	assert_near(b.world.athletes[4].move_charge, 2.0, 0.001, "full move charge")
 	assert_true(b.world.motion_t >= 0.0, "pre-snap motion survives validation (#660)")

@@ -1,5 +1,6 @@
 extends "res://tests/test_case.gd"
 ## #613: larger Classic Deep Shot reads an underneath defender and keeps deep chances.
+## #967: a rusher free at the catch never gets the bot QB a grounding flag.
 
 const AI := preload("res://src/sim/ai.gd")
 const Match := preload("res://src/sim/match.gd")
@@ -61,6 +62,36 @@ func test_large_deep_shot_keeps_attempts_and_cuts_interceptions() -> void:
 		assert_true(totals.downfield >= (12 if size == 5 else 3), "still takes downfield shots in %dv%d: %s" % [size, size, totals])
 		assert_true(totals.catch >= 15, "finds completions in %dv%d: %s" % [size, size, totals])
 		print("    %dv%d Deep Shot: %s" % [size, size, totals])
+
+## #967: a DL free 2 yd in front of the QB on the tick he catches the snap (blockers gone), every
+## receiver still at the line. The QB used to throw the led route spot right then, 5+ yd from anyone:
+## grounding. Now he holds (drifts) until a legal throw opens or he's sacked.
+func test_free_rusher_at_the_catch_never_draws_grounding() -> void:
+	for play in ["Mesh", "Curls", "Flood", "Deep Shot"]:
+		var w := _match(7, 40.0).world
+		w.call_play(play)
+		w.call_defense("cover_1")
+		assert_true(w.snap(), "snap")
+		var ai := AI.new()
+		for tick in 60:
+			if not w.snap_in_flight():
+				break
+			w.step(ai.think(w, []), Tick.DT)
+		var qb = w.find_role(0, w.Athlete.Role.QB)
+		assert_true(w.ball.is_held_by(qb.id), "%s: the QB caught the snap" % play)
+		for a in w.athletes:
+			a.engaged_with = -1
+			if a.team == 0 and a.role in [w.Athlete.Role.C, w.Athlete.Role.OL]:
+				a.position = Vector2(1.0 + a.id, w.los_y - 15.0)   # nobody left to pick him up
+		var dl = w.find_role(1, w.Athlete.Role.DL)
+		dl.position = qb.position + Vector2(0.0, 2.0)
+		dl.velocity = Vector2.ZERO
+		for tick in 600:
+			if w.phase != World.Phase.LIVE or w.forward_pass_thrown:
+				break
+			w.step(ai.think(w, []), Tick.DT)
+		assert_true(w.flags.is_empty(), "%s: no grounding flag, got %s" % [play, w.flags])
+		assert_true(w.forward_pass_thrown or w.phase != World.Phase.LIVE, "%s: a legal throw or a sack" % play)
 
 func _match(size: int, spot: float) -> Match:
 	var w := World.new()

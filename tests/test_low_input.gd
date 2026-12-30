@@ -46,4 +46,4 @@ func test_low_defaults_off_and_rejects_non_bools() -> void:
 
 func test_packet_carries_one_more_flag_only() -> void:
 	var pkt := P.input_packet(Vector2(0.5, 0.5), true, 9, true, true)
-	assert_eq(pkt.keys(), ["k", "dir", "spr", "seq", "block", "low"], "input packet fields")
+	assert_eq(pkt.keys(), ["k", "dir", "spr", "seq", "block", "low", "reach"], "input packet fields (#822 added the held reach)")

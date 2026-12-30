@@ -67,6 +67,9 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   A forced throw (pressured or out of time with no receiver at `AI_QB_MIN_SEPARATION`) checks the whole
   flight, not only the early lane. If a defender can reach the ball anywhere on the arc, the QB throws to the
   best-read receiver whose whole arc is clear, and keeps the original target when none is (#772).
+  He never throws a pass the grounding rule would flag (`World.would_ground`, [rules.md](rules.md) #254): with a free
+  rusher on him as he catches the snap, the led route spot is 5+ yd from every receiver still at the line, so he holds,
+  drifts and reads again next tick, until a legal throw opens or he's sacked (#967; `tests/test_ai_passing.gd`).
   In 7v7 Classic against built-in Cover 1, the QB at every level starts his Deep Shot read 0.75 s earlier
   (#756, all levels since #785). He ranks first the receivers he reaches the landing spot ahead of: a
   receiver whose led spot is nearer some defender than him (a deep safety sitting on the post) is a worse
@@ -135,8 +138,8 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   at that moment (1.7 yd; 2.05 yd for a defender, with `CONTEST_MARGIN`), projected from their full-speed run.
   Only the bots whose automatic 1.2 yd won't get to it reach: one already on track keeps his speed, since the QB's
   lead counts on it. A defender reaches only facing the throw; with his back to it he plays the receiver's hands.
-  No reach for kicks, in Chaosball, online (until humans can reach there, #822) or in practice:
-  `main.gd` sets `AI.reach_enabled` where a human can reach. Impact on all-bot play (2026-12-23, WSL headless): the
+  No reach for kicks, in Chaosball or in practice: `main.gd` sets `AI.reach_enabled` where a human can reach,
+  which includes online matches since #822 (the host's bots). Impact on all-bot play (2026-12-23, WSL headless): the
   same snap with bot reach off and on, 3v3/5v5/7v7 x Easy/Normal/Hard, 60 snaps each: bots reached on 337 of 540 and
   2 outcomes moved (a 3v3 breakup became a catch, another an interception). Whole 12-min Normal games
   (`bot_stats.gd --reach=0|1`, 6 per row): 70.6 / 73.9 % completions, 43 / 39 INT, 10.56 / 10.61 yd/play, inside

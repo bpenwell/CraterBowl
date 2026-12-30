@@ -73,7 +73,7 @@ func _replay_part(world, follow: int) -> void:
 	for fi in range(clip["start"], clip["end"]):
 		var fr: PackedFloat32Array = game.replay.frames[fi]
 		for id in game.replay.athlete_count():
-			if int(fr[game.Replay.HEADER + id * game.Replay.PER_ATHLETE + 2]) & game.Replay.F_CATCH:
+			if int(fr[game.Replay.HEADER + id * game.Replay.PER_ATHLETE + 2]) & (game.Replay.F_CATCH | game.Replay.F_REACH):   # #822: a held reach too
 				reached[id] = true
 	var flourish := 0.0
 	var shot := false

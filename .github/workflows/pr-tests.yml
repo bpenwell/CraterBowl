@@ -62,6 +62,8 @@ jobs:
         run: bash tests/visual_test_filter_test.sh
       - name: Check the gate's visual stage (#232)
         run: bash tests/check_visual_test.sh
+      - name: Check the export boot check (#933)
+        run: bash tests/export_boot_test.sh
       - name: Install Godot 4.3 and software renderer
         run: |
           bash scripts/install_ci_renderer.sh
