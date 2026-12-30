@@ -244,9 +244,10 @@ func _pad(key: int, down: bool, source: PadSource) -> void:
 	if (previous != 0) != (held != 0):
 		synth_key(key, held != 0)
 
-## The Esc menu or a paused tree (the practice editor, #544) has the input: only releases reach the match.
+## The Esc menu, a paused tree (the practice editor, #544) or a focused text box (the match chat, #863)
+## has the input: only releases reach the match, and no key is translated out of what's being typed.
 func _menu_open() -> bool:
-	return _overlay != null or (is_inside_tree() and get_tree().paused)
+	return _overlay != null or (is_inside_tree() and (get_tree().paused or get_viewport().gui_get_focus_owner() is LineEdit))
 
 ## Inject a key event the match code understands (default keys).
 static func synth_key(key: int, pressed: bool, echo: bool = false) -> void:

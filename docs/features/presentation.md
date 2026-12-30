@@ -162,6 +162,14 @@ redraws when the displayed values change.
   - The football clears the turf during the tackle and rise (#611). Its lowest point depends on
     the angle of the drawn mesh. If that point crosses the field, the hug socket and wrist
     targets rise together by the required clearance after the torso is posed.
+
+  **A view that leaves the scene stops its fall (#918).** `tackle_fall.gd` stops on the view's
+  `tree_exiting`, as the stumble ragdoll does (#723). A reconfigure on the frame of a tackle or
+  strip detached the carrier's view while the hit's first ReplayFall had queued a skeleton update.
+  That update ran before the view was freed, with the hug still on, so `athlete_pose.gd` and
+  `hand_floor.gd` read the detached skeleton's global transform (three `!is_inside_tree()` engine
+  errors). `tests/flow/segments/tackle_reconfigure.gd` reconfigures on a tackle's and a strip's
+  frame, with the ragdoll down and mid get-up.
 - **No hands in the turf through the `LayToIdle` get-up (#457).** The clip alone plants each palm
   with the wrist bone about 0.03 m up, but what blends into it did not: the 0.15 s cross-fade from
   `Slide` (a knockdown that isn't a tackle, such as a Chaosball blow-up) swung a wrist 0.086 m under
