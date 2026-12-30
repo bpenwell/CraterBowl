@@ -22,7 +22,7 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
-	var port := 34000 + port_rng.randi() % 2000
+	var port := PortPick.free_port(34000, 35999)
 	var host := OldLobbyHost.new()
 	host.name = "OldLobbyHost"
 	root.add_child(host)

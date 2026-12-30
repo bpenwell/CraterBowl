@@ -101,7 +101,7 @@ func _start_host() -> String:
 	host.opening_kickoff = false
 	host.auto_next = false
 	view.add_child(host)
-	var port := 30000 + port_rng.randi() % 19000
+	var port := PortPick.free_port(30000, 48999)
 	var code: String = host._host_game(port, {"size": 3, "advertise": "127.0.0.1"})
 	if code == "":
 		return ""

@@ -5,6 +5,9 @@ extends SceneTree
 const Ranked := preload("res://src/sim/ranked.gd")
 
 var main
+## #934: NET_FIXTURE_DELAY=S holds the dead-ball fixture S s longer: a slow host fixture for net_client.gd's
+## final-whistle wait (a huge S: a host that never sends awards). docs/TESTING.md has the runs.
+var fixture_delay := float(OS.get_environment("NET_FIXTURE_DELAY"))
 var saw_live := false
 var threw_opening_pass := false
 var presnap_time := 0.0
@@ -175,7 +178,7 @@ func _show_dead_ball_drop() -> void:
 	assert(w.throw(qb.id, Vector2(12.0, 50.0), main.T.PLAYER_PASS_POWER))
 	var saved_auto_next: bool = main.auto_next
 	main.auto_next = false
-	await create_timer(1.6).timeout
+	await create_timer(1.6 + fixture_delay).timeout
 	main.auto_next = saved_auto_next
 
 ## Let the real client observe the host's crossing state after it has retreated.

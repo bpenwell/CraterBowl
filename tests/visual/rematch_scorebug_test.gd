@@ -11,7 +11,7 @@ func _run() -> void:
 	current_scene = game
 	game.opening_kickoff = false
 	game.auto_next = false
-	game._host_game(port_rng.randi_range(31000, 44000), {"advertise": "127.0.0.1"})
+	game._host_game(PortPick.free_port(31000, 44000), {"advertise": "127.0.0.1"})
 	check(game.is_server() and game.in_lobby(), "private lobby opened")
 	game.lobby.expected = 1
 	_key(game, KEY_ENTER)
