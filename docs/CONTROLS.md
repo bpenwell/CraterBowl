@@ -16,6 +16,7 @@
 | **Hold X** | Taunt wheel: drag toward a taunt, release to perform | Taunt wheel |
 | **Hold U** | [Team quick chat](features/social.md#team-quick-chat-861) | Drag toward a preset and release. The center cancels |
 | **B** | [Team ping](features/social.md#team-pings-862): mark the spot or athlete at the screen center for your team | Same |
+| **Y** | [Text chat](features/social.md#text-chat-863): opens the box on the team channel. Tab switches team / all, Enter sends, Esc closes. While the box is open every key types, so your athlete stands still | Same |
 | Mouse wheel | **Camera zoom**: up = closer, down = further (clamped, saved). Middle click resets. Does nothing in QB POV aim | Camera zoom (same) |
 | **T** | Team timeout (outside live play) | |
 | **K** | Kicking team: cycle the kick call (punt, field goal, none). Rebindable since #207 | |
@@ -149,7 +150,8 @@ quick chat during live play, and a carrier who chats into contact must not chop.
 button (a scrambling QB holding Lob who spins or dives would get a spike instead), and a pre-snap overload of
 a plain button (a stray press would spend a down).
 
-The live-play pitch (H) has no pad input; R3 pitches on a pitch or option call.
+The live-play pitch (H) has no pad input; R3 pitches on a pitch or option call. Text chat (Y, #863) has none
+either: typing needs a keyboard, and the pad's chat is quick chat (LB + Back).
 
 On-screen hints follow the device you last pressed (#309): after a pad press they name the pad input
 (`A ×2 TO ROAM`, `PRESS A FOR A FAIR CATCH`, `PRESS RT TO KICK`, `Y picks a receiver`, post-game
