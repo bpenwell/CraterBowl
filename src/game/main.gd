@@ -289,8 +289,8 @@ func _ready() -> void:
 	ctx.qb_election = add_component(preload("res://src/game/components/qb_election.gd").new())   # #857: public QB vote
 	awards = add_component(MatchAwards.new())
 	add_component(preload("res://src/game/components/body_spacing.gd").new())   # drawn bodies a body apart (#458)
-	for v in views:
-		v.sync()
+	add_component(preload("res://src/game/components/match_trace.gd").new())   # --quit-after-match (#933)
+	for v in views: v.sync()
 	camera = Camera3D.new()
 	camera.name = "FollowCamera"
 	add_child(camera)
@@ -870,9 +870,9 @@ func _join_game(target: String, port: int, opts: Dictionary) -> void:
 				net.send_lobby_action({"a": "ready"}))
 	net.snapshot_received.connect(_on_snapshot)
 	net.event_received.connect(func(n, data):
-		if n == "snap":
-			replay.context = "%s, %s" % [series.clock.label(), series.downs.label()]
+		if n == "snap": replay.context = "%s, %s" % [series.clock.label(), series.downs.label()]
 		replay.record_event(n, data)
+		if n in ["snap", "throw"]: world.last_thrower_id = int(data.get("by", -1))   # #822: predicted reach skips the passer
 		_on_world_event(n, data))
 	net.host_lost.connect(_on_host_lost)
 	add_child(preload("res://src/game/link_banner.gd").new(net))   # #86: "Connection to host lost…"
@@ -1523,7 +1523,7 @@ func _physics_process(delta: float) -> void:
 	var launch := get_node_or_null("/root/Launch")
 	var local_input_blocked: bool = replay_active or (launch != null and launch.menu_open())
 	var my_input := MatchInput.read(read_input(), local_input_blocked, sprint_override,
-		net == null and drill == null and not picking_play() and not taunt_wheel.open, launch)
+		drill == null and not picking_play() and not taunt_wheel.open, launch)   # #822: online too
 	if in_lobby():
 		if is_server():
 			_step_lobby()
@@ -1542,11 +1542,11 @@ func _physics_process(delta: float) -> void:
 		return
 	if is_client():
 		# Predict own athlete now; server stays authoritative and reconciles via acks.
-		var seq := predictor.record(my_input["dir"], my_input["sprint"], delta, my_input["block"])
-		net.send_input(my_input["dir"], my_input["sprint"], seq, my_input["block"], my_input["low"])
+		var seq := predictor.record(my_input["dir"], my_input["sprint"], delta, my_input["block"], my_input["reach"])
+		net.send_input(my_input["dir"], my_input["sprint"], seq, my_input["block"], my_input["low"], my_input["reach"])
 		var me = world.get_athlete(my_id)
 		if me and net.my_athlete >= 0:
-			world.predict_step(me, my_input["dir"], my_input["sprint"], delta, my_input["block"])
+			world.predict_step(me, my_input["dir"], my_input["sprint"], delta, my_input["block"], my_input["reach"])
 			if world.ball.is_held_by(my_id):
 				world.ball.position = Vector3(me.position.x, me.position.y, T.BALL_CARRY_HEIGHT)
 		_apply_interpolation()
@@ -1588,7 +1588,7 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 		snap_delay = T.HUDDLE_SECONDS
 	# #136: in a match the play clock is the bots' snap timer too (one shown countdown).
 	ai.snaps_on_clock = drill == null
-	ai.reach_enabled = net == null and drill == null   # #823: where a human can reach (#821; online is #822)
+	ai.reach_enabled = drill == null   # #823: where a human can reach (#821, online #822)
 	ai.jukes_enabled = drill == null   # #839: the blocking station scripts its own rush
 	if drill == null and AI.offense_is_bot(world, humans):
 		series.huddle(AI.huddle_seconds(world, snap_delay))

@@ -21,6 +21,8 @@ var voted_rematch := false   # #26/#695: the host votes Shuffle at the final whi
 var checked_rematch := false
 var host_team := -1
 var peer_teams := {}   # peer -> team before the rematch
+var reach_gap := -1.0       # #822: yd between the joiner and the hanging pass; < 0 = no pass hung
+var reach_pressed := false  # the host's world saw the joiner reaching, from his wire input
 
 func _initialize() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
@@ -28,6 +30,7 @@ func _initialize() -> void:
 
 func _physics_process(dt: float) -> bool:
 	_rematch_step()
+	_hang_reach_pass()
 	if prepared_handoff or not main.is_server():
 		return false
 	if main.in_lobby():
@@ -108,6 +111,7 @@ func _finish_after_handoff(event: String, _data: Dictionary) -> void:
 	main.world.event.disconnect(_finish_after_handoff)
 	# Let the joiner observe the handoff before setting up the final score.
 	await create_timer(0.5).timeout
+	await _offer_reach_catch()
 	_send_contested_interception()
 	await _send_sideline_results()
 	await _show_dead_ball_drop()
@@ -128,6 +132,45 @@ func _finish_after_handoff(event: String, _data: Dictionary) -> void:
 	main.world.phase = main.World.Phase.DEAD
 	main.series.last_result = {"type": "incomplete"}
 	main.next_play()
+
+## #822: the joiner (team 1's QB, an eligible receiver) reaches online for a pass his WR threw. The
+## ball hangs beside him, put back every tick before main steps the world (a SceneTree's
+## _physics_process runs before the nodes'): 2.4 yd out, beyond even the held reach, until this
+## host's world has seen his reach pressed and released over the wire, then 1.5 yd out, inside
+## only the held reach. net_client.gd presses, releases, waits out a miss and catches. Ends at the catch.
+func _offer_reach_catch() -> void:
+	main.series.start(1, 30.0)
+	var w = main.world
+	var me = w.get_athlete(main.net.peer_athlete.values()[0])
+	var wr = w.find_role(1, main.Athlete.Role.WR)
+	for a in w.athletes:
+		a.position = Vector2(4.0, 10.0 + 2.0 * a.id)   # everyone else on the near sideline, far from the ball
+	me.position = Vector2(30.0, 40.0)
+	wr.position = Vector2(30.0, 25.0)   # behind the line (30): a legal forward pass
+	w.start_live_with(wr.id)
+	assert(w.throw(wr.id, me.position, main.T.PLAYER_PASS_POWER), "the WR throws to the joiner")
+	main.ai.offense_enabled = false   # nobody else runs to the ball
+	reach_pressed = false
+	reach_gap = 2.4
+	for tick in 900:
+		if w.ball.state != w.Ball.State.IN_FLIGHT:
+			break
+		await physics_frame
+	print("NET host reach pass ended: %s (%s)" % ["caught by the joiner" if w.ball.is_held_by(me.id) else "not caught", main.last_whistle])
+	reach_gap = -1.0
+	main.ai.offense_enabled = true
+
+func _hang_reach_pass() -> void:
+	var w = main.world
+	if reach_gap < 0.0 or w.ball.state != w.Ball.State.IN_FLIGHT:
+		return
+	var me = w.get_athlete(main.net.peer_athlete.values()[0])
+	if me.reaching:
+		reach_pressed = true
+	elif reach_pressed:
+		reach_gap = 1.5   # pressed and released: now only the held reach gets there
+	w.ball.position = Vector3(me.position.x + reach_gap, me.position.y, main.T.CATCH_HEIGHT)
+	w.ball.velocity = Vector3(0.0, 0.5, 0.0)
 
 ## Resolve the live sim race against a receiver and let its event reach the client.
 func _send_contested_interception() -> void:

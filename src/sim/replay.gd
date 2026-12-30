@@ -37,9 +37,11 @@ const F_STUMBLE_TICK_MAX := 63
 const F_LINE_SHIFT := 13
 const F_LINE_MASK := 15
 ## Jump (#380), since v7: bits 17-22, its ticks left (bits 13-16 are Line Play's).
-## Bit 22 is the highest used; a float32 holds whole numbers exactly up to bit 23.
 const F_JUMP_SHIFT := 17
 const F_JUMP_MAX := 63
+## Held reach (#822), since v11: the sim's `reaching`, so the view shows full extension. Older files: off.
+## Bit 23 is the highest a float32 holds exactly (whole numbers up to 2^24): the flags float is full.
+const F_REACH := 1 << 23
 const DOWN_FRAMES := 3 * FPS      # how far back sample() looks for the start of a dive or a fall
 const LANDED_FRAMES := 6         # how far back sample() looks for a landing (0.2 s: longer than the landing pose)
 const END_EVENTS := ["tackle", "out_of_bounds", "touchdown", "incomplete", "explode"]
@@ -53,8 +55,8 @@ const MOVE_WINDOW := 1.5         # s of recorded time a move stays in sample(): 
 ## File format version save() stamps. Bump it when the file layout or a field's meaning changes:
 ## load_file refuses a file stamped higher, which a newer build wrote and this one may misread (#382).
 # v8: kickoff tee (#559), spin and dash poses (#566); v9: the scorebug timeline (#730);
-# v10: tackle falls, play tails and celebrations (#561).
-const VERSION := 10
+# v10: tackle falls, play tails and celebrations (#561); v11: the held reach bit (#822).
+const VERSION := 11
 const Scoreboard := preload("res://src/sim/replay_scoreboard.gd")
 const ReplayFile := preload("res://src/sim/replay_file.gd")
 const ReplayTrail := preload("res://src/sim/replay_trail.gd")
@@ -167,7 +169,7 @@ func capture(world, view_bits := PackedInt32Array(), match_game = null) -> void:
 	for i in world.athletes.size():
 		var a = world.athletes[i]
 		var bits := (F_DIVING if a.is_diving() else 0) | (F_GROUNDED if a.is_grounded() else 0) \
-			| (F_FAIR_CATCH if a.id == fair else 0) | (view_bits[i] if i < view_bits.size() else 0)
+			| (F_FAIR_CATCH if a.id == fair else 0) | (F_REACH if a.reaching else 0) | (view_bits[i] if i < view_bits.size() else 0)
 		if a.stumble_t > 0.0:
 			bits |= stumble_bits(a.stumble_tier, a.stumble_t)
 		if a.jump_t > 0.0:

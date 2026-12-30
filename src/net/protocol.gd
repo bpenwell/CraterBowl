@@ -26,6 +26,7 @@ const SnapshotFlags := preload("res://src/net/snapshot_flags.gd")
 const STUMBLE_TIER_SHIFT := 6  # flags bits 6-7: Athlete.Stumble tier (#389)
 const TEAM_STUMBLE_SHIFT := 8  # team int bits 8-13: stumble ticks left (exact, so prediction matches;
 const TEAM_STUMBLE_MASK := 63  # the flags have no room left). Clients never read the team.
+const REACH_FLAG := 1 << 14    # team int bit 14: holding the catch reach (#822; flags are full)
 const READ_SHIFT := 29         # flags bits 29-31: LinePlay.Outcome of the athlete's last contact read (#518)
 const READ_MASK := 7
 const BURST_SHIFT := 25        # team int bits 25-29: SHED_BURST ticks left (#518; 0.5 s = 30 ticks)
@@ -61,7 +62,8 @@ static func encode_snapshot(m, tick: int, acks: Dictionary = {}) -> Dictionary:
 			stumble_ticks = mini(roundi(ath.stumble_t * Tick.HZ), TEAM_STUMBLE_MASK)
 		flags |= (ath.last_read & READ_MASK) << READ_SHIFT
 		r.append_array([_role_int(w, ath), flags, ath.team | (stumble_ticks << TEAM_STUMBLE_SHIFT) | ((ath.engaged_with + 1) << ENGAGED_SHIFT)
-			| (_ticks(ath.burst_t, BURST_MASK) << BURST_SHIFT) | (LinePlay.quantize_leverage(ath.leverage) << LEVERAGE_SHIFT)])
+			| (_ticks(ath.burst_t, BURST_MASK) << BURST_SHIFT) | (LinePlay.quantize_leverage(ath.leverage) << LEVERAGE_SHIFT)
+			| (REACH_FLAG if ath.reaching else 0)])
 	var b = w.ball
 	var snap := {
 		"k": "snap", "t": tick, "ph": w.phase, "off": w.offense_team, "los": w.los_y, "pf": SnapshotFlags.encode(m), "pt": w.last_possession,
@@ -256,10 +258,11 @@ static func apply_athlete_state(ath, s: Dictionary, i: int) -> void:
 	ath.last_read = (flags >> READ_SHIFT) & READ_MASK
 	ath.burst_t = float((r[i * 3 + 2] >> BURST_SHIFT) & BURST_MASK) / Tick.HZ
 	ath.leverage = LinePlay.dequantize_leverage((r[i * 3 + 2] >> LEVERAGE_SHIFT) & LEVERAGE_MASK)
+	ath.reaching = (r[i * 3 + 2] & REACH_FLAG) != 0
 
-## Client -> host input packet. `block` is Grab, `low` the Low input (#517).
-static func input_packet(dir: Vector2, sprint: bool, seq: int, block: bool, low: bool) -> Dictionary:
-	return {"k": "in", "dir": dir, "spr": sprint, "seq": seq, "block": block, "low": low}
+## Client -> host input packet. `block` is Grab, `low` the Low input (#517), `reach` the held catch reach (#822).
+static func input_packet(dir: Vector2, sprint: bool, seq: int, block: bool, low: bool, reach := false) -> Dictionary:
+	return {"k": "in", "dir": dir, "spr": sprint, "seq": seq, "block": block, "low": low, "reach": reach}
 
 ## Client input -> safe dict, or {} if malformed.
 static func sanitize_input(msg) -> Dictionary:
@@ -272,7 +275,7 @@ static func sanitize_input(msg) -> Dictionary:
 	if not (seq is int) or seq < 0:
 		seq = 0
 	return {"dir": (dir as Vector2).limit_length(1.0), "sprint": _flag(msg, "spr"), "seq": seq,
-		"block": _flag(msg, "block"), "low": _flag(msg, "low")}
+		"block": _flag(msg, "block"), "low": _flag(msg, "low"), "reach": _flag(msg, "reach")}
 
 ## True only for a real bool `true` (`v == true` raises a script error on a String/int, #696).
 static func _flag(d: Dictionary, key: String) -> bool:
@@ -435,7 +438,7 @@ static func _break(w) -> bool:
 ## Wire/sim compatibility version. Bump it in the same PR as any change to the wire format
 ## (message keys or fields, snapshot layout, action shapes) or to sim rules a host and client
 ## must agree on (src/sim). Rule and reasons: docs/design/netcode.md "Version handshake".
-const VERSION := 47
+const VERSION := 48
 const VERSION_FILE := "res://VERSION"
 const VERSION_FLAG := "--protocol-version="   # debug: pretend to be another version (net_test.sh)
 

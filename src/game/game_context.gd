@@ -37,6 +37,9 @@ var replay_active: bool:
 	get: return _main.replay_active
 var replay:   # src/sim/replay.gd
 	get: return _main.replay
+## The players-of-the-game presentation is over (main.finish_postgame).
+var postgame_done: bool:
+	get: return _main.postgame_done
 var los_marker: MeshInstance3D:
 	get: return _main.los_marker
 var fd_marker: MeshInstance3D:
