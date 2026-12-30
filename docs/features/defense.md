@@ -52,8 +52,8 @@ can't move at all before the snap. Tackling is in
 - **Ball in the air:** the two nearest defenders break to the landing point; other zone players hold their spots; man
   defenders play the receiver's hands without sprinting. At a longer contested catch, a defender who lines up
   squarely with the ball can intercept by winning the closest-contact margin. See [catching](offense.md#catching).
-- In offline Classic, hold **left click**, the **Throw** key, or **RT** during a pass to reach as a defender
-  (#821). The extra 0.5 yd applies to touches and clean interception reach. Reaching slows your run to 80%,
+- In Classic, offline and online (#822), hold **left click**, the **Throw** key, or **RT** during a pass to reach as a
+  defender (#821). The extra 0.5 yd applies to touches and clean interception reach. Reaching slows your run to 80%,
   and short defensive tips still rule the pass incomplete. Bot defenders reach too, facing the throw, when a
   receiver contests the ball and their automatic reach falls short (#823, [bots](bots.md#defense)).
 
