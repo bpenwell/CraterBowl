@@ -4,7 +4,10 @@ extends "res://tests/test_case.gd"
 ## picks (no chop in pass pro), hashed picks that repeat, the tag AI.think puts on bot linemen, and
 ## the outcomes the picks get from the same LinePlay.read a human gets, in a real World. #902: the
 ## memory comes from the bot's difficulty profile (Normal = the #840 value), so a Hard bot counters
-## a read you repeat more often than an Easy one.
+## a read you repeat more often than an Easy one. #952: Hard adds `read_lean` to the counters of a
+## habit (a LOW, HIGH or side in more than half his memory), so he counters a read you keep bringing
+## more often than Normal, mixed or straight reads get Normal's weights, and Easy and Normal weigh
+## every possible memory exactly as #840/#902 did (their games are unchanged).
 
 const World := preload("res://src/sim/world.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
@@ -146,12 +149,12 @@ func test_levels_weigh_reads_by_their_profile() -> void:
 	var lean := []
 	for level in BotDifficulty.LEVELS:
 		var p := BotDifficulty.profile(level)
-		var k: int = p["read_memory"] * W
+		var k: int = p["read_memory"] * W + p["read_lean"]   # four dips to his left: a habit on Hard (#952)
 		assert_eq(ReadAI.weights(_bot(1), dipper, true, DRIVE, STRAIGHT, p), [[N, 0, k], [N, k, 0]],
 			"%s: his last %d reads" % [level, p["read_memory"]])
 		lean.append(k)
 	assert_eq(lean[1], K, "Normal keeps the #840 weights")
-	assert_true(lean[0] < lean[1] and lean[1] <= lean[2], "Easy leans least on a repeated read: %s" % [lean])
+	assert_true(lean[0] < lean[1] and lean[1] < lean[2], "Easy leans least on a repeated read, Hard most: %s" % [lean])
 	assert_true(T.AI_READ_MEMORIES.max() <= T.AI_READ_MEMORY, "read_hist keeps the longest memory a level weighs")
 
 func test_a_short_memory_weighs_only_the_newest_reads() -> void:
@@ -163,9 +166,10 @@ func test_a_short_memory_weighs_only_the_newest_reads() -> void:
 		[N + 2, 0, 0], "a 2-read memory only answers the jumps (MID beats HIGH)")
 	assert_eq(ReadAI.weights(_bot(1), a, false, DRIVE, STRAIGHT, NORMAL)[0], [N + 2, 0, 2], "Normal still weighs the dips")
 
-## The #902 accept: through the same ReadAI.choose, a Hard bot picks the counter (HIGH) to a read the
-## rusher repeated into his last four blocks more often than an Easy one (Hard reads as Normal does).
-func test_hard_counters_a_repeated_read_more_often_than_easy() -> void:
+## The #902 and #952 accepts: through the same ReadAI.choose, a Hard bot picks the counter (HIGH) to a
+## read the rusher repeated into his last four blocks more often than a Normal one, and Normal more
+## often than Easy. Hard goes HIGH more often than not: (4 + 12) of 28.
+func test_hard_counters_a_repeated_read_more_often_than_normal() -> void:
 	var bot := _bot(1)
 	var dipper := _bot(3)
 	_seen(dipper, H.LOW, S.MIDDLE)
@@ -177,10 +181,74 @@ func test_hard_counters_a_repeated_read_more_often_than_easy() -> void:
 			if ReadAI.choose(bot, dipper, true, ANCHOR, STRAIGHT, BotDifficulty.profile(level))[0] == H.HIGH:
 				high[level] += 1
 	print("    HIGH over a four-time dipper in %d reps: %s" % [reps, high])
-	assert_true(high["easy"] < high["hard"] and high["normal"] <= high["hard"], "Hard counters more than Easy: %s" % [high])
+	assert_true(high["easy"] < high["normal"] and high["normal"] < high["hard"], "Hard counters most, Easy least: %s" % [high])
+	assert_true(high["hard"] * 2 > reps, "Hard answers the habit more often than not: %s" % [high])
 	for level in high:
-		var k: int = BotDifficulty.profile(level)["read_memory"] * W
+		var p := BotDifficulty.profile(level)
+		var k: int = p["read_memory"] * W + p["read_lean"]
 		assert_near(float(high[level]) / reps, float(k) / (N + k), 0.06, "%s: HIGH about k/(N+k) of the time" % level)
+
+## #952: Hard's lean answers only a habit. Against reads that are mixed, straight (MID is no habit) or
+## repeated only half the time, a Hard bot weighs and picks exactly as a Normal one.
+func test_hard_reads_mixed_and_straight_reads_as_normal() -> void:
+	var hard := BotDifficulty.profile("hard")
+	var mixed := _bot(2)
+	for r in [[H.LOW, S.LEFT], [H.MID, S.RIGHT], [H.LOW, S.MIDDLE], [H.HIGH, S.LEFT]]:
+		ReadAI.remember(mixed, r[0], r[1])   # dips and the left side 2 of 4 each: at break-even, not past it
+	var straight := _bot(3)
+	_seen(straight, H.MID, S.MIDDLE)   # a bot's natural read four times
+	var bot := _bot(1)
+	for opp in [mixed, straight]:
+		for blocker in [true, false]:
+			for mode in [DRIVE, ANCHOR]:
+				assert_eq(ReadAI.weights(bot, opp, blocker, mode, STRAIGHT, hard), ReadAI.weights(bot, opp, blocker, mode, STRAIGHT, NORMAL),
+					"%s, blocker %s, mode %d: Hard weighs as Normal" % [opp.read_hist, blocker, mode])
+	var same := 0
+	for rep in 200:
+		bot.read_reps = rep
+		same += int(ReadAI.choose(bot, mixed, true, DRIVE, STRAIGHT, hard) == ReadAI.choose(bot, mixed, true, DRIVE, STRAIGHT, NORMAL))
+	assert_eq(same, 200, "200 reps against mixed reads: the same picks")
+	var sider := _bot(4)
+	for r in [[H.MID, S.LEFT], [H.MID, S.LEFT], [H.HIGH, S.MIDDLE], [H.MID, S.LEFT]]:
+		ReadAI.remember(sider, r[0], r[1])   # three of four to the left: a habit
+	var lean: int = hard["read_lean"]
+	assert_eq(ReadAI.weights(bot, sider, true, ANCHOR, STRAIGHT, hard), [[N + 1, 0, 0], [N, 3 + lean, 0]],
+		"Hard leans to the side he keeps taking, not on one jump")
+
+## #952: Easy and Normal carry no lean, so they weigh every possible memory of up to four reads, for a
+## blocker and a rusher in both block modes, exactly as #840 did (per-read counters, the #902 memory).
+## Same weights, same hashed picks: their all-bot games are the games they were.
+func test_easy_and_normal_weigh_every_memory_as_before() -> void:
+	var bot := _bot(1)
+	var opp := _bot(2)
+	var checked := 0
+	for level in ["easy", "normal"]:
+		var p := BotDifficulty.profile(level)
+		assert_eq(p["read_lean"], 0, "%s has no habit lean" % level)
+		for m in 9 * 9 * 9 * 9:
+			opp.read_hist = [m % 9, m / 9 % 9, m / 81 % 9, m / 729]
+			for blocker in [true, false]:
+				for mode in [DRIVE, ANCHOR]:
+					var want := _counter_weights(opp, blocker, mode, p["read_memory"])
+					if ReadAI.weights(bot, opp, blocker, mode, STRAIGHT, p) != want:
+						assert_eq(ReadAI.weights(bot, opp, blocker, mode, STRAIGHT, p), want, "%s vs %s" % [level, opp.read_hist])
+						return
+					checked += 1
+	assert_eq(checked, 2 * 6561 * 4, "every memory matches")
+
+## The #840 rule as written there: each remembered read adds W to every option that beats it.
+func _counter_weights(opp: Athlete, blocker: bool, mode: int, memory: int) -> Array:
+	var hw := [N, 0, 0]
+	var sw := [N, 0, 0]
+	for code in opp.read_hist.slice(-memory):
+		for o in 3:
+			if LinePlay.beats(o, code / 3):
+				hw[o] += W
+			if ReadAI._side_beats(blocker, o, code % 3):
+				sw[o] += W
+	if blocker and mode == ANCHOR:
+		hw[H.LOW] = 0
+	return [hw, sw]
 
 func test_ai_tags_only_bot_linemen() -> void:
 	var w := World.new()
@@ -281,18 +349,20 @@ func test_bot_blocker_learns_a_human_dipper() -> void:
 	assert_true(wins > 0 and outcomes.slice(1).count(O.WIN) == wins, "after one dip the bot goes HIGH over some (%d WIN)" % wins)
 	assert_eq(wins + outcomes.count(O.SLIP), outcomes.size(), "a bot never chops in pass pro: WIN or SLIP only")
 
-## #902 through World: the same reps against a human who keeps dipping, with only the bot blocker's
-## tagged profile changed. Hard goes HIGH over the dip (a WIN) more often than Easy.
-func test_hard_bot_blocker_beats_a_dipper_more_often_than_easy() -> void:
+## #902 and #952 through World: the same reps against a human who keeps dipping, with only the bot
+## blocker's tagged profile changed. Hard goes HIGH over the dip (a WIN) more often than Normal, and
+## Normal more often than Easy.
+func test_hard_bot_blocker_beats_a_dipper_more_often_than_normal() -> void:
 	var dip := {World.HUMAN: true, "dir": Vector2(0, -1), "low": true}
 	var wins := {}
-	for level in ["easy", "hard"]:
+	for level in ["easy", "normal", "hard"]:
 		var mem := [[], 0, [], 0]
 		wins[level] = 0
 		for rep in 60:
 			if _contact(PASS, mem, dip, BotDifficulty.profile(level))[0] == O.WIN:
 				wins[level] += 1
-	assert_true(wins["hard"] > wins["easy"] and wins["easy"] > 0, "60 dips each, bot WINs: %s" % [wins])
+	print("    bot WINs over 60 human dips: %s" % [wins])
+	assert_true(wins["hard"] > wins["normal"] and wins["normal"] > wins["easy"] and wins["easy"] > 0, "60 dips each, bot WINs: %s" % [wins])
 
 func test_repeated_match_repeats_every_read() -> void:
 	var first := _match_reads()
