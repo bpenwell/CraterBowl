@@ -16,6 +16,7 @@ const Playbook := preload("res://src/sim/playbook.gd")
 const World := preload("res://src/sim/world.gd")
 const Routes := preload("res://src/sim/routes.gd")
 const Caller := preload("res://src/game/components/playbook_caller.gd")
+const Controls := preload("res://src/ui/controls.gd")
 const COLUMNS := 5
 const PAGE := 10                       # cards on a page, the action cards included
 const POOL := Playbook.MAX_PLAYS + 2   # longest list: a full playbook + Repeat last + Flip play
@@ -205,7 +206,7 @@ func refresh(main, final: bool) -> void:
 		visible = not main.scoreboard_held
 		var card: Array = main.drill.card()
 		title.text = card[0]
-		coaching_text.text = card[1]
+		coaching_text.text = Controls.fill(card[1])   # sim text: {sprint} -> the bound key or pad input (#24)
 		book_l.text = ""
 		route_select.hide()
 		formation_select.hide()

@@ -326,11 +326,15 @@ static func hint(action: String, bindings: Dictionary = bound(), pad: bool = usi
 	return key_name(key_for(action, bindings))
 
 ## Sim text can't see bindings (src/sim is pure), so it writes "{snap}" and the HUD fills in
-## the bound key (or pad input), upper case like the HUD.
+## the bound key (or pad input), upper case like the HUD. Inputs that aren't one key (#24):
+## {move} (the four bound move keys, or the left stick), {aim} and {grab} (mouse, or the pad's).
 static func fill(text: String, bindings: Dictionary = bound(), pad: bool = using_pad()) -> String:
 	if text.contains("{"):
 		for a in ACTIONS:
 			text = text.replace("{%s}" % a[0], hint(a[0], bindings, pad).to_upper())
+		var keys := " ".join(["move_up", "move_left", "move_down", "move_right"].map(func(a): return hint(a, bindings, false)))
+		text = text.replace("{move}", ("L-Stick" if pad else keys).to_upper()).replace("{aim}", "R-STICK" if pad else "MOUSE")
+		text = text.replace("{grab}", hint("grab", bindings, true) if pad else "RIGHT MOUSE")
 	return text
 
 ## Gamepad inputs that act as an action (triggers first: RT throw reads better than nothing).

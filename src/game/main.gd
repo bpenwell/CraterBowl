@@ -329,7 +329,7 @@ func configure(size: int, practice: String = "", mode: String = "classic") -> vo
 	match_size = 3 if match_mode == "chaosball" else MatchConfig.normalize(size)
 	drill = null
 	if practice != "":
-		drill = (CatchDuel if practice == "duel" else Drills).new()
+		drill = (CatchDuel if practice == "duel" else preload("res://src/sim/tutorial.gd") if practice.begins_with("tutorial") else Drills).new()   # #24
 		drill.load_bests(training_path)
 		match_size = match_size if practice == "plays" else 7   # #544: the playbook's size
 	for r in [field_root, athlete_root]:

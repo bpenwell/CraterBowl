@@ -179,6 +179,14 @@ func _setup() -> void:
 		[5, func():
 			menu.content.find_child("NameEdit", true, false).text = "Ace"
 			_btn(menu.content, "Continue").pressed.emit()
+			# #24: a first launch offers the tutorial before home; Skip answers it for good.
+			check(menu.current == "welcome" and _btn(menu.content, "Play the tutorial") != null, "name accepted -> tutorial offer")
+			check(not launch.settings.tutorial_done, "the offer isn't answered yet")],
+		[6, func():
+			_btn(menu.content, "Skip").pressed.emit()
+			var saved = launch.SettingsStore.new()
+			saved.load_file(launch.settings_path)
+			check(launch.settings.tutorial_done and saved.tutorial_done, "Skip saves the first-launch flag")
 			check(menu.current == "home" and not menu.panel.visible, "name accepted -> home lobby")
 			check(menu.lobby.hero != null, "lobby shows the player's athlete")
 			menu.launch = rec
