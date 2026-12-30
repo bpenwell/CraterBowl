@@ -23,6 +23,7 @@ func _run() -> void:
 	game.auto_next = false
 	game.auto_replay = false
 	game.series.start_match(0, false)
+	game.series.tick(game.series.TOSS_REVEAL)   # #950: land the coin first; picks wait for it
 	game.series.choose_toss(game.series.toss_winner, "receive")   # #129: skip the coin-toss cutscene
 	await physics_frame
 	game.set_physics_process(false)
