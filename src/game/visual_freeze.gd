@@ -8,7 +8,7 @@ extends RefCounted
 ##   - shader TIME stays under 0.1 ms: the GL renderer re-reads time_rollover_secs every frame and
 ##     wraps TIME at it (crowd, ribbon boards, ring, line marker, LOS barrier).
 ##   - wall-clock and drifting backgrounds read `on`: menu music (playback position), the crowd bed
-##     (#875, which also can't leak at exit then), the home lobby's camera drift and beam pulse.
+##     (#875, which also can't leak at exit then), the button sounds (#893), the home lobby's camera drift and beam pulse.
 static var on := OS.get_environment("VISUAL_FREEZE") == "1"
 
 static func apply() -> void:
