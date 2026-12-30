@@ -63,9 +63,9 @@ static func grabs(outcome: int) -> bool:
 static func start_leverage(outcome: int) -> float:
 	return T.READ_WIN_LEVERAGE if outcome == Outcome.WIN else 0.0
 
-## Read blocker `b` against rusher `d` from their live state and this tick's inputs. A bot
-## lineman (input tagged `ReadAI.KEY`) brings the height and side `ReadAI.choose` picks (#840);
-## both sides' reads are remembered for the bots' next picks.
+## Read blocker `b` against rusher `d` from their live state and this tick's inputs. A bot lineman
+## (input tagged `ReadAI.KEY` with his team's difficulty profile) brings the height and side
+## `ReadAI.choose` picks (#840, #902); both sides' reads are remembered for the bots' next picks.
 static func read_pair(b, d, b_input: Dictionary, d_input: Dictionary, mode: int = Mode.DRIVE) -> int:
 	var axis: Vector2 = (d.position - b.position).normalized()
 	var bhs := [height(b_input.get("low", false) == true, b.is_jumping()), side(b_input.get("dir", Vector2.ZERO), axis)]
@@ -74,9 +74,9 @@ static func read_pair(b, d, b_input: Dictionary, d_input: Dictionary, mode: int 
 	if mode == Mode.ANCHOR and bhs[0] == Height.LOW:
 		bhs[0] = Height.MID   # pass pro reads a LOW blocker as MID (`read`): remember what counted
 	if b_input.has(ReadAI.KEY):
-		bhs = ReadAI.choose(b, d, true, mode, bhs)
+		bhs = ReadAI.choose(b, d, true, mode, bhs, b_input[ReadAI.KEY])
 	if d_input.has(ReadAI.KEY):
-		rhs = ReadAI.choose(d, b, false, mode, rhs)
+		rhs = ReadAI.choose(d, b, false, mode, rhs, d_input[ReadAI.KEY])
 	ReadAI.remember(b, bhs[0], bhs[1])
 	ReadAI.remember(d, rhs[0], rhs[1])
 	return read(bhs[0], bhs[1], rhs[0], rhs[1], mode)

@@ -9,7 +9,7 @@ func _run() -> void:
 	root.add_child(game)
 	current_scene = game
 	game.set_physics_process(false)
-	var port := 30000 + port_rng.randi() % 19000
+	var port := PortPick.free_port(30000, 48999)
 	check(game._host_game(port, {"size": 7, "advertise": "127.0.0.1"}) != "", "private 7v7 lobby opens")
 	if not game.is_server():
 		await finish()
