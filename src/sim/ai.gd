@@ -159,9 +159,10 @@ func think(world, human_ids: Array) -> Dictionary:
 		_contest_jumps(world, human_ids)
 	if world.kick_live:
 		return Kick.coverage(world, human_ids, landing, offense_enabled, defense_enabled)
-	var pre_kick: bool = c != null and c.team == world.offense_team and world.kick_play in ["punt", "fg"] and not world.kicked
-	if pre_kick:
-		return Kick.protect(world, human_ids, c, offense_enabled, defense_enabled)
+	# #914: the snap on its way to the kicker is part of the kick too (rushers used to stand through it).
+	var k = c if c != null else (world.kicker() if world.ball.state == world.ball.State.IN_FLIGHT and not world.forward_pass_thrown else null)
+	if k != null and k.team == world.offense_team and world.kick_play in ["punt", "fg"] and not world.kicked:
+		return Kick.protect(world, human_ids, k, offense_enabled, defense_enabled, profiles)
 	var ball_chasers := _nearest_to(world, landing, [profiles[0]["chasers"], profiles[1]["chasers"]]) if in_air else []
 	for a in world.athletes:
 		if human_ids.has(a.id):
