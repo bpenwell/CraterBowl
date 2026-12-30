@@ -90,9 +90,51 @@ jobs:
           CHECK_VISUAL: 0   # the visual shards above run tests/visual side by side (#232)
         run: ./scripts/check.sh
 
+  export-boot:
+    # The LTO-built 4.3 release templates log engine errors the editor binary never does (#913), so the
+    # menu and game flows also run on the official Linux release template (scripts/export_boot.sh, #933, #948).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      TPL: /home/runner/.local/share/godot/export_templates/4.3.stable
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Godot 4.3
+        run: |
+          bash scripts/install_ci_godot.sh
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Cache the Linux release template
+        id: template
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.TPL }}/linux_release.x86_64
+          key: godot-4.3-stable-linux-release-template
+      - name: Download the Linux release template
+        if: steps.template.outputs.cache-hit != 'true'
+        run: |
+          curl --fail --location --silent --show-error --retry 3 --retry-all-errors --max-time 600 \
+            --output "$RUNNER_TEMP/templates.tpz" \
+            https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
+          unzip -j -o "$RUNNER_TEMP/templates.tpz" templates/linux_release.x86_64 -d "$TPL"
+          rm "$RUNNER_TEMP/templates.tpz"
+      - name: Run the export boot check on the release template
+        run: |
+          set -o pipefail
+          chmod +x "$TPL/linux_release.x86_64"
+          godot --headless --path . --import >/dev/null 2>&1 || true
+          ./scripts/export_boot.sh | tee "$RUNNER_TEMP/export-boot.txt"
+          grep -q "EXPORT BOOT OK template-game-flow" "$RUNNER_TEMP/export-boot.txt"
+      - name: Upload export boot logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: export-boot-logs
+          path: build/export-boot/
+          if-no-files-found: ignore
+
   test:
     # One artifact (visual-test-evidence, what docs and `gh run download -n` use) and one pass/fail.
-    needs: [visual, check]
+    needs: [visual, check, export-boot]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -106,5 +148,6 @@ jobs:
       - name: Every job passed
         if: always()
         run: |
-          echo "visual: ${{ needs.visual.result }}, check: ${{ needs.check.result }}"
-          [ "${{ needs.visual.result }}" = success ] && [ "${{ needs.check.result }}" = success ]
+          echo "visual: ${{ needs.visual.result }}, check: ${{ needs.check.result }}, export-boot: ${{ needs.export-boot.result }}"
+          [ "${{ needs.visual.result }}" = success ] && [ "${{ needs.check.result }}" = success ] &&
+            [ "${{ needs.export-boot.result }}" = success ]
