@@ -86,7 +86,7 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
   the passer forces a throw toward an eligible teammate. The teammate's current position or its projection to the
   catch point must be within 5 yd of that point. Grounding spends the down at the release spot, clamped to the 1.
   On fourth down the defense gets the better turnover spot. Chaosball, free practice and called kick plays use their
-  existing rules.
+  existing rules. Bot QBs run the same check (`World.would_ground`) before they throw and hold the ball instead (#967).
 - Offsides and false starts stay impossible by construction (the pre-snap neutral-zone clamp); that's the documented
   default on #7.
 

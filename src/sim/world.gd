@@ -804,8 +804,9 @@ func _go_live() -> void:
 	for a in athletes:
 		a.set_lock = false
 
-## Client prediction: one athlete's step with the same movement rules as step().
-func predict_step(a: Athlete, dir: Vector2, sprint: bool, dt: float, block := false) -> void:
+## Client prediction: one athlete's step with the same movement rules as step(), held reach included (#822).
+func predict_step(a: Athlete, dir: Vector2, sprint: bool, dt: float, block := false, reach := false) -> void:
+	a.reaching = BallFlight.should_reach(self, a, {"reach": reach, "block": block})
 	if phase == Phase.DEAD and ball.holder_id == a.id:
 		return
 	step_athlete(a, dir, sprint, dt, block)
@@ -989,7 +990,10 @@ func _launch(a: Athlete, v: Vector3, power: float, lob: bool) -> bool:
 	var id := a.id
 	var t_land := Passing.time_to_height(v, from.z, T.CATCH_HEIGHT, gravity())
 	var target := Passing.horizontal_position_at(from, v, t_land)
-	if not _check_grounding(a, target, t_land):
+	if would_ground(a, target, t_land):
+		throw_flag(Penalties.make(Penalties.INTENTIONAL_GROUNDING, offense_team, true, maxf(1.0, a.position.y),
+			0.0, a.id, false, true))
+	else:
 		_check_blocking_zone(target)
 	ball.state = Ball.State.IN_FLIGHT
 	ball.holder_id = -1
@@ -1139,10 +1143,9 @@ func linemen_past_zone() -> Array:
 	out.sort_custom(func(x, y): return x.position.y > y.position.y)
 	return out
 
-## At a forward pass: flag illegal man downfield. A pass landing at or behind the line (a
-## screen) is exempt, as in real football, since only passes that cross the line care.
-## A rushed throw away from eligible targets is a spot foul (#254).
-func _check_grounding(passer: Athlete, target: Vector2, flight: float) -> bool:
+## A rushed throw landing at `target` after `flight` s away from eligible targets is intentional
+## grounding, a spot foul (#254). The bot QB asks before he throws (#967).
+func would_ground(passer: Athlete, target: Vector2, flight: float) -> bool:
 	if not blocking_zone_active() or passer.team != offense_team:
 		return false
 	var pressured := false
@@ -1160,12 +1163,10 @@ func _check_grounding(passer: Athlete, target: Vector2, flight: float) -> bool:
 			field.zone_of(projected) != Field.Zone.OUT_OF_BOUNDS and projected.distance_squared_to(target) <= receiver_radius_sq
 		):
 			return false
-	if not pressured:
-		return false
-	throw_flag(Penalties.make(Penalties.INTENTIONAL_GROUNDING, offense_team, true, maxf(1.0, passer.position.y),
-		0.0, passer.id, false, true))
-	return true
+	return pressured
 
+## At a forward pass: flag illegal man downfield. A pass landing at or behind the line (a
+## screen) is exempt, as in real football, since only passes that cross the line care.
 func _check_blocking_zone(target: Vector2) -> void:
 	if not blocking_zone_active() or target.y <= los_y:
 		return

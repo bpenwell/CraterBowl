@@ -3,9 +3,15 @@ extends "res://tests/flow/segment.gd"
 ## component's and main.gd's key handlers). Y opens the box without typing a "y"; held W while
 ## typing writes "w" and doesn't move the live athlete (the same hold moves him once the box is
 ## closed); a key rebound to an action (P as Snap) types its letter; Tab switches to all without the
-## scoreboard; Enter sends; Esc closes without the pause menu.
+## scoreboard; Enter sends; Esc closes without the pause menu. A held Throw doesn't reach while
+## typing, and does once the box is closed (#822: the client sends and predicts this same read).
 
 const Controls := preload("res://src/ui/controls.gd")
+const MatchInput := preload("res://src/game/match_input.gd")
+
+class HeldThrow extends Node:
+	func throw_held() -> bool:
+		return true
 
 var previous_scene: Node
 var start := Vector2.ZERO
@@ -35,6 +41,7 @@ func steps() -> Array:
 			typed_moved = _me().position.distance_to(start)
 			check(Input.is_key_pressed(KEY_W) and main.text_chat.box.text == "w", "the held W typed a w")
 			check(typed_moved < 0.05, "typing doesn't move the athlete (%.2f yd)" % typed_moved)
+			check(not _reach(), "a held Throw doesn't reach while typing (#822)")
 			_press(KEY_P, "p")
 			_release(KEY_P)
 			check(main.text_chat.box.text == "wp" and main.world.phase == main.World.Phase.LIVE, "P (bound to Snap) types a p")
@@ -47,6 +54,7 @@ func steps() -> Array:
 			start = _me().position],
 		[46, func():
 			check(_me().position.distance_to(start) > 0.5, "the same held W moves him once the box is closed")
+			check(_reach(), "the same held Throw reaches once the box is closed (#822)")
 			_release(KEY_W)
 			_press(KEY_Y, "y")
 			_press(KEY_ESCAPE, "")
@@ -54,6 +62,12 @@ func steps() -> Array:
 			check(not main.text_chat.typing() and not launch.menu_open(), "Esc closes the box, not into the pause menu")],
 		[48, _finish],
 	]
+
+func _reach() -> bool:
+	var held := HeldThrow.new()
+	var reach: bool = MatchInput.read(Vector2.ZERO, false, null, true, held)["reach"]
+	held.free()
+	return reach
 
 func _me():
 	return main.world.get_athlete(main.my_id)
