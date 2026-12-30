@@ -27,8 +27,7 @@ func _start() -> void:
 	var server := PairedServer.new()
 	root.add_child(server)
 	var err := server.start(port)
+	# The --matchmaker line, error too: listen (scripts/wait_lib.sh) retries a taken port (#941).
+	print("MM server on %d: %s" % [port, error_string(err)])
 	if err != OK:
-		printerr("MM COOP TEST FAIL: matchmaker could not listen on %d (%s)" % [port, error_string(err)])
 		quit(1)
-		return
-	print("MM server on %d: OK" % port)
