@@ -79,6 +79,46 @@ func _key(code: int, pressed: bool = true) -> void:
 	ev.pressed = pressed
 	root.push_input(ev)
 
+## A real mouse event at the middle of `c`: motion, or a left press + release with `click`.
+func _mouse_at(c: Control, click := false) -> void:
+	var at: Vector2 = c.get_global_transform_with_canvas() * (c.size * 0.5)
+	var evs: Array[InputEvent] = []
+	if click:
+		for down in [true, false]:
+			var b := InputEventMouseButton.new()
+			b.button_index = MOUSE_BUTTON_LEFT
+			b.pressed = down
+			evs.append(b)
+	else:
+		evs.append(InputEventMouseMotion.new())
+	for ev in evs:
+		ev.position = at
+		ev.global_position = at
+		root.push_input(ev, true)
+
+## #893: menu sounds through real input on the Online panel. A nav key moving the focus ticks, a
+## screen grabbing focus doesn't; the mouse moving onto a button ticks, and clicking it clicks (the
+## focus the click moves stays quiet). Headless is silent (UiSounds.silent), so these are the counts;
+## tests/flow/segments/ui_sounds.gd checks the real playback on the UI bus.
+func _ui_sounds() -> void:
+	var ui = launch.get_node("UiSounds")
+	var n := func(cue: String) -> int: return ui.played.get(cue, 0)
+	var tick: int = n.call("tick")
+	var click: int = n.call("click")
+	var classic := _btn(menu.content, "Classic")
+	classic.grab_focus()
+	check(n.call("tick") == tick, "a screen focusing a button is quiet")
+	_key(KEY_RIGHT)
+	_key(KEY_RIGHT, false)
+	check(menu.get_viewport().gui_get_focus_owner() == _btn(menu.content, "Chaosball (3v3, low-g)") and n.call("tick") == tick + 1,
+		"Right moves the focus to Chaosball with one tick (%d)" % (n.call("tick") - tick))
+	var five := _btn(menu.content, "5v5")
+	_mouse_at(five)
+	check(n.call("tick") == tick + 2 and n.call("click") == click, "the mouse onto 5v5 ticks once (%d)" % (n.call("tick") - tick - 1))
+	_mouse_at(five, true)
+	check(n.call("click") == click + 1 and n.call("tick") == tick + 2 and menu.pick_size == 5,
+		"clicking 5v5 picks it with one click and no tick (click %d, tick %d)" % [n.call("click") - click, n.call("tick") - tick - 2])
+
 func _initialize() -> void:
 	steps = [[1, _setup]]
 
@@ -160,6 +200,7 @@ func _setup() -> void:
 			root.add_child(fake_host)
 			fake_host.connected.connect(func(): fake_host.register_lobby({"code": "AAAAA-BBBBB", "name": "Zed's match", "size": 5, "players": 3}))
 			fake_host.open("127.0.0.1", MM_PORT)],
+		[7, _ui_sounds],
 		[300, func():
 			var b = menu.browser
 			check(b != null and b.state == "online", "browser connected to matchmaker")

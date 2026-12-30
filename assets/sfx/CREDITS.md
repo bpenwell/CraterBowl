@@ -14,9 +14,9 @@ checked on each sound's own page on 2026-11-30.
 | kick.ogg | kick | `impactPunch_medium_000` from [Impact Sounds](https://kenney.nl/assets/impact-sounds) | Kenney (kenney.nl) | unchanged |
 | throw.ogg | throw | `swish-1.wav` from [Swishes Sound Pack](https://opengameart.org/content/swishes-sound-pack) | artisticdude | mono Vorbis q5 |
 
-## Original cues (#876)
+## Original cues (#876, #893)
 
-The big-event cues are original to Crater Bowl: `tools/sfx/synth_cues.gd` synthesizes each one from
+The big-event cues and the two button sounds are original to Crater Bowl: `tools/sfx/synth_cues.gd` synthesizes each one from
 sine partials and seeded noise (no samples or third-party recordings) and writes 16-bit mono WAV at
 22.05 kHz. They are dedicated to the public domain under CC0 1.0 like the rest of this folder. To change
 one, edit its recipe and re-run `godot --headless --path . -s res://tools/sfx/synth_cues.gd` (fixed
@@ -30,6 +30,8 @@ seed, so an unchanged recipe writes the same bytes).
 | interception.wav | interception (after catch.ogg) | short diminished stab, then a lower held one that sags, timpani |
 | fumble.wav | fumble (after tackle.ogg) | five off-beat ball bounces under a two-note trill |
 | explosion.wav | Chaosball explosion (with the whistle) | sub-bass boom, darkening noise blast, debris crackle |
+| ui_tick.wav | button hover / nav focus (#893, `src/ui/ui_sounds.gd`, UI bus) | 2.4 kHz ping gone in a few ms over a tiny noise click |
+| ui_click.wav | button press (#893, UI bus) | two quick rising blips a fifth apart (A5, E6) |
 
 `crowd_bed.wav` (the crowd bed, #875, played by `src/game/components/crowd.gd` on the Crowd bus) is original too:
 `tools/sfx/crowd_bed.py` synthesizes it, with no samples. Provenance: `ASSETS.md`.
