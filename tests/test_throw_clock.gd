@@ -90,7 +90,7 @@ func test_idle_3v3_match_reaches_final() -> void:
 	var humans := [0]
 	var dead_t := 0.0
 	var longest := 0.0
-	for i in int(30.0 * 60.0 / DT):   # 30 min of match time: plenty for a 4-minute game
+	for i in int(1800.0 / DT):   # 30 min of match time: plenty for a 4-minute game
 		if m.clock.final:
 			break
 		m.tick(DT)
