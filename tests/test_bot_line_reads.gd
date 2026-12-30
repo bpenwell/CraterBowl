@@ -233,7 +233,9 @@ func test_repeated_match_repeats_every_read() -> void:
 		kinds[r[3]] = true
 	assert_true(kinds.size() >= 3, "%d reads, outcomes %s" % [first.size(), kinds.keys()])
 
-## [tick, blocker, defender, outcome] of every read in 90 s of an all-bot 7v7.
+## [tick, blocker, defender, outcome] of every read in 180 s of an all-bot 7v7. It was 90 s until #914
+## moved the first bot punt 12 ticks later: the game diverged and its one CHOP read in 90 s (#940)
+## came after 120 s.
 func _match_reads() -> Array:
 	var w := World.new()
 	Roster.new().build(w, 7)
@@ -246,7 +248,7 @@ func _match_reads() -> Array:
 		if n == "read":
 			reads.append([tick[0], d["blocker"], d["defender"], d["outcome"]]))
 	var dead_t := 0.0
-	for i in int(90.0 * Tick.HZ):
+	for i in int(180.0 * Tick.HZ):
 		tick[0] = i
 		m.tick(Tick.DT)
 		ai.presnap_tick(w, [], Tick.DT, m.downs.down, m.downs.distance())

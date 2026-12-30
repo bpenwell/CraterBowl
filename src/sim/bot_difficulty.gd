@@ -12,6 +12,8 @@ extends RefCounted
 ## - press (#35, press.gd): `jam` = share of plays a bot CB jams a receiver at the line,
 ##   `release` = share of jam windups a receiver answers with a dash. Normal never jams, so an
 ##   all-Normal bot game has no jams and stays as it was; it still answers a human's jam.
+## - kick blocks (#914, ai_kick_rush.gd): `kick_block` = share of punts and field goals a bot
+##   defense goes for the block on (its rushers dash free and dive at the kick).
 ## Host-side only: bots run on the host and clients never see the setting (no wire change).
 ## Numbers and what didn't work: docs/features/bots.md "Difficulty".
 
@@ -26,15 +28,15 @@ const PROFILES := {
 	"easy": {"level": "easy", "read_delay": 0.5, "throw_miss": 2.5, "pass_power": T.AI_QB_PASS_POWER,
 		"cover_reaction": 0.5, "cover_trail": 1.8, "zone_squeeze": 0.0, "chasers": 1, "moves": 0.5,
 		"mirror_delay": T.AI_MIRROR_DELAYS[0], "mirror_miss": T.AI_MIRROR_MISS[0], "juke_rate": T.AI_JUKE_RATE[0],
-		"jam": 0.0, "release": 0.0},
+		"jam": 0.0, "release": 0.0, "kick_block": T.AI_KICK_BLOCK[0]},
 	"normal": {"level": "normal", "read_delay": 0.0, "throw_miss": 0.0, "pass_power": T.AI_QB_PASS_POWER,
 		"cover_reaction": T.AI_COVER_REACTION, "cover_trail": T.AI_COVER_TRAIL, "zone_squeeze": 0.0, "chasers": 2, "moves": 1.0,
 		"mirror_delay": T.AI_MIRROR_DELAYS[1], "mirror_miss": T.AI_MIRROR_MISS[1], "juke_rate": T.AI_JUKE_RATE[1],
-		"jam": 0.0, "release": 0.5},
+		"jam": 0.0, "release": 0.5, "kick_block": T.AI_KICK_BLOCK[1]},
 	"hard": {"level": "hard", "read_delay": -0.3, "throw_miss": 0.0, "pass_power": 0.75,
 		"cover_reaction": 0.1, "cover_trail": 0.3, "zone_squeeze": 0.2, "chasers": 2, "moves": 1.5,
 		"mirror_delay": T.AI_MIRROR_DELAYS[2], "mirror_miss": T.AI_MIRROR_MISS[2], "juke_rate": T.AI_JUKE_RATE[2],
-		"jam": 0.15, "release": 0.75},
+		"jam": 0.15, "release": 0.75, "kick_block": T.AI_KICK_BLOCK[2]},
 }
 
 ## A known level name, else Normal (CLI and saved settings are untrusted strings).

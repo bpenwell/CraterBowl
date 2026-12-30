@@ -84,7 +84,7 @@ func _reserve_contact_cues(camera: Camera3D, screen: Rect2) -> void:
 func _refresh_names() -> void:
 	for i in ctx.views.size():
 		var tag := _labels[i]
-		var display: String = ctx.owner_name(i)
+		var display: String = ctx.owner_name(i) + ctx.link_badge(i)   # #885: a teammate's bad link
 		if tag.text != display:
 			tag.text = display
 			tag.reset_size()

@@ -1,8 +1,9 @@
 extends "res://tests/flow/segment.gd"
 ## #887: you rush a bot punt as the DL. Once the punter has the snap you press F (the real dive key,
-## through main's input handler) at him, the bot punts (`SNAP_TIME` + 0.15 s) and the ball hits you
+## through main's input handler) at him 0.15 s before the bot punts (`SNAP_TIME` + `AI_KICK_HOLD`, #914) and the ball hits you
 ## mid-dive: it's blocked, the same live ball as a standing block.
 const Athlete := preload("res://src/sim/athlete.gd")
+const T := preload("res://src/sim/tuning.gd")
 
 var dl = null
 var punter = null
@@ -38,10 +39,11 @@ func steps() -> Array:
 func _dive_once_the_punter_has_it() -> void:
 	var w = main.world
 	punter = w.kicker()
-	if dove_at_frame or not w.ball.is_held_by(punter.id):
+	if dove_at_frame or not w.ball.is_held_by(punter.id) or w.play_time < T.SNAP_TIME + T.AI_KICK_HOLD["punt"] - 0.15:
 		return
 	dove_at_frame = true
-	for a in w.athletes:   # out of the way: only the punter and you play
+	for a in w.athletes:   # out of the way: only the punter and you play (#914: the line blocks from the snap, so unblock too)
+		a.engaged_with = -1
 		if a != punter and a != dl:
 			a.position = Vector2(1.0 + a.id * 0.5, w.field.length * 0.5)
 			a.velocity = Vector2.ZERO

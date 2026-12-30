@@ -37,8 +37,10 @@ step unit ./scripts/test.sh
 step perf-context bash tests/perf_failure_context_test.sh
 step perf ./scripts/perf.sh
 if [ "${1:-}" != "--fast" ]; then
+  step unit-filter bash tests/unit_filter_test.sh
   step smoke-timeout bash tests/smoke_flow_timeout_test.sh
   step smoke-cleanup bash tests/smoke_cleanup_test.sh
+  step smoke-ports bash tests/listen_port_test.sh
   step smoke ./scripts/smoke.sh
   # Last: the longest stage. No earlier stage runs a visual case's check()s (copy, layout) (#232).
   if [ "${CHECK_VISUAL:-1}" = 0 ]; then skipped="CHECK_VISUAL=0"
