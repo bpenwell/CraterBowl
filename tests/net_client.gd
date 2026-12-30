@@ -91,6 +91,19 @@ var motion_reset := false   # and the next down's snapshots clear the flag
 var motion_reset_checked := false
 var motion_los := 0.0
 var sent_handoff := false
+## #822: reach for the host's hanging pass (net_host.gd _offer_reach_catch). 0 waiting, 1 pressed
+## at 2.4 yd, 2 released, 3 at 1.5 yd without reach, 4 pressed again, 5 done.
+var reach_step := 0
+var reach_step_at := 0
+var host_flags_reach := false   # the latest snapshot's REACH_FLAG on our athlete
+var reach_on_host := false      # press: the host's snapshot flagged us reaching...
+var reach_predicted := false    # ...and our own prediction reached with it
+var reach_off_host := false     # release: the flag cleared
+var reach_missed := false       # 1.5 yd without reach: still in the air after REACH_MISS_FRAMES
+var reach_caught := false       # held reach: the host's catch event names us
+const REACH_MISS_FRAMES := 30
+const CatchReach := preload("res://tests/flow/catch_reach_driver.gd")
+const REACH_FLAG := preload("res://src/net/protocol.gd").REACH_FLAG
 var handoff_to := -1
 var remote_handoff_confirmed := false
 var sent_grounding_throw := false
@@ -158,6 +171,7 @@ func _on_snap(s: Dictionary) -> void:
 		var seq: int = s.get("ack", {}).get(aid, 0)
 		input_acks_valid = input_acks_valid and seq >= echoed_input_seq and seq <= main.predictor.seq
 		echoed_input_seq = seq
+		host_flags_reach = aid < (s["r"] as PackedInt32Array).size() / 3 and (s["r"][aid * 3 + 2] & REACH_FLAG) != 0
 	if s.get("dc") == "edge_blitz" and main.world.defensive_call == "edge_blitz":
 		defense_call_seen = true
 	if main.series.clock.label() == "Q1 3:00" and main.series.clock.quarter_length == 180.0:
@@ -253,6 +267,8 @@ func _on_event(n: String, _d: Dictionary) -> void:
 		got_timeout_event = true
 	if n == "handoff" and _d.get("by") == aid:
 		handoff_to = int(_d["to"])
+	if n == "catch" and _d.get("by") == aid and reach_step == 4:
+		reach_caught = true
 	if n == "interception" and _d.get("team") == 1 and (_d.get("at", Vector2.ZERO) as Vector2).y > 38.0:
 		got_contested_interception = true
 	if n == "catch" and (_d.get("at", Vector2.ZERO) as Vector2).x < 0.0:
@@ -378,6 +394,8 @@ func _physics_process(_dt: float) -> bool:
 		equipped_number = main.views[aid].number_text
 	if bad_snap_sent_at > 0 and f > bad_snap_sent_at + 90:
 		_test_remote_handoff()
+	if remote_handoff_confirmed and reach_step < 5:
+		_test_reach()
 	if main.last_whistle == "BREAKUP" and main.world.phase == main.World.Phase.DEAD:
 		var b = main.world.ball
 		if b.holder_id < 0 and b.position.z > 0.3:
@@ -443,6 +461,10 @@ func _physics_process(_dt: float) -> bool:
 			"remote QB's Z sends the left WR in motion (host flag + his jog), Space snaps, the next down clears it (#348) [sent %d saw %s snapped %s reset %s]" % [motion_sent_at, saw_motion, motion_snapped, motion_reset])
 		check(remote_handoff_confirmed, "client QB hands off through G and sees the host's RB possession")
 		check(remote_handoff_confirmed and main.controlled_id == aid, "online QB keeps the same athlete after the handoff")
+		check(reach_on_host and reach_predicted, "held left click reaches online: the client predicts it and the host flags it back (#822)")
+		check(reach_off_host, "releasing left click clears the host's reach flag")
+		check(reach_missed, "without reach the host's pass hangs %d frames at 1.5 yd uncaught" % REACH_MISS_FRAMES)
+		check(reach_caught, "holding reach again catches it on the host (catch event names the joiner) [step %d]" % reach_step)
 		check(sent_grounding_throw and got_grounding_flag, "online J throw receives the host's grounding flag")
 		check(checked_retreated_keeper, "received the host's retreated keeper snapshot")
 		if not final_seen:   # #934: no final whistle, so the awards and rematch checks below can't pass: skip them
@@ -462,8 +484,8 @@ func _physics_process(_dt: float) -> bool:
 		var mine: Array = main.match_overview()["my_lines"]
 		check(got_summary and shared_td_line and not mine.any(func(l): return str(l).contains("1TD")),
 			"same-named client's Your game leaves out the host Ann's touchdown line (%s)" % str(mine))
-		# The earlier grounding fixture also records the local QB’s incomplete pass.
-		check(mine.filter(func(l): return str(l).contains(" car ")) == ["QB: 0/1 0yd 0TD 0INT | 1 car 7yd 0TD"],
+		# The earlier grounding fixture also records the local QB’s incomplete pass, and the #822 reach fixture his catch.
+		check(mine.filter(func(l): return str(l).contains(" car ")) == ["QB: 0/1 0yd 0TD 0INT | 1 rec 0yd 0TD | 1 car 7yd 0TD"],
 			"QB's Your game shows only the local player's fumbled keeper (%s)" % str(mine))
 		_vote_rematch()
 	if rematch_voted_at >= 0 and (f == rematch_voted_at + 600 or (rematch_frame >= 0 and f == rematch_frame + 60)):
@@ -594,6 +616,41 @@ func _test_remote_handoff() -> void:
 	var back = w.find_role(1, main.Athlete.Role.RB)
 	remote_handoff_confirmed = remote_handoff_confirmed or (
 		sent_handoff and back != null and back.id == handoff_to and w.ball.is_held_by(back.id))
+
+## #822: press, release, miss and catch against net_host.gd's hanging pass, through left click.
+func _test_reach() -> void:
+	if reach_caught:   # the catch ended the pass: let go
+		CatchReach.mouse(false)
+		reach_step = 5
+		return
+	var w = main.world
+	var me = w.get_athlete(aid)
+	if me == null or w.phase != w.Phase.LIVE or w.ball.state != w.Ball.State.IN_FLIGHT or not w.forward_pass_thrown:
+		return
+	var gap: float = Vector2(w.ball.position.x, w.ball.position.y).distance_to(me.position)
+	match reach_step:
+		0:
+			if me.team == w.offense_team and gap > 2.0 and gap < 3.0:
+				CatchReach.mouse(true)
+				reach_step = 1
+		1:
+			reach_predicted = reach_predicted or me.reaching   # our own prediction (reconcile replays the held reach)
+			if host_flags_reach and reach_predicted:
+				reach_on_host = true
+				CatchReach.mouse(false)
+				reach_step = 2
+		2:
+			if not host_flags_reach and not me.reaching:
+				reach_off_host = true
+				reach_step = 3
+				reach_step_at = -1
+		3:
+			if gap < 1.8 and reach_step_at < 0:
+				reach_step_at = f
+			if reach_step_at >= 0 and f >= reach_step_at + REACH_MISS_FRAMES:
+				reach_missed = not w.ball.is_held_by(aid)
+				CatchReach.mouse(true)
+				reach_step = 4
 
 func _press_play_card(name: String) -> bool:
 	var overlay = main.pres.overlay
