@@ -28,7 +28,7 @@ const Reach := preload("res://src/sim/ai_reach.gd")
 var defense_enabled := true
 var offense_enabled := true
 ## #823: bots reach on contested passes (ai_reach.gd). main.gd turns it off where a human can't
-## reach (online until #822, practice), so bots never hold a control the humans lack.
+## reach (practice; online since #822), so bots never hold a control the humans lack.
 var reach_enabled := true
 ## #839: engaged bot rushers juke (ai_line_jukes.gd). main.gd turns it off in drills: the blocking
 ## station scripts its own rush (blocking_coach.gd) against calibrated linemates (#534).

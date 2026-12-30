@@ -151,6 +151,15 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 - The host reads each player's numbers from ENet once a second and sends them in one small packet; your own pill
   uses your own ENet link to the host. Wire format and thresholds: [netcode](../design/netcode.md#connection-quality-885).
 
+### Catch reach online (#822)
+- The held reach plays as it does offline ([offense](offense.md#catching), [defense](defense.md)): hold **left click**,
+  the **Throw** key or **RT** during a Classic pass for 0.5 yd more catch reach at 80% run speed. Your input carries
+  the hold to the host, which applies the reach and decides every catch, touch and interception. Your own athlete's
+  slower run shows at once, because your game predicts it with the host's rule. Everyone else's reaching pose
+  arrives in the host's snapshots. The host's bots reach on contested passes online too (#823).
+- Practice keeps the reach off, as offline, and so does typing in the text chat box (#863). Wire and prediction
+  details: [netcode](../design/netcode.md#held-reach-822).
+
 ## Design decisions
 - **A menu choice is a CLI launch** (`{"host": true}` == `--host`), so the menu runs the same paths `net_test.sh`/`mm_test.sh` cover ([out-of-game.md](out-of-game.md)).
 - **Peer-hosted, matchmaker only brokers.** The matchmaker never carries game traffic. That keeps hosting free but leaves CGNAT players unable to host (#32, #21).
@@ -212,6 +221,12 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
   `scripts/mm_coop_test.sh` with `tests/qb_vote_client.gd` (two queued players share team 0: both vote Ben, whose QBR
   the host reads from its leaderboard and both panels show; Ben's machine takes the QB athlete; the halftime re-vote
   puts Ann back), `tests/visual/qb_vote_test.gd` (`qb-vote-open`, `qb-vote-voted`, `qb-vote-elected`, `qb-revote-halftime`).
+- Catch reach online (#822): `Protocol.input_packet` / `sanitize_input` (`reach`), `REACH_FLAG` in the snapshot,
+  `World.predict_step` and `client_predictor.gd`. Tests: `tests/test_reach_online.gd` (the wire flag, press and release
+  through the host and back in its snapshots, prediction bit-identical to the host, reconcile, the passer) and
+  `net_test.sh` phase 1 (`net_host.gd` hangs a pass beside the joiner: left click reaches and releases, as the host's
+  snapshots show; without reach the pass hangs at 1.5 yd uncaught; with it the joiner catches). The `text_chat`
+  flow segment checks a held Throw doesn't reach while typing.
 - Rematch (#26) and Shuffle (#695): `src/game/components/rematch.gd` (vote panel, keys, host broadcast), `src/net/rematch_vote.gd` (tally, `shuffles()`, the rating draft `shuffle_moves`), `game_context.gd:ratings` (the host's ranked records), `NetSession.move_athletes`, `main.gd:start_rematch` (rebuild, re-seat) and the `finish_postgame` hold. Tests: `tests/test_rematch_vote.gd` (majority, ties, leavers, Shuffle vs Rematch, the rating draft, a stacked team split, role kept), `tests/test_netcode.gd` `test_move_athletes_carries_each_peer_own_ack`, `net_test.sh` phase 1 (both vote Shuffle with the joiner rated above the host; the client checks its new athlete on team 0, #88 look and input acks in the new match, the host prints `NET host rematch shuffled by rating: host team 0 -> 1, peer team 1 -> 0`), `tests/visual/rematch_vote_test.gd` (`rematch-vote-open`: both choices, `rematch-vote-waiting`: the voter holds on the stage, `rematch-vote-shuffle`), and `tests/visual/rematch_scorebug_test.gd` (both team scores stay clear during FINAL).
 
 ## Open issues
