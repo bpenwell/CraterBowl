@@ -82,7 +82,7 @@ receiver checks below. A new family adds its kinds to that table and doesn't nee
 | `k` | Direction | Delivery | Payload | Receiver checks |
 |---|---|---|---|---|
 | `hello` | C→S | reliable, ch 0, first message | `v` (protocol version, int), `build` (VERSION file, informational), optional boolean `watch` | from a peer in `_awaiting_hello`, once; `P.version_refusal(v)` must be `""`, else `refuse(id, why, true)`. See [Version handshake](#version-handshake-165) |
-| `in` | C→S | unreliable-ordered, ch 1, every tick | `dir`, `spr`, `seq`, `block` (Grab), `low` (Low, #517; built by `P.input_packet`) | sender has an athlete; `P.sanitize_input`; `seq` must exceed the last queued or consumed sequence |
+| `in` | C→S | unreliable-ordered, ch 1, every tick | `dir`, `spr`, `seq`, `block` (Grab), `low` (Low, #517), `reach` (the held catch reach, #822; built by `P.input_packet`) | sender has an athlete; `P.sanitize_input`; `seq` must exceed the last queued or consumed sequence |
 | `act` | C→S | reliable, ch 0 | `act` (action dict) | sender has an athlete; `P.is_action(act)` (Dictionary with a String `a`, else dropped); queued as `[peer, aid, act]`, fields validated when applied; ≤ 30/s per peer with `lact` (#55) |
 | `lact` | C→S | reliable, ch 0 | `act` = `{"a":"ready"}` / `{"a":"name","n":…}` / `{"a":"seat","s":…}` (queue matches, #59) / `{"a":"slot","s":…}` (private seat pick, int, #856) / `{"a":"id","i":…}` (install id, 16–32 hex chars, #102) | sender is in `lobby.players` and the lobby is open; `act` is a Dictionary; ≤ 30/s per peer with `act` (#55) |
 | `refused` | S→C | reliable, ch 0 | `why` (reason text), `v` (server protocol version, only on a version mismatch) | from peer 1; cut to 120 chars. Client stores `refused_reason` (and `version_refused` when `v` is present), emits `refused`, closes its peer and ignores later packets |
@@ -158,7 +158,8 @@ never show up there.
 ## Validation
 
 - `protocol.gd:sanitize_input`: non-finite `dir` → zero, length clamped to 1; `seq` must be a
-  non-negative int (else 0); `spr`/`block` must be exactly `true` (`_flag` type-checks first).
+  non-negative int (else 0); `spr`/`block`/`low`/`reach` must be exactly `true` (`_flag` type-checks first), so a
+  missing or junk `reach` is a released one.
 - `protocol.gd:is_action` is the **queue shape gate** (#77): only a Dictionary whose `a` is a String
   enters `NetSession.actions`. Anything else is dropped on receipt. Why it exists: in Godot 4, `==`
   between a String and an int/Array/Vector2/bool raises a script error, and passing a non-Dictionary
@@ -376,6 +377,21 @@ is an int naming an athlete it has: `net.my_athlete`, `my_id` and the controlled
 keeps its `seq`. The new event pair and the action took `Protocol.VERSION` to 47: an older client would miss
 `qb_elect` and keep driving the athlete the host moved it off.
 
+### Held reach (#822)
+
+The client's `in` packet carries `reach`, the held left click / Throw / RT (`MatchInput.read`, off in practice, the
+play-call menu, the taunt wheel and while the text chat box has the keyboard, #863). The host passes the sanitized
+input to `World.step`, which applies the same gate as offline (`BallFlight.should_reach`: a live Classic forward pass
+in flight, an eligible receiver or defender who isn't the passer, not grabbing, engaged, in a move or down) and the
+same +0.5 yd catch reach and 80 % run. Catches, touches and interceptions stay host-only. The snapshot returns each
+athlete's `reaching` as `REACH_FLAG` (bit 14 of the team int): the flags int is full, and bits 14-15 were free there.
+It costs no bytes: the bits above it are usually set, so the varint is no longer (worst case still 457 bytes). Remote
+views take the pose from it (`apply_athlete_state`). The client predicts its own athlete with the same gate and run
+cost (`World.predict_step` takes `reach`, and `client_predictor.gd` stores it with each pending input, so a reconcile
+replays the held reach). Snapshots don't say who threw, so `main.gd` sets the client's `World.last_thrower_id` from
+the host's `throw` event (and clears it on `snap`): the passer's own held click predicts nothing, as on the host. The
+input field, the flag and the rule a client now predicts advance `Protocol.VERSION` to 48.
+
 ### When to bump `Protocol.VERSION`
 
 Bump it by one, in the same PR, whenever a host and a client built from different commits could
@@ -417,7 +433,7 @@ only that workflow. When unsure, bump.
 |---|---|
 | `t` | server tick (`main.gd:net_tick`) |
 | `a` | `PackedFloat32Array`, 7 per athlete: pos x/y, vel x/y, facing x/y, stamina |
-| `r` | `PackedInt32Array`, 3 per athlete: role (bits 0-3; bits 4-7: called route index + 1, 0 = none or a drawn route; bit 8: `HOT_ROUTE_FLAG`, the QB's hot-routed receiver, #347; bits 9-18: dash/spin time left in ms (`move_t`); bits 19-29: `move_charge` in thousandths. The route, hot tag and moves were the `rt` and `moves` keys until protocol 24, #645), flags (DIVE 1, GROUND 2, LOCK 4, BLOCK 8 (Grab held; also a defender's jam windup, #35, protocol 37), SPIN 16, SPIN_LEFT 32; bits 6-7: stumble tier, #389; bits 8-17: jump time left in ms, #379; bits 18-23: ground time left in ticks, at most 63; bits 24-28: dive time left in ticks, at most 31, #397; bits 29-31: `LinePlay.Outcome` of the last contact read, #518), team (bits 0-7; bits 8-13: stumble ticks left, exact so the client's prediction slows the way the host's does, #389; bits 16-19: block partner id + 1, 0 = unengaged, #432; bits 20-24: leverage bar, `LinePlay.quantize_leverage` (0..30 over [-1, 1]), #519; bits 25-29: `SHED_BURST` ticks left, at most 31, #518). `trip_immune_t` stays host-only: trips are decided by the host, the client only predicts the slowdown. Adding the stumble rule and bits bumped `Protocol.VERSION` 13 to 14. The block-partner field is in version 16 (#432); the `low` input field is 17 (#517); the read outcome, the shed burst and the contact-read rule are 18 (#518); the leverage bar (team int bits 20-24) is 19 (#519) |
+| `r` | `PackedInt32Array`, 3 per athlete: role (bits 0-3; bits 4-7: called route index + 1, 0 = none or a drawn route; bit 8: `HOT_ROUTE_FLAG`, the QB's hot-routed receiver, #347; bits 9-18: dash/spin time left in ms (`move_t`); bits 19-29: `move_charge` in thousandths. The route, hot tag and moves were the `rt` and `moves` keys until protocol 24, #645), flags (DIVE 1, GROUND 2, LOCK 4, BLOCK 8 (Grab held; also a defender's jam windup, #35, protocol 37), SPIN 16, SPIN_LEFT 32; bits 6-7: stumble tier, #389; bits 8-17: jump time left in ms, #379; bits 18-23: ground time left in ticks, at most 63; bits 24-28: dive time left in ticks, at most 31, #397; bits 29-31: `LinePlay.Outcome` of the last contact read, #518), team (bits 0-7; bits 8-13: stumble ticks left, exact so the client's prediction slows the way the host's does, #389; bit 14: `REACH_FLAG`, the held catch reach, protocol 48, #822; bits 16-19: block partner id + 1, 0 = unengaged, #432; bits 20-24: leverage bar, `LinePlay.quantize_leverage` (0..30 over [-1, 1]), #519; bits 25-29: `SHED_BURST` ticks left, at most 31, #518). `trip_immune_t` stays host-only: trips are decided by the host, the client only predicts the slowdown. Adding the stumble rule and bits bumped `Protocol.VERSION` 13 to 14. The block-partner field is in version 16 (#432); the `low` input field is 17 (#517); the read outcome, the shed burst and the contact-read rule are 18 (#518); the leverage bar (team int bits 20-24) is 19 (#519) |
 | `b` | ball: state, holder, pos xyz, vel xyz |
 | `d`, `s`, `c`, `to` | downs (offense, down, los, first-down y), score, clock (half, remaining, play clock, final, quarter, quarter length in seconds), timeouts |
 | `ph`, `off`, `los`, `pt`, `ms`, `tp` | world phase, offense team, LOS, last possession, match state, try points |
@@ -523,9 +539,10 @@ against the client's last acked one, and built-in call names as small ints.
 Predict our own athlete, interpolate everyone else. Interpolating ourselves too makes controls lag by the round trip,
 and full rollback of the whole sim is overkill when the host owns every contact.
 
-1. `main.gd:_physics_process` (client): `predictor.record(dir, sprint, dt, block)` → `seq`;
-   `net.send_input(..., seq)`; `world.predict_step(me, ...)` moves only the local athlete (stance lock and
-   neutral zone apply, `world.gd:predict_step`). A held ball is pinned to the predicted carrier.
+1. `main.gd:_physics_process` (client): `predictor.record(dir, sprint, dt, block, reach)` → `seq`;
+   `net.send_input(..., seq)`; `world.predict_step(me, ...)` moves only the local athlete (stance lock,
+   neutral zone and the held reach's run cost apply, `world.gd:predict_step`, #822). A held ball is pinned to the
+   predicted carrier.
 2. `main.gd:_on_snapshot`: `apply_snapshot` overwrites everything (including our athlete), then
    `predictor.reconcile(me, ack[my_id], world)` drops acked inputs and replays the rest. `pending` is
    capped at `MAX_PENDING = 240` (4 s).

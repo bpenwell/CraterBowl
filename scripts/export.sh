@@ -73,16 +73,7 @@ PY
   fi
   echo "BUILT $zip ($(du -h "$zip" | cut -f1))"
 done
-# Boot check: the exported Linux build must start headless and run a practice drill cleanly: no
-# engine `ERROR:` line (scripts/engine_errors.sh, which covers SCRIPT ERROR too). The release
-# template logs errors the editor binary doesn't (#913), so smoke's clean boot doesn't vouch for it.
-if [ -x build/linux/CraterBowl.x86_64 ]; then
-  . scripts/engine_errors.sh
-  boot=build/export-boot.log
-  timeout 60 build/linux/CraterBowl.x86_64 --headless --quit-after 240 -- --practice=passing \
-    --profile-file=user://test_export_profile.json > "$boot" 2>&1
-  if engine_errors "$boot"; then echo "EXPORT BOOT CHECK FAIL: engine errors in the exported build ($boot)"; fail=1
-  elif ! grep -q "Crater Bowl v$VERSION" "$boot"; then tail -20 "$boot"; echo "EXPORT BOOT CHECK FAIL: no version line ($boot)"; fail=1
-  else echo "EXPORT BOOT CHECK PASS (v$VERSION)"; fi
-fi
+# Boot check: drills, a whole bot match and the menu and game flows on the release builds, failing on
+# any engine `ERROR:` line. The release templates log errors the editor binary doesn't (#913, #933).
+./scripts/export_boot.sh || fail=1
 exit $fail
