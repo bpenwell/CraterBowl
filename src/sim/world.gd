@@ -1291,12 +1291,12 @@ func _whistle(reason: String, data: Dictionary) -> void:
 	var c := carrier()
 	dead_ball_spot = c.position
 	if reason == "tackle" or reason == "out_of_bounds":
-		# Forward progress (#98, #103): driven back then tackled or forced out, the ball goes back to
-		# where contact stopped him. Out of bounds keeps x where he crossed (spot = y only).
+		# Forward progress (#98, #103): driven back, the ball goes back to where contact stopped him (out of bounds: y only)
 		var credit := Tackling.forward_progress_credit(self)
 		dead_ball_spot.y += credit * attack_sign(c.team)
 		c.position = dead_ball_spot   # the dead ball (and its carrier) sits at the spot
 		data["progress"] = credit
+	if reason == "tackle" and Tackling.is_sack(self, c, data): data["sack"] = true   # #911
 	dead_ball_team = c.team
 	data["spot"] = dead_ball_spot
 	c.velocity = Vector2.ZERO

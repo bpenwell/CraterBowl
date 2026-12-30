@@ -1,7 +1,6 @@
 extends RefCounted
 ## Per-owner, per-position match stats from World events. Pure.
 
-const Athlete := preload("res://src/sim/athlete.gd")
 const ROLE := {0: "QB", 1: "C", 2: "WR", 3: "RB", 4: "LB", 5: "CB", 6: "S", 7: "OL", 8: "DL"}
 const FIELDS := ["att", "comp", "pass_yds", "pass_td", "int_thrown", "rec", "rec_yds", "rec_td",
 	"car", "rush_yds", "rush_td", "tkl", "sack", "int", "pbu", "ff", "fr", "pts", "blk", "def_td", "max_td_pts",
@@ -233,8 +232,8 @@ func _end_play(n: String, d: Dictionary) -> void:
 	var gain: float = d["spot"].y - _los if on_offense else 0.0
 	if n == "touchdown" and on_offense:
 		gain = world.field.length - _los
-	if n == "tackle" and c.role == Athlete.Role.QB and not _thrown and on_offense and not world.kicked and d["spot"].y < _los:
-		_add(d.get("by", -1), "sack")
+	if d.get("sack", false) or d.has("clock_play"):   # the sim's sack flag (Tackling.is_sack, #911); a kneel (#91) isn't a rush
+		_add(d.get("by", -1), "sack")   # a kneel or the QB's own dive has no tackler: no one is credited
 		return
 	if not on_offense:
 		if n == "touchdown":
