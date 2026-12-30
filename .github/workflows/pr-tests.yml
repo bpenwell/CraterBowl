@@ -126,7 +126,7 @@ jobs:
           ./scripts/export_boot.sh | tee "$RUNNER_TEMP/export-boot.txt"
           grep -q "EXPORT BOOT OK template-game-flow" "$RUNNER_TEMP/export-boot.txt"
       - name: Upload export boot logs
-        if: failure()
+        if: always()   # the template runs' full logs, also when they pass
         uses: actions/upload-artifact@v7
         with:
           name: export-boot-logs

@@ -74,7 +74,7 @@ logged engine error before starting gameplay flow (#444).
 CI (`.github/workflows/pr-tests.yml`) runs four jobs side by side, each with a 30-minute limit or less (#430, #533):
 `visual (1/2)` and `visual (2/2)` split `scripts/visual_test.sh` with `VISUAL_SHARD=k/n` (every n-th case from the
 k-th), and `check` runs the setup, case-filter, gate-visual, export-boot (`tests/export_boot_test.sh`, #933) and before/after script tests, then `./scripts/check.sh` with
-`CHECK_VISUAL=0`, because the shards already render `tests/visual` (#232). `export-boot` runs `scripts/export_boot.sh` on the official Linux release template (cached by `actions/cache`), so `menu_flow.gd` and `game_flow.gd` must log no engine `ERROR:` line beyond the known engine popup ones on an LTO release build either (#948); its logs upload as `export-boot-logs` when it fails. A final `test` job merges
+`CHECK_VISUAL=0`, because the shards already render `tests/visual` (#232). `export-boot` runs `scripts/export_boot.sh` on the official Linux release template (cached by `actions/cache`), so `menu_flow.gd` and `game_flow.gd` must log no engine `ERROR:` line beyond the known engine popup ones on an LTO release build either (#948); its run logs upload as the `export-boot-logs` artifact. A final `test` job merges
 their captures into the one `visual-test-evidence` artifact and fails unless all of them passed. Before the split the
 rendered suite alone took 15-26 min, so one shared job got cancelled on slow runners. The workflow uses
 `actions/checkout@v7` and `actions/upload-artifact@v7` (plus its `merge` sub-action), which run on node24 (#408). If a job's
