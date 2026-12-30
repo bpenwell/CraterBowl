@@ -19,6 +19,7 @@ Measured numbers and when to call a run hung: "Gate runtimes" below. This is the
 | Scene boots clean + scripted play works | `./scripts/smoke.sh` (also runs net + mm) | ~3.5–4 min |
 | Rendered cases' `check()`s and captures (copy, layout, HUD) | `./scripts/visual_test.sh [case ...]` (full `check.sh` only, where Xvfb exists) | ~40 min all, ~10 s a case |
 | Networked behavior | `./scripts/net_test.sh` (host + client flow, with a spectator game, `net_client.gd --watch`, in the lobby first that watches the start and leaves through the Esc menu, #868, then host-loss phases that SIGKILL a host with the client in the match, #56, and in a quiet lobby, #175, then a client forced to `--protocol-version=0` that must be refused with the version reason, #165, then `tests/net_late_join.gd`: one process, a bare client joins after the host called a custom play and defense and must resolve both, #513, then `tests/net_text_chat.gd`: one process, three bare clients seated, team / all text chat routing, spoofed, oversize and over-rate lines, host and local mute, #863, then `tests/net_lobby_seats.gd`: one process, the host and five bare clients pick private seats and two ask for the last open one in the same lobby step, #856), `./scripts/mm_test.sh`, `./scripts/mm_coop_test.sh` (co-op vs bots host + matched client, #263); lobby seat cap: `godot --headless --path . -s res://tests/net_capacity.gd` (one process, host + 8 joiners; run by smoke.sh) | ~15s each |
+| Exported release builds run clean (the LTO release templates log engine errors the editor never does, #913) | `./scripts/export.sh Linux Windows`, whose boot check is `./scripts/export_boot.sh` (drill + whole bot match on the exported binaries, `menu_flow.gd` + `game_flow.gd` on the release template, #933). Needs the 4.3 export templates; not part of `check.sh`. Details: `docs/features/out-of-game.md` Distribution | 2–4 min export + ~6 min check |
 | **What it looks like** (visuals, HUD, camera, art) | `./scripts/shot.sh ...` then view the PNGs | ~30s |
 | **What changed visually** (PR evidence) | `./scripts/before_after.sh ...` then `./scripts/pr_evidence.sh <PR#> <out>` | ~1–4 min |
 
@@ -72,7 +73,7 @@ when the release asset keeps returning 403. Smoke reports a boot timeout, nonzer
 logged engine error before starting gameplay flow (#444).
 CI (`.github/workflows/pr-tests.yml`) runs three jobs side by side, each with a 30-minute limit (#430, #533):
 `visual (1/2)` and `visual (2/2)` split `scripts/visual_test.sh` with `VISUAL_SHARD=k/n` (every n-th case from the
-k-th), and `check` runs the setup, case-filter, gate-visual and before/after script tests, then `./scripts/check.sh` with
+k-th), and `check` runs the setup, case-filter, gate-visual, export-boot (`tests/export_boot_test.sh`, #933) and before/after script tests, then `./scripts/check.sh` with
 `CHECK_VISUAL=0`, because the shards already render `tests/visual` (#232). A final `test` job merges
 their captures into the one `visual-test-evidence` artifact and fails unless all of them passed. Before the split the
 rendered suite alone took 15-26 min, so one shared job got cancelled on slow runners. The workflow uses
