@@ -54,7 +54,7 @@ func _run() -> void:
 	q.receive(1, {"k": "nq", "q": {host_aid: [0, 0, 0], me: [182, 12, 4], mate: [214, 9, 0]}})
 	q.mine = [176, 14, 4]
 	q.my_flags = q.grade(q.mine, 0)
-	var hud = game.net_hud
+	var hud = game.ctx.net_hud
 	for frame in 12:
 		await process_frame
 	tags = game.get_node_or_null("AthleteNameplates/Overlay")

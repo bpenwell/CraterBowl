@@ -138,7 +138,10 @@ func scoreboard_rect() -> Rect2:
 
 ## #885: the connection warning after athlete `id`'s name tag ("" for none; components/net_quality_hud.gd).
 func link_badge(id: int) -> String:
-	return _main.net_hud.badge(id) if _main.net_hud != null else ""
+	return net_hud.badge(id) if net_hud != null else ""
+
+var net_hud: Node:   # components/net_quality_hud.gd, found by its node name (main.gd keeps no var for it)
+	get: return _main.get_node_or_null("NetQualityHud")
 
 ## #26: a new match in this session, every human on the same athlete unless a Shuffle (#695)
 ## `moves` them, old athlete -> new (main.start_rematch).

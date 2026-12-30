@@ -472,8 +472,8 @@ func _check_link_quality() -> void:
 		"the client reads its own link to the host from ENet: %s (#885)" % [q.mine])
 	check(q.table.size() == 2 and q.table.get(aid, [0])[0] > 0 and q.table.values().has([0, 0, 0]) and clamped,
 		"the host's connection table: a non-zero rtt for us and the host's own row %s (#885)" % [q.table])
-	var shown: PackedStringArray = main.net_hud.lines()
-	var built: Dictionary = main.net_hud._shown   # the rows may be a frame behind a table that just landed
+	var shown: PackedStringArray = main.ctx.net_hud.lines()
+	var built: Dictionary = main.ctx.net_hud._shown   # the rows may be a frame behind a table that just landed
 	# Names aren't checked: a client doesn't know who sits where yet (#915), so its own row reads Bot.
 	check(shown.size() == 2 and Array(shown).any(func(l): return l.ends_with(" %d ms" % built.get(aid, [0])[0]))
 		and Array(shown).any(func(l): return l.ends_with(" HOST")),
