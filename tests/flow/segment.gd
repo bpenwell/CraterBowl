@@ -12,6 +12,8 @@ extends RefCounted
 ## - Run one segment on its own: `godot --headless --path . --fixed-fps 60
 ##   -s res://tests/game_flow.gd -- --segment=<file name without .gd>`
 
+const PortPick := preload("res://tests/port_pick.gd")   # a port to host on that nothing holds (#947)
+
 var flow    # the game_flow.gd SceneTree: check(), _key(), _mouse(), _wheel(), _hold(), …
 var main    # the live main scene (scenes/main.tscn)
 var name := ""

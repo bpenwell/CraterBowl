@@ -1,8 +1,9 @@
 extends SceneTree
 ## Call after asserting the behavior. Wait until the viewport has rendered it.
 var failures := 0
-## Test ports: apply() seeds randi(), so ports come from their own unseeded RNG and parallel
-## runs on one machine still pick different ones.
+## Test ports: `PortPick.free_port(lo, hi)` picks one no parallel run holds (#947). port_rng is
+## the older unseeded RNG (apply() seeds randi()); it doesn't skip a held port.
+const PortPick := preload("res://tests/port_pick.gd")
 var port_rng := RandomNumberGenerator.new()
 
 func _init() -> void:
