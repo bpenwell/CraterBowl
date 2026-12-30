@@ -99,7 +99,15 @@ An engaged pair has `leverage` in [-1, +1]: -1 = rusher sheds, +1 = blocker panc
   Both reads are then remembered (`Athlete.read_hist` / `read_reps`, host-only, kept across plays) and
   `LinePlay.read` resolves the hit, so humans and bots share one resolver. The blocking station strips the tag
   from its bots (`drills.gd`): its scripted rush and calibrated linemates (#534) read as before. No wire change: the tag and the memory stay on the host and the
-  outcome already rides `last_read`. Purposeful bot rusher jukes and their cadence are tracked in #839.
+  outcome already rides `last_read`.
+- Rusher jukes (#839, `ai_line_jukes.gd`): last in `AI.think`, every engaged bot rusher (team without the ball)
+  in the bot inputs gets his beat's side: beat = engaged ticks / `AI_JUKE_EVERY` ticks, beat 0 square. A beat
+  commits when `hash([id, jam_serial, read_reps, beat]) % 100 < juke_rate` (the difficulty profile's, from
+  `AI_JUKE_RATE`), never on his first contact of the match (`read_reps` 1). A committed beat writes his stick 0.8
+  across the blocker axis (the opposite side of the last beat if that one committed, else a hashed side) and
+  0.6 into the blocker; a square beat leaves his rush steering alone. `LinePlay.struggle` is unchanged: the stick
+  crossing to a side is the juke and opens `MIRROR_WINDOW`. `AI.jukes_enabled` (off in drills) gates it. No wire
+  change: the stick is a host bot input and clients see only the synced bar and positions.
 
 ## Phase 6: Feedback
 - Leverage bar above the engaged pair (team-coloured fill toward the winner) for the local player's engagement, and
