@@ -393,7 +393,7 @@ func test_sack_and_run_and_td() -> void:
 	var s: Stats = r[2]
 	var i := _ids(w)
 	w.event.emit("snap", {})
-	w.event.emit("tackle", {"by": i["lb"], "carrier": i["qb"], "spot": Vector2(26, 19), "team": 0})
+	w.event.emit("tackle", {"by": i["lb"], "carrier": i["qb"], "spot": Vector2(26, 19), "team": 0, "sack": true})   # the sim's flag (#911)
 	assert_eq(int(s.get_line("Bot", "LB")["sack"]), 1, "sack")
 	assert_eq(int(s.get_line("Bot", "QB").get("car", 0)), 0, "sack isn't a carry")
 	w.event.emit("snap", {})
