@@ -9,7 +9,7 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
-	await Driver.new().run(self, port_rng.randi_range(32000, 48000), check, _capture_carrier)
+	await Driver.new().run(self, PortPick.free_port(32000, 48000), check, _capture_carrier)
 	finish()
 
 func _capture_carrier(host, carrier, name: String) -> void:

@@ -11,7 +11,7 @@ func _run() -> void:
 	root.add_child(h)
 	current_scene = h
 	h.match_size = 5
-	h._host_game(28000 + randi() % 2000, {"size": 5})
+	h._host_game(PortPick.free_port(28000, 29999), {"size": 5})
 	h.lobby.add(100, "Blitz")
 	await _refresh()
 	check(h.lobby.settings["opponent_names"] and h.hud.text.contains("Opponent names on"), "opponent names start on")
