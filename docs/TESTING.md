@@ -14,7 +14,7 @@ Measured numbers and when to call a run hung: "Gate runtimes" below. This is the
 |---|---|---|
 | Everything below in order, fail-fast | `./scripts/check.sh [--fast]` | 5–6 min / 2–3 min |
 | Every script compiles + perf/purity lint rules | `./scripts/lint.sh` | ~15s |
-| Rules/sim logic is right | `./scripts/test.sh` | ~1.5 min |
+| Rules/sim logic is right | `./scripts/test.sh` (all), `./scripts/test.sh test_bot_reach.gd test_bots.gd` (just these `tests/test_*.gd` files, same log checks; an unknown name fails, #900) | ~1.5 min all |
 | Nothing got slower (render budget + CPU medians) | `./scripts/perf.sh` | ~15s |
 | Scene boots clean + scripted play works | `./scripts/smoke.sh` (also runs net + mm) | ~3.5–4 min |
 | Rendered cases' `check()`s and captures (copy, layout, HUD) | `./scripts/visual_test.sh [case ...]` (full `check.sh` only, where Xvfb exists) | ~40 min all, ~10 s a case |
@@ -89,6 +89,7 @@ changes `src/sim` or the wire without bumping `Protocol.VERSION` past main's, an
 | `unit` | `tests/test_*.gd` via `tests/run_tests.gd` | rule/sim regressions. Includes `test_determinism.gd` (two 7v7 and Chaosball bot games stay bit-identical) and `test_render_perf.gd` (view interpolation, cache sharing, low-poly primitives) |
 | `perf-context` | `bash tests/perf_failure_context_test.sh`, a stub benchmark below and above the scene budget | failed timing reports include workload and host context (#879) |
 | `perf` | `tests/render_budget.gd` (triangles, instances, shadow casters, materials, skinned meshes in the real scene: counts, so they never flake) plus `tools/bench.gd` (median per-tick CPU, object growth) | order-of-magnitude slowdowns, per-frame allocation leaks. Budgets: `docs/optimization/README.md` §4 |
+| `unit-filter` | `bash tests/unit_filter_test.sh`, real Godot runs of `test.sh` with two file names and with an unknown one | `test.sh` file names ignored (the whole suite runs) or an unknown name silently running nothing (#900) |
 | `smoke-timeout` | `bash tests/smoke_flow_timeout_test.sh`, a disposable gameplay process that hangs, fails an assertion, or passes but logs an engine `ERROR:` | timeout diagnostics; the engine-error check (#280) |
 | `smoke-cleanup` | `bash tests/smoke_cleanup_test.sh`, stub Godot runs of `smoke.sh` that fail at boot, fail in the net test, or get SIGTERM mid-flow | scratch saves left in the user dir (#258) |
 | `smoke` | boot 300 frames, `tests/game_flow.gd`, `tests/menu_flow.gd`, net, matchmaking (casual and competitive), user-data guard | anything player-facing end to end |

@@ -129,6 +129,21 @@ func scorebug_rect() -> Rect2:
 	var bug: Control = _main.pres.overlay.bug
 	return bug.get_global_rect() if bug.is_visible_in_tree() else Rect2()
 
+## The hold-Tab scoreboard (#885: components/net_quality_hud.gd hangs its ping list under it).
+var scoreboard_held: bool:
+	get: return _main.scoreboard_held
+
+func scoreboard_rect() -> Rect2:
+	var board: Control = _main.pres.overlay.scoreboard
+	return board.get_global_rect() if board.is_visible_in_tree() else Rect2()
+
+## #885: the connection warning after athlete `id`'s name tag ("" for none; components/net_quality_hud.gd).
+func link_badge(id: int) -> String:
+	return net_hud.badge(id) if net_hud != null else ""
+
+var net_hud: Node:   # components/net_quality_hud.gd, found by its node name (main.gd keeps no var for it)
+	get: return _main.get_node_or_null("NetQualityHud")
+
 ## #26: a new match in this session, every human on the same athlete unless a Shuffle (#695)
 ## `moves` them, old athlete -> new (main.start_rematch).
 func start_rematch(moves: Dictionary = {}) -> void:

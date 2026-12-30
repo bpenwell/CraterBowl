@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Run all headless unit tests. Exit non-zero on failure.
+#   ./scripts/test.sh                            every tests/test_*.gd (what check.sh runs)
+#   ./scripts/test.sh test_bot_reach.gd test_bots.gd   just these files, same checks (#900)
 set -uo pipefail
 cd "$(dirname "$0")/.."
 GODOT="${GODOT:-godot}"
@@ -7,7 +9,7 @@ GODOT="${GODOT:-godot}"
 UNIT_TIMEOUT="${UNIT_TIMEOUT:-900}"
 timeout -k 30 "$UNIT_TIMEOUT" "$GODOT" --headless --path . --import >/dev/null 2>&1
 rc=$?; { [ $rc -eq 124 ] || [ $rc -eq 137 ]; } && { echo "UNIT FAIL: import timed out after ${UNIT_TIMEOUT}s (godot --import hung)"; exit 1; }
-timeout -k 30 "$UNIT_TIMEOUT" "$GODOT" --headless --path . -s res://tests/run_tests.gd 2>&1 | tee .test-output.log
+timeout -k 30 "$UNIT_TIMEOUT" "$GODOT" --headless --path . -s res://tests/run_tests.gd -- "$@" 2>&1 | tee .test-output.log
 status=${PIPESTATUS[0]}
 if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then   # 137: -k killed a Godot that ignored TERM
   tail -20 .test-output.log
