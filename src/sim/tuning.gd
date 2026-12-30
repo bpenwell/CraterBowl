@@ -160,6 +160,8 @@ const MIRROR_GAIN := 0.25          # leverage toward the blocker for a mirrored 
 const JUKE_GAIN := 0.3             # leverage toward the rusher for a juke the window let through
 const AI_MIRROR_DELAYS := [0.18, 0.12, 0.08]   # Easy, Normal, Hard reaction seconds (#838)
 const AI_MIRROR_MISS := [40, 25, 10]           # Easy, Normal, Hard miss percentage per juke (#838)
+const AI_JUKE_EVERY := 0.3                     # s between an engaged bot rusher's juke beats (#839, src/sim/ai_line_jukes.gd)
+const AI_JUKE_RATE := [35, 55, 75]             # Easy, Normal, Hard percentage of beats he commits to a juke (#839)
 # Bot opening reads (#840, src/sim/ai_line_reads.gd): integer weights of a hashed draw at contact.
 const AI_READ_NATURAL_W := 12    # his natural read (what his input gives: MID, the side he moves to)
 const AI_READ_MEMORY := 4       # the opponent's last reads a bot weighs

@@ -9,6 +9,7 @@ const Mats := preload("res://src/game/art/materials.gd")
 const CharacterArt := preload("res://src/game/art/character_art.gd")
 const Uniforms := preload("res://src/game/art/football_uniforms.gd")
 const RC := preload("res://src/game/render_cache.gd")
+const BoneFollow := preload("res://src/game/art/bone_follow.gd")
 
 const SKIN_TONES := [Color(0.98, 0.80, 0.66), Color(0.87, 0.65, 0.48), Color(0.72, 0.50, 0.34),
 	Color(0.55, 0.36, 0.23), Color(0.40, 0.26, 0.17), Color(0.30, 0.20, 0.13)]
@@ -53,7 +54,7 @@ static func _set_uniform(v, n: String, value) -> void:
 ## Gear sized in yards: a child of the bone that undoes the model scale.
 static func _attach(v, skel: Skeleton3D, bone_name: String) -> Node3D:
 	var ba := bone(v, skel, bone_name)
-	if not ba is BoneAttachment3D:
+	if not ba is BoneFollow:
 		return ba
 	var holder := Node3D.new()
 	holder.scale = Vector3.ONE / v.MODEL_SCALE
@@ -67,9 +68,7 @@ static func bone(v, skel: Skeleton3D, bone_name: String) -> Node3D:
 		n.position.y = {"Head": 1.7, "spine_03": 1.35, "hand_r": 1.0}.get(bone_name, 1.0)
 		v.body.add_child(n)
 		return n
-	var ba := BoneAttachment3D.new()
-	ba.name = bone_name + "Bone"
-	ba.bone_name = bone_name
+	var ba := BoneFollow.new(skel, bone_name)
 	skel.add_child(ba)
 	return ba
 
