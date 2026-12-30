@@ -8,6 +8,7 @@ const Ranked := preload("res://src/sim/ranked.gd")
 const World := preload("res://src/sim/world.gd")
 
 var _main
+var qb_election   # components/qb_election.gd (#857), set by main._ready (keeps main.gd under its size budget)
 
 func _init(main) -> void:
 	_main = main

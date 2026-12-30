@@ -34,7 +34,7 @@ func _run() -> void:
 	game.profile_path = "user://test_qb_vote_profile.json"
 	game.leaderboard_path = "user://test_qb_vote_leaderboard.json"
 	game.replay_dir = "user://test_qb_vote_replays"
-	var vote = game.qb_election
+	var vote = game.ctx.qb_election
 	check(game.world.get_athlete(game.my_id).team == 0, "we play for team 0, the team the rounds are for")
 	check(not vote.layer.visible, "no panel before the host opens a round")
 	game._on_world_event("qb_vote", {"team": 1, "r": 1, "t": 12.5, "c": ROUND.duplicate(true)})

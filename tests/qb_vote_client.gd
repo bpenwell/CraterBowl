@@ -38,12 +38,12 @@ func _key(code: int) -> void:
 	var k := InputEventKey.new()
 	k.keycode = code
 	k.pressed = true
-	main.qb_election._unhandled_key_input(k)   # the panel's own handler, as net_client.gd presses rematch keys
+	main.ctx.qb_election._unhandled_key_input(k)   # the panel's own handler, as net_client.gd presses rematch keys
 
 func _physics_process(_dt: float) -> bool:
 	if main == null:
 		return false
-	var vote = main.qb_election
+	var vote = main.ctx.qb_election
 	var shown: Dictionary = vote.shown
 	var r: int = shown.get("r", 0)
 	if r > voted_round and picks.has(r) and vote.voted < 0 and main.series.state not in [main.Match.State.TOSS, main.Match.State.TRY]:
