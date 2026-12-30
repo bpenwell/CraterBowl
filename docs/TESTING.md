@@ -202,6 +202,13 @@ your change**, and stage only your own paths (`AGENTS.md` "Shipping").
   generous deadline (`WAIT_SECS`, default 90 s) and stops early when the awaited process exits; on failure
   name the step that never happened and `show_logs` the relevant logs. `timeout` caps are hang guards and
   get the same headroom. This never loosens an assertion: a passing run waits only as long as it needs.
+  The same goes for a flow's end: `tests/net_client.gd` runs its final checks when the host's summary arrives
+  (it follows the awards), not at a fixed frame. Frame 1500 lost its margin as `net_host.gd` grew fixtures, and a
+  late one failed the rematch checks too (#934). `FINAL_DEADLINE` (90 s after launch) only ends a host that
+  never gets there: one `NET FAIL` line says so, the fixtures it never reached fail their own checks, and the
+  awards and rematch checks are skipped. The client prints `NET final checks at frame N, S s after launch` for
+  the margin (about 1110 and 31 s idle). To try it, `NET_FIXTURE_DELAY=30 ./scripts/net_test.sh` holds a host
+  fixture 30 s longer, well past frame 1500, and still passes; `NET_FIXTURE_DELAY=999` fails at the deadline.
 - Timing checks use medians and generous budgets. Count-based checks (triangles, nodes, events) are preferred
   because they're identical on every machine.
 - A wall-clock bound on a frame-driven timer must discount time the code under test deliberately doesn't
