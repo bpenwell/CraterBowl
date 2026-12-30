@@ -45,7 +45,8 @@ func setup(game) -> bool:
 	for i in T.AI_READ_MEMORY:
 		ReadAI.remember(rusher, LinePlay.Height.LOW, LinePlay.Side.MIDDLE)
 	blocker.read_reps = 0
-	while ReadAI.choose(blocker, rusher, true, LinePlay.Mode.ANCHOR, [LinePlay.Height.MID, LinePlay.Side.MIDDLE])[0] != LinePlay.Height.HIGH:
+	while ReadAI.choose(blocker, rusher, true, LinePlay.Mode.ANCHOR, [LinePlay.Height.MID, LinePlay.Side.MIDDLE],
+			game.ai.profiles[0])[0] != LinePlay.Height.HIGH:
 		blocker.read_reps += 1
 	world.event.connect(func(n, d):
 		if n == "read":
