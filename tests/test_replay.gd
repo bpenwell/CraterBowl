@@ -668,7 +668,7 @@ func test_highlight_tags() -> void:
 	# 4: sack (QB tackled behind the line, no throw)
 	w.event.emit("snap", {"qb": 1}); _play(w, r, 10)
 	var qb: int = 1
-	w.event.emit("tackle", {"carrier": qb, "team": w.offense_team, "spot": Vector2(20, los - 7.0)})
+	w.event.emit("tackle", {"carrier": qb, "team": w.offense_team, "spot": Vector2(20, los - 7.0), "sack": true})   # the sim's flag (#911)
 	# 5: incomplete
 	w.event.emit("snap", {"qb": 1}); _play(w, r, 10)
 	w.event.emit("incomplete", {})

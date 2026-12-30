@@ -54,7 +54,7 @@ func _run() -> void:
 
 	# Whistle: QB dropped 5 yd behind the line without a throw = a sack.
 	var los: float = w.los_y
-	overlay.on_event("tackle", {"carrier": game.my_id, "team": w.offense_team, "spot": Vector2(10.0, los - 5.0)})
+	overlay.on_event("tackle", {"carrier": game.my_id, "team": w.offense_team, "spot": Vector2(10.0, los - 5.0), "sack": true})   # the sim's flag (#911)
 	game.last_whistle = "TACKLE"
 	w.phase = w.Phase.DEAD
 	await _refresh()

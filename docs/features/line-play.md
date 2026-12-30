@@ -81,8 +81,15 @@ The opening hit is a read of both athletes at the engage tick (`LinePlay.read_pa
   - `read_memory` comes from the bot's difficulty (#902; `AI_READ_MEMORIES`, the profile rides the read tag): Easy
     weighs your last 2 reads, Normal and Hard your last 4 (the #840 value). So a bot that has seen nothing plays
     straight at every level, as bots did before #840, and one that has seen you dip four times goes HIGH over the
-    next dip 1 time in 7 on Easy (2 of 14) and a quarter of the time on Normal and Hard (4 of 16). Mixing your reads
-    keeps him guessing. Why Hard doesn't lean harder: [Design decisions](#design-decisions).
+    next dip 1 time in 7 on Easy (2 of 14) and a quarter of the time on Normal (4 of 16). Mixing your reads
+    keeps him guessing.
+  - A **Hard** bot also answers a habit (#952): a LOW, a HIGH or a side that makes up more than half of your last
+    `read_memory` reads (3 of 4) adds the profile's `read_lean` (`AI_READ_LEANS`: Easy 0, Normal 0, Hard 12, as
+    much as his natural read) to every option that beats it. After four dips he goes HIGH over the next one more
+    often than not (16 of 28); after three of four to his left he sets on that side. MID is no habit: it is what
+    no input gives and a bot's natural read, and leaning LOW on a run of MIDs is the lean that lost bot-vs-bot.
+    Reads that are mixed, straight or at a coin flip (2 of 4) get Normal's weights, so Hard stops leaning the
+    moment you vary your reads. Why this rule: [Design decisions](#design-decisions).
   - Only legal picks: a pass blocker never goes LOW (the anchor rule below), a bot in the air stays HIGH and a
     rusher slower than `ENGAGE_FOE_MOVING` reads MIDDLE, as a human would. A bot's HIGH is abstract: he doesn't
     leave the ground or pay jump stamina; the result clip comes from the outcome.
@@ -90,7 +97,7 @@ The opening hit is a read of both athletes at the engage tick (`LinePlay.read_pa
     host-only, across plays), humans' included. A
     pass-pro LOW is kept as the MID it counted as, so holding Low in pass pro can't bait a bot rusher into a jump.
   - All-bot effect: see [Bot reads, all-bot numbers](#bot-reads-all-bot-numbers-840) and
-    [by difficulty](#bot-reads-by-difficulty-all-bot-numbers-902) below.
+    [by difficulty](#bot-reads-by-difficulty-all-bot-numbers-902) and [Hard's habit lean](#hard-habit-lean-all-bot-numbers-952) below.
 - The read takes the play call's block mode (#520): on everything but a run call (`ANCHOR`) a LOW blocker reads as
   MID, so chops only happen on run calls.
 - The world emits a `read` event (`blocker`, `defender`, `outcome`) and both athletes keep `last_read`
@@ -278,6 +285,26 @@ line for line (the whole `bot_stats` output matches), so only Easy moves:
   stays 10-8 (+3) (#951). A bot that leans less on counters is harder for another bot to exploit; against a player
   who repeats a read, Easy is the forgiving one.
 
+### Hard habit lean, all-bot numbers (#952)
+`tools/bot_stats.gd`, 12-minute all-bot games at Hard (both teams), both kickoffs summed per size.
+`origin/main` `90eb60ea` against this change (2026-12-30, WSL headless). Easy and Normal games are the same games:
+the whole `bot_stats` output matches main byte for byte at both sizes and kickoffs.
+
+| Hard | Plays | Blocks | Sacks | Yards/play | Interceptions | Points | Read mix |
+|---|---|---|---|---|---|---|---|
+| 5v5 main | 113 | 384 | 0 | 13.69 | 3 | 279 | TIE 83%, BEAT 12%, CHOP 3%, FLIP 1%, WIN under 1% |
+| 5v5 #952 | 126 | 364 | 0 | 11.02 | 3 | 253 | TIE 77%, BEAT 18%, CHOP 3%, FLIP 1%, WIN under 1% |
+| 7v7 main | 165 | 576 | 0 | 9.35 | 25 | 92 | TIE 73%, BEAT 21%, CHOP 5%, FLIP 1%, WIN under 1% |
+| 7v7 #952 | 171 | 559 | 0 | 7.68 | 23 | 113 | TIE 71%, BEAT 24%, CHOP 4%, FLIP 1%, WIN under 1% |
+
+- Bots rarely bring a LOW or HIGH habit (their natural read is MID), so between bots the lean fires on sides: about
+  one Hard read in eight in the 7v7 difficulty series. Two Hard teams answer each other's side habits, so slips
+  (BEAT) rise from 12-21% to 18-24% and yards/play fall; sacks stay at 0 and points move both ways within the spread
+  of two games per row.
+- In `tests/test_bot_difficulty.gd`'s 7v7 series (32 shootouts per matchup) Hard got better against both levels:
+  Hard v Normal 10-8 (+3) on main to 11-8 (+9), Hard v Easy 18-5 (+69) to 18-5 (+72); Normal v Easy stays 13-9 (+21).
+  The gap to the 2026-12-13 Hard v Normal edge is still #951's.
+
 ### Bot rusher jukes, all-bot numbers (#839)
 `tools/bot_stats.gd`, 12-minute all-bot games at Easy, Normal and Hard, both kickoffs: 6 games per size, summed.
 `origin/main` `8e101616` against this change (2026-12-24, WSL headless):
@@ -392,7 +419,34 @@ pipeline (#388).
   rows): counter weight 2 went 8-11 (−21) and failed the ordering test; memory 6 or 8 went 9-9 (−3) and failed it;
   weight 2 for Hard rushers only went 9-13 (−24), for Hard blockers only 10-9 (+6), rushers at 3 went 10-8 (0).
   Against another bot who mostly plays straight, a counter is usually the wrong guess, so a bigger lean costs the
-  leaner. A Hard lean that pays off would have to answer only reads repeated past break-even (#952).
+  leaner.
+- Hard's lean answers only a habit (#952): a committed read in more than half the memory, the point past which its
+  counter wins more reads than it loses (a pass blocker's HIGH beats a dip and loses to a straight rush). Same
+  series, Hard v Normal / Hard v Easy (main 10-8 +3 / 18-5 +69), each with the lean on both blockers and rushers
+  unless noted:
+
+  | Hard lean | Hard v Normal | Hard v Easy |
+  |---|---|---|
+  | 4 on any read in 3 of 4, MID included | 9-13 (−15) | 15-7 (+48) |
+  | 4 on heights only (no sides), MID included | 9-13 (−12) | 14-7 (+42) |
+  | 4, MID included, blockers only | 8-10 (−9) | 18-5 (+69) |
+  | 4, MID included, only the last 3 in a row | 10-8 (+3) | 15-7 (+45) |
+  | 8 on any read in all 4, MID included | 9-8 (−3) | 15-7 (+45) |
+  | 4 on a committed read (MID excluded) in 3 of 4 | 10-8 (0) | 18-5 (+69) |
+  | 8, same | 10-8 (+3) | 18-5 (+69) |
+  | 10, same | 11-8 (+12) | 18-5 (+69) |
+  | **12, same (shipped)** | **11-8 (+9)** | **18-5 (+72)** |
+  | 16, same | 11-8 (+6) | 15-7 (+45) |
+  | 12, in all 4 | 11-8 (+6) | 18-5 (+69) |
+  | 12, only the last 3 in a row | 10-8 (+6) | 18-5 (+72) |
+  | 12, blockers only / rushers only | 11-8 (+6) / 10-8 (+6) | 18-5 (+69) / 18-5 (+72) |
+  | 2 × the count (6 or 8) | 10-9 (0) | 18-5 (+72) |
+  | 4 on a committed read in 2 of 4 | 9-7 (0) | 18-5 (+69) |
+
+  A run of MIDs is what every bot brings, so a lean that answers it is the #902 lean again and loses. Excluding
+  MID, every lean of 8 to 12 at least holds main against both levels; 12 (the natural read's weight: past
+  break-even he answers more often than not) did best against Normal without costing against Easy, and 16 started
+  to cost against Easy.
 - Bot opening reads (#840) start from the bot's natural read and add counters to what the opponent did, rather
   than drawing from fixed weights. Tried first: every bot drew from MID 8 / LOW 1 / HIGH 1 and MIDDLE 6 / 1 / 1.
   All-bot 7v7 slips went from 6% to 30% of reads, and the single-snap bot tests moved: each runs identical
@@ -411,7 +465,7 @@ pipeline (#388).
 - `src/sim/line_play.gd` — contact read (`height`, `side`, `read`, `read_pair`, `apply`; #518) and leverage bar (`stick_side`, `struggle`, `finish`, `pancake_down`, `quantize_leverage`; #519), block modes (`mode_for`, `hold`, `drive`, `bar_bias`, `slide`; #520). Constants in `src/sim/tuning.gd`.
 - `src/sim/ai.gd` — `_respect_blocking_zone` (#253). `src/sim/ai_steer.gd` — `protect`, `approach_block`, `pursue`, `qb_pocket`.
 - `src/sim/ai_line.gd` — bot C/OL juke mirrors (#838). `src/sim/ai_line_reads.gd` — bot opening reads (#840: `tag`,
-  `weights`, `choose`, `remember`; per-level memory from `bot_difficulty.gd`, #902). `src/sim/ai_line_jukes.gd` — bot rusher jukes (#839: `apply`, `side`,
+  `weights`, `choose`, `remember`; per-level memory from `bot_difficulty.gd`, #902; Hard's habit lean `_lean`, #952). `src/sim/ai_line_jukes.gd` — bot rusher jukes (#839: `apply`, `side`,
   `beat_side`). `tools/bot_stats.gd` prints the all-bot read mix, blocks and sacks.
 - `src/game/line_pose.gd` — the result clips (#522): `kind_of` from synced state, `play`, `apply_body`; `player.gd` calls in.
 - `src/game/main.gd` — Grab (right mouse / LT) and Low (C / LB) input, `World.HUMAN` flag on local and peer inputs, protection/run-block art.
@@ -423,7 +477,8 @@ pipeline (#388).
   `tests/visual/line_hud_test.gd` (bar and cue captures), `tests/test_bot_line_mirror.gd`, `tests/flow/segments/bot_blocker_mirror.gd`
   and `tests/visual/bot_blocker_mirror_test.gd` (bot mirrors, #838), `tests/test_bot_line_reads.gd` (bot read weights,
   counters, the pass-pro rule, repeatable picks, the AI tag, outcomes through `LinePlay.read` in a World, a repeated
-  match; #902: per-level memory, Hard counters a repeated read more often than Easy, also in a World), `tests/flow/segments/bot_line_read.gd` and `tests/visual/bot_line_read_test.gd` (`bot-read-win`: a bot center
+  match; #902: per-level memory; #952: Hard counters a habit more often than Normal and Normal than Easy, also in a
+  World, Hard weighs mixed and straight reads as Normal, Easy and Normal weigh every 4-read memory as #840 did), `tests/flow/segments/bot_line_read.gd` and `tests/visual/bot_line_read_test.gd` (`bot-read-win`: a bot center
   that has seen you dip goes HIGH over a real dip; #840), `tests/test_bot_line_jukes.gd` (beat cadence, difficulty
   rates, side changes, repeatable rhythms, the straight first contact, a real rep's juke on the bar),
   `tests/flow/segments/bot_rusher_juke.gd` and `tests/visual/bot_rusher_juke_test.gd` (`bot-juke-open`,
@@ -433,6 +488,6 @@ pipeline (#388).
 
 ## Open issues
 - #15 Line Play 2.0 umbrella: #521 bots
-- #902 bot read adaptation by difficulty
+- #951 Hard barely beats Normal in the 7v7 difficulty series
 - #535 `MIRROR_WINDOW` vs reaction time and latency (owner decision after a human playtest)
 - #534 blocking station levels 2-3 near-unwinnable for a Grab blocker
