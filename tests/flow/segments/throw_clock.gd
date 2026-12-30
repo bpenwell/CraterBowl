@@ -1,7 +1,7 @@
 extends "res://tests/flow/segment.gd"
 ## #956: in 3v3 the human QB snaps with Space and then holds the ball (no input) against the bot
-## defense's suggested Cover 2, where nobody rushes. The status pill counts the throw clock down
-## and at THROW_CLOCK the play ends anyway: SACK where he stood, 2nd down there after Enter.
+## defense's suggested Cover 2, where nobody rushes. The status pill counts the throw clock's last
+## seconds down and at THROW_CLOCK the play ends anyway: SACK where he stood, 2nd down there after Enter.
 
 const T := preload("res://src/sim/tuning.gd")
 const Tick := preload("res://src/sim/tick.gd")
@@ -26,6 +26,8 @@ func steps() -> Array:
 			check(main.world.phase == main.World.Phase.LIVE and main.world.ball.is_held_by(qb.id) and qb.role == main.Athlete.Role.QB,
 				"Space snaps it to the human 3v3 QB")
 			spot = qb.position],
+		[60, func():
+			check(main.pres.overlay.status_l.text == "", "no count early in the down (%s)" % main.pres.overlay.status_l.text)],
 		[clock_frames - 60, func():
 			var status: String = main.pres.overlay.status_l.text
 			check(status.begins_with("THROW CLOCK ") and float(status.trim_prefix("THROW CLOCK ")) < 1.5, "the status pill counts the throw clock down (%s)" % status)

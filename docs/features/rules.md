@@ -20,8 +20,8 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
 - 3v3 has no center: the QB holds the ball pre-snap and Space goes straight to a live play.
 - **3v3 throw clock** (#956): 3v3 has no linemen, so against a zone nobody rushes. A QB still holding the ball
   behind the line `THROW_CLOCK` (6 s) after the snap is sacked where he stands: a tackle with no tackler, spotted,
-  timed and scored like any sack (the down is spent; in his own end zone it's a safety). The status pill counts
-  `THROW CLOCK 4.2` down from the snap; a throw, a handoff or carrying it past the line stops it. 5v5 and 7v7
+  timed and scored like any sack (the down is spent; in his own end zone it's a safety). In its last 3 s the
+  status pill counts it down (`THROW CLOCK 2.4`); a throw, a handoff or carrying it past the line stops it. 5v5 and 7v7
   (with a pass rush), kick plays, Chaosball (its own pass clock) and free practice have none.
 - The first down (10 yd) and the try distances (3 and 10 yd) do **not** scale with field size.
 - Unknown sizes fall back to 7v7. Host picks 3/5/7 in the private lobby; offline via "Play vs bots".

@@ -11,6 +11,8 @@ const Athlete := preload("res://src/sim/athlete.gd")
 const Ball := preload("res://src/sim/ball.gd")
 const Kicking := preload("res://src/sim/kicking.gd")
 
+const THROW_CLOCK_SHOWN := 3.0   # s: the HUD counts down the 3v3 throw clock's last seconds (#956)
+
 ## Keep the held ball on its carrier, or on the spot while they huddle.
 static func sync_held(w, waiting_at_spot: bool) -> void:
 	var ball: Ball = w.ball
@@ -245,11 +247,13 @@ static func throw_clock_runs(w) -> bool:
 	return c != null and w.athletes.size() == 6 and c.role == Athlete.Role.QB and c.team == w.offense_team \
 		and c.position.y <= w.los_y and w.blocking_zone_active()
 
-## Seconds left on the HUD's pass clock (Chaosball) or throw clock (3v3), -1 while neither runs.
+## Seconds left on the HUD's pass clock (Chaosball) or throw clock (3v3, its last THROW_CLOCK_SHOWN s
+## only: a warning, not clutter on every pass), -1 while it's hidden.
 static func pass_clock_left(w) -> float:
 	if w.is_chaos():
 		return maxf(0.0, T.PASS_CLOCK - w.hold_t)
-	return maxf(0.0, T.THROW_CLOCK - w.hold_t) if throw_clock_runs(w) else -1.0
+	var left: float = T.THROW_CLOCK - w.hold_t
+	return maxf(0.0, left) if left <= THROW_CLOCK_SHOWN and throw_clock_runs(w) else -1.0
 
 static func step_loose(w, dt: float) -> void:
 	var ball: Ball = w.ball

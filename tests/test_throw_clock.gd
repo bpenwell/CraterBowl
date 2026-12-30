@@ -34,7 +34,9 @@ func test_idle_3v3_qb_is_sacked_at_the_throw_clock() -> void:
 	assert_true(w.snap(), "the 3v3 QB snaps it himself")
 	var qb := w.find_role(0, Athlete.Role.QB)
 	var at := qb.position
-	_step(w, T.THROW_CLOCK - 0.1)
+	_step(w, 1.0)
+	assert_eq(BallFlight.pass_clock_left(w), -1.0, "the HUD hides it early in the down")
+	_step(w, T.THROW_CLOCK - 1.1)
 	assert_eq(w.phase, World.Phase.LIVE, "still live just before the clock")
 	assert_near(BallFlight.pass_clock_left(w), 0.1, DT * 1.5, "the HUD counts it down")
 	_step(w, 0.2)
