@@ -3,7 +3,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 GODOT="${GODOT:-godot}"
-MMPORT="${MMPORT:-$((24700 + RANDOM % 200))}"
+LISTEN_FIRST="${MMPORT:-}"   # the matchmaker port to try first; listen (wait_lib.sh) moves off a taken one (#925)
 MODE="${MODE:-casual}"
 QUEUE="$MODE"; PARTY=""
 if [ "$MODE" = "party" ]; then QUEUE=casual; PARTY="--party=PALS:2"; fi
@@ -14,12 +14,12 @@ if [ "$MODE" = "dupname" ]; then QUEUE=competitive; NAME_B=Ann; fi
 . scripts/wait_lib.sh   # wait_for / log_has / show_logs / kill_tree: deadline polls, never fixed counts (#283)
 LOGS=".mm-server.log .mm-a.log .mm-b.log"
 # fail WHAT: stop everything, say which step never happened, and show the log tails.
-fail() { kill_tree ${A:-} ${B:-} $MM; wait ${A:-} ${B:-} $MM 2>/dev/null; echo "MM TEST FAIL ($MODE): $1"; show_logs $LOGS; exit 1; }
+fail() { kill_tree ${A:-} ${B:-} ${MM:-}; wait ${A:-} ${B:-} ${MM:-} 2>/dev/null; echo "MM TEST FAIL ($MODE): $1"; show_logs $LOGS; exit 1; }
 rm -f $LOGS
 "$GODOT" --headless --path . --import >/dev/null 2>&1 || true
-timeout $((60 + WAIT_SECS)) "$GODOT" --headless --path . -- --matchmaker --port="$MMPORT" > .mm-server.log 2>&1 &
-MM=$!
-wait_for "$WAIT_SECS" "$MM" log_has "^MM server on $MMPORT: OK" .mm-server.log || fail "matchmaker never listened on $MMPORT after ${WAITED}s"
+listen .mm-server.log "MM server on" timeout $((60 + WAIT_SECS)) "$GODOT" --headless --path . -- --matchmaker --port=@PORT@ ||
+  fail "matchmaker never listened on $LISTEN_PORT after ${WAITED}s"
+MM=$LISTEN_PID MMPORT=$LISTEN_PORT
 timeout $((55 + WAIT_SECS)) "$GODOT" --headless --path . -- --queue=$QUEUE $PARTY --mm=127.0.0.1:"$MMPORT" --size=3 --advertise=127.0.0.1 --name=Ann --rating=1000 --profile-file=user://test_mm_profile.json --leaderboard-file=user://test_mm_lb.json --ranked-file=user://test_mm_ranked.json > .mm-a.log 2>&1 &
 A=$!
 # A queues first (it used to get a fixed 0.5 s head start).
