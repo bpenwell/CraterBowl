@@ -18,7 +18,7 @@ source scripts/engine_errors.sh   # the one ERROR: matcher (#280); every log is 
 # Every host, one-process cases included, starts through listen (wait_lib.sh): a free port, and a
 # port a parallel run holds ("NET host on N: Can't create") moves the host to another one (#925).
 "$GODOT" --headless --path . --import >/dev/null 2>&1 || true
-if ! listen .net-host.log "NET host on" timeout $((40 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_host.gd -- --host --port=@PORT@ --playclock=4 --no-kickoff --size=5 --start-when-ready --advertise=127.0.0.1 --name=Ann --profile-file="$host_profile" --leaderboard-file=user://test_net_lb.json --ranked-file=user://test_net_ranked.json --replay-dir=user://test_net_replays; then
+if ! listen .net-host.log "NET host on" timeout $((115 + 2 * WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_host.gd -- --host --port=@PORT@ --playclock=4 --no-kickoff --size=5 --start-when-ready --advertise=127.0.0.1 --name=Ann --profile-file="$host_profile" --leaderboard-file=user://test_net_lb.json --ranked-file=user://test_net_ranked.json --replay-dir=user://test_net_replays; then
   echo "NET TEST FAIL: host never listened on $LISTEN_PORT after ${WAITED}s"; show_logs .net-host.log; exit 1
 fi
 HOST=$LISTEN_PID
@@ -40,7 +40,9 @@ if ! wait_for "$WAIT_SECS" "$WATCH" test -f "$WATCH_LOBBY"; then
   echo "NET TEST FAIL: the spectator never reached the lobby after ${WAITED}s"; show_logs .net-watch.log .net-host.log; exit 1
 fi
 rm -f "$WATCH_LOBBY"
-timeout $((35 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_client.gd -- --join="$CODE" --name=Ann --equip=number:88 --profile-file="$client_profile" > .net-client.log 2>&1
+# #934: the client runs its final checks by FINAL_DEADLINE (90 s after launch) plus ~20 s of rematch, so its cap
+# sits above that, and the host's (115 + 2 * WAIT_SECS) above the client's plus the startup waits before it.
+timeout $((110 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_client.gd -- --join="$CODE" --name=Ann --equip=number:88 --profile-file="$client_profile" > .net-client.log 2>&1
 status=$?
 wait "$WATCH"; watch_status=$?
 kill_tree "$HOST"; wait "$HOST" 2>/dev/null

@@ -102,6 +102,7 @@ var had_first_td := false
 var had_first_win := false
 var got_awards := false
 var got_summary := false
+var final_seen := false      # #934: the host's summary arrived (it follows the awards): the final checks are due
 var got_contested_interception := false
 var sideline_catch := false
 var sideline_incomplete := false
@@ -134,6 +135,10 @@ var watch_left_at := -1     # frame Leave match was pressed
 const NetSession := preload("res://src/net/net_session.gd")
 const HOST_LOSS_SLACK := 0.75   # s over DROP_AFTER: frame granularity + the kill landing mid-gap
 const QUIET_LOBBY := NetSession.DROP_AFTER + 1.0   # s nothing changes in the lobby before the kill (#175)
+## #934: the final checks run when the host's summary arrives, not at a fixed frame (frame 1500 lost its margin as host
+## fixtures grew). This wall-clock cap (s since launch) only ends a host that never gets there: the flow ends ~30 s after
+## launch on an idle box (frame ~1100), a hung fixture may wait 15 s (#822), so 90 s is well past it. net_test.sh's caps sit above it.
+const FINAL_DEADLINE := 90.0
 
 func check(cond: bool, msg: String) -> void:
 	print(("  NET OK   " if cond else "  NET FAIL ") + msg)
@@ -273,6 +278,7 @@ func _on_event(n: String, _d: Dictionary) -> void:
 		rematch_after = (Time.get_ticks_usec() - rematch_vote_us) / 1e6
 		seq_at_rematch = echoed_input_seq
 	if n == "summary":
+		final_seen = true
 		got_summary = _d.get("mine") is Dictionary and _d["mine"].has(aid)
 		shared_td_line = _d.get("lines", []).any(func(l): return str(l).begins_with("Ann ") and str(l).contains("1TD"))
 		check(_d.get("lines", []).any(func(l): return str(l).begins_with("P99 QB: 1/1 20yd 0TD 0INT")),
@@ -383,7 +389,9 @@ func _physics_process(_dt: float) -> bool:
 		_key(KEY_J)
 	if remote_handoff_confirmed and not checked_retreated_keeper:
 		_check_retreated_keeper()
-	if rematch_voted_at < 0 and (f == 1500 or (remote_handoff_confirmed and got_awards and got_summary)):
+	if rematch_voted_at < 0 and (final_seen or Time.get_ticks_msec() > FINAL_DEADLINE * 1000.0):
+		print("NET final checks at frame %d, %.1f s after launch (%s)" % [f, Time.get_ticks_msec() / 1000.0,
+			"the host's summary arrived" if final_seen else "deadline, no summary from the host"])
 		check(saw_grounded_breakup, "the client's elevated dead ball falls to turf after a breakup")
 		check(saw_lobby and lobby_size == 5 and lobby_code.length() == 11, "joined by code into the private lobby (5v5, code %s)" % lobby_code)
 		check(quarter_lobby_seen and quarter_clock_seen, "host lobby Q and H select three-minute quarters on both machines")
@@ -437,6 +445,12 @@ func _physics_process(_dt: float) -> bool:
 		check(remote_handoff_confirmed and main.controlled_id == aid, "online QB keeps the same athlete after the handoff")
 		check(sent_grounding_throw and got_grounding_flag, "online J throw receives the host's grounding flag")
 		check(checked_retreated_keeper, "received the host's retreated keeper snapshot")
+		if not final_seen:   # #934: no final whistle, so the awards and rematch checks below can't pass: skip them
+			check(false, "the host never sent its awards and summary within %.0f s of launch (frame %d; handoff confirmed %s, awards %s): a host fixture hung"
+				% [FINAL_DEADLINE, f, remote_handoff_confirmed, got_awards])
+			print("NET FLOW FAIL")
+			_quit_quietly(1)
+			return false
 		var xp_delta: int = main.profile.xp - xp_before
 		var games_delta: int = main.profile.games - games_before
 		check(got_awards and xp_delta == 100 and games_delta == 1,
