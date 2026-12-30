@@ -69,3 +69,11 @@ func play(cue: String) -> void:
 	played[cue] = played.get(cue, 0) + 1
 	if not silent:
 		players[cue].play()
+
+## For pickers that aren't buttons (#932: the coin-toss cards, the radial wheels): plays `c` when `on`
+## and returns `on`, so a caller can pass a result through. Quiet without Launch (unit tests).
+static func cue(c: String, on := true) -> bool:
+	var ui = (Engine.get_main_loop() as SceneTree).root.get_node_or_null(^"Launch/UiSounds")
+	if on and ui:
+		ui.play(c)
+	return on

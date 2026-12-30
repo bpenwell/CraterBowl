@@ -24,6 +24,7 @@ const C := preload("res://src/ui/ui_theme.gd")
 const Mats := preload("res://src/game/art/materials.gd")
 const MeshGuard := preload("res://src/game/headless_mesh_guard.gd")
 const TeamLogos := preload("res://src/game/art/team_logos.gd")
+const UiSounds := preload("res://src/ui/ui_sounds.gd")
 
 signal closed
 
@@ -124,11 +125,11 @@ func seek(at: float) -> void:
 	t = at
 	_apply()
 
-## Key presses while the cutscene is up. Returns true when the key is consumed: only the
-## toss keys (1 / 2) reach main's normal handler, so nothing else fires behind the scene.
+## Key presses while the cutscene is up. Returns true when the key is consumed: 1 / 2 pick (a pick this
+## refuses falls through to main's normal handler), so nothing else fires behind the scene.
 func key(code: int) -> bool:
 	if code in [KEY_1, KEY_2]:
-		return false
+		return pick("receive" if code == KEY_1 else "kick")
 	if code in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
 		skip()
 	return true
@@ -147,11 +148,12 @@ func skip() -> bool:
 	_apply()
 	return true
 
-## A card was clicked (or a test picks): send the real toss action.
+## A card was clicked, 1 / 2 pressed (or a test picks): send the real toss action; once it goes through,
+## the UI click plays (#932).
 func pick(choice: String) -> bool:
 	if outro_t >= 0.0 or not i_won() or not revealed():
 		return false
-	return main.do_action({"a": "toss", "c": choice})
+	return UiSounds.cue("click", main.do_action({"a": "toss", "c": choice}))
 
 ## Headless (#179): flush pending render-instance updates while our meshes are still alive,
 ## so freeing the stage (quit mid-toss, rebuilt match) doesn't hit dead meshes.
@@ -175,8 +177,8 @@ func card_rect(i: int) -> Rect2:
 ## Every string the cutscene shows (tests: no key hints anywhere).
 func all_text() -> String:
 	var out := []
-	for n in _walk(root):
-		if n is Label and n.is_visible_in_tree():
+	for n in root.find_children("*", "Label", true, false):
+		if n.is_visible_in_tree():
 			out.append(n.text)
 	return " | ".join(out)
 
@@ -606,7 +608,9 @@ func _card(word: String, blurb: String, i: int) -> PanelContainer:
 	p.gui_input.connect(func(e):
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 			pick(["receive", "kick"][i]))
-	p.mouse_entered.connect(func(): _hover = i)
+	p.mouse_entered.connect(func():
+		_hover = i
+		UiSounds.cue("tick", choosing()))   # a card still open to a pick ticks (#932)
 	p.mouse_exited.connect(func(): if _hover == i: _hover = -1)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 0)
@@ -699,9 +703,3 @@ func _update_ui() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE if restored else Control.MOUSE_FILTER_STOP
 	for b in bars:
 		b.visible = not restored
-
-func _walk(n: Node) -> Array:
-	var out := [n]
-	for c in n.get_children():
-		out.append_array(_walk(c))
-	return out
