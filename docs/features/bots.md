@@ -67,6 +67,9 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   A forced throw (pressured or out of time with no receiver at `AI_QB_MIN_SEPARATION`) checks the whole
   flight, not only the early lane. If a defender can reach the ball anywhere on the arc, the QB throws to the
   best-read receiver whose whole arc is clear, and keeps the original target when none is (#772).
+  He never throws a pass the grounding rule would flag (`World.would_ground`, [rules.md](rules.md) #254): with a free
+  rusher on him as he catches the snap, the led route spot is 5+ yd from every receiver still at the line, so he holds,
+  drifts and reads again next tick, until a legal throw opens or he's sacked (#967; `tests/test_ai_passing.gd`).
   In 7v7 Classic against built-in Cover 1, the QB at every level starts his Deep Shot read 0.75 s earlier
   (#756, all levels since #785). He ranks first the receivers he reaches the landing spot ahead of: a
   receiver whose led spot is nearer some defender than him (a deep safety sitting on the post) is a worse
