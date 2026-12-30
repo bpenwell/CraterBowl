@@ -59,6 +59,8 @@ The rusher lined up on you is scripted by the drill (`src/sim/blocking_coach.gd`
   the scripted rush and the supporting pairs play as the levels were tuned. With reads on, the supporting rushers'
   slips left a square (non-mirroring) blocker 8 of 12 clean pockets at level 2, and the drill stopped rewarding
   the mirror.
+- Nor bot rusher jukes (#839): `main.gd` sets `AI.jukes_enabled` off in drills, so the coach's scripted jukes are
+  the only ones and the supporting rushers rush as the levels were tuned.
 
 ### 1v1 Catching (#23)
 Gridiron's C17 mode: you and a bot rival race to 15 catches (`CatchDuel.WIN`) off a bot QB's contested throws.
