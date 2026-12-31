@@ -179,7 +179,7 @@ func think(world, human_ids: Array) -> Dictionary:
 		if c != null and a.id == c.id:
 			if pass_phase:
 				if not exchange or (world.is_pitch() and world.play_time > T.AI_HANDOFF_WINDOW):   # no toss in reach: pass
-					_qb_decide(world, a)
+					_qb_decide(world, a, human_ids)
 					out[a.id] = Steer.qb_pocket(world, a)
 			else:
 				if world.is_chaos():
@@ -390,9 +390,10 @@ func _chaos_pass(world, c) -> void:
 	var from := Vector3(c.position.x, c.position.y, T.RELEASE_HEIGHT)
 	world.throw(c.id, Passing.lead_target(from, best.position, best.velocity, 0.7, world.gravity()), 0.7)
 
-## The QB uses the same projected route target to read and throw a pass.
-func _qb_decide(world, qb) -> void:
-	PassingAI.decide(world, qb, profiles[qb.team], _route_lead)
+## The QB uses the same projected route target to read and throw a pass. #899: where humans can
+## reach (#821, not in Chaosball or practice), he reads every human defender as reaching.
+func _qb_decide(world, qb, human_ids: Array) -> void:
+	PassingAI.decide(world, qb, profiles[qb.team], _route_lead, human_ids if reach_enabled and not world.is_chaos() else [])
 
 ## Where receiver r will be after t seconds if he keeps running his route at run speed.
 func predict_on_route(world, r, t: float) -> Vector2:

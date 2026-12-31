@@ -67,6 +67,13 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   A forced throw (pressured or out of time with no receiver at `AI_QB_MIN_SEPARATION`) checks the whole
   flight, not only the early lane. If a defender can reach the ball anywhere on the arc, the QB throws to the
   best-read receiver whose whole arc is clear, and keeps the original target when none is (#772).
+  A human defender counts as reaching in every read (#899, `ai_passing.gd` `_reach`): wherever a human can reach
+  (#821: matches, offline and online; not practice or Chaosball) the QB adds `CATCH_REACH_BONUS` (0.5 yd) to a
+  human-controlled defender's pick radius on the arc (0.95 → 1.45 yd), takes it off his separation, and counts it
+  toward beating a receiver to the landing spot. The QB can't see the reach input before the throw, so it goes by who
+  controls the defender, never the live input. Bot defenders keep the automatic radii (they reach only on contested
+  spots facing the throw, #823), so all-bot games are bit-identical; only reads against humans move
+  (`tests/test_ai_passing.gd`).
   He never throws a pass the grounding rule would flag (`World.would_ground`, [rules.md](rules.md) #254): with a free
   rusher on him as he catches the snap, the led route spot is 5+ yd from every receiver still at the line, so he holds,
   drifts and reads again next tick, until a legal throw opens or he's sacked (#967; `tests/test_ai_passing.gd`).

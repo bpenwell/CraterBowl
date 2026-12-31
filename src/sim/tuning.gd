@@ -67,6 +67,7 @@ const THROW_SPEED_MAX := 30.0
 const THROW_INHERIT := 0.3      # fraction of thrower velocity added to ball
 const PLAYER_PASS_POWER := 0.68
 const THROW_CHARGE_TIME := 0.9  # POV passer: seconds of hold to full power (distance)
+const THROW_CLOCK := 6.0        # 3v3 (no pass rush): a QB still holding it behind the line this long is sacked (#956)
 
 # Offensive alignment, as fractions of the field width.
 const TWINS_RIGHT_INNER_X := 0.68
