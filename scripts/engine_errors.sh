@@ -6,9 +6,10 @@
 
 # engine_errors LOG [ALLOW]: print each `ERROR:` line in LOG with the `at:` line under it (the
 # first 10) and succeed if there was one. Lines matching the extended regex ALLOW don't count;
-# allow only errors that have an open issue (visual_test.sh).
+# allow only errors that have an open issue (visual_test.sh). ALLOW defaults to $ENGINE_ALLOW, which
+# export_boot.sh sets for net_test.sh and mm_test.sh on the release template (#949).
 engine_errors() {
-  awk -v allow="${2:-}" '
+  awk -v allow="${2:-${ENGINE_ALLOW:-}}" '
     /ERROR:/ && !(allow != "" && $0 ~ allow) { n++; show = n <= 10; if (show) print; next }
     show && /^[[:space:]]*at: / { print }
     { show = 0 }

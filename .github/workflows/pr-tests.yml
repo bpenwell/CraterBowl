@@ -92,7 +92,8 @@ jobs:
 
   export-boot:
     # The LTO-built 4.3 release templates log engine errors the editor binary never does (#913), so the
-    # menu and game flows also run on the official Linux release template (scripts/export_boot.sh, #933, #948).
+    # menu and game flows and online play (net_test.sh, mm_test.sh) also run on the official Linux release template
+    # (scripts/export_boot.sh, #933, #948, #949).
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
@@ -124,7 +125,7 @@ jobs:
           chmod +x "$TPL/linux_release.x86_64"
           godot --headless --path . --import >/dev/null 2>&1 || true
           ./scripts/export_boot.sh | tee "$RUNNER_TEMP/export-boot.txt"
-          grep -q "EXPORT BOOT OK template-game-flow" "$RUNNER_TEMP/export-boot.txt"
+          for run in template-game-flow template-net template-mm; do grep -q "EXPORT BOOT OK $run" "$RUNNER_TEMP/export-boot.txt"; done
       - name: Upload export boot logs
         if: always()   # the template runs' full logs, also when they pass
         uses: actions/upload-artifact@v7
