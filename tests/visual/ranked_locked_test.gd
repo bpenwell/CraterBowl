@@ -1,8 +1,10 @@
 extends "res://tests/visual/harness.gd"
 ## #29: ranked unlocks at level 5 or after 10 matches. Below both, the Online tab's Ranked button is
 ## disabled with the reason under the queue row, and pressing it puts the reason in the footer
-## instead of queueing. Unlocked, the button is live again and the profile chip shows the placement
-## label from this install's own ranked record (#969: read by install id, not display name).
+## instead of queueing. Unlocked, the button is live again and the Leaderboard tab (and the profile
+## chip's text) show the placement label from this install's own ranked record (#969: read by install
+## id, not display name). The chip's text runs off a 1280 px window, a top-bar overflow older than
+## this (#982), so the capture shows the Leaderboard tab, where the whole label fits.
 
 const Cosmetics := preload("res://src/sim/cosmetics.gd")
 const Ranked := preload("res://src/sim/ranked.gd")
@@ -51,10 +53,17 @@ func _run() -> void:
 	await _frames(2)
 	ranked = _button(menu.content, "Ranked")
 	check(ranked != null and not ranked.disabled and menu.content.find_child("RankedLocked", true, false) == null, "10 matches unlock Ranked")
-	menu.show_screen("home")
+	menu.show_screen("leaders")
 	await _frames(4)
-	check(menu.profile_sub.text == "LV 1  ·  1032 PLACEMENT 3/5 (2-1)", "profile chip shows the placement label (%s)" % menu.profile_sub.text)
-	await capture("ranked-placement-chip")
+	check(menu.profile_sub.text == "LV 1  ·  1032 PLACEMENT 3/5 (2-1)", "profile chip text has the placement label (%s)" % menu.profile_sub.text)
+	var line: Label = null
+	for l in menu.content.find_children("*", "Label", true, false):
+		if l.text.begins_with("Ranked: "):
+			line = l
+	check(line != null and line.text == "Ranked: 1032 Placement 3/5 (2-1)" and line.is_visible_in_tree()
+		and root.get_visible_rect().encloses(line.get_global_rect()),
+		"the Leaderboard tab shows the whole placement label on screen (%s)" % (line.text if line else "none"))
+	await capture("ranked-placement-leaderboard")
 	finish()
 
 func _save_profile(path: String, xp: int, games: int) -> void:
