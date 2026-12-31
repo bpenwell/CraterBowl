@@ -120,7 +120,7 @@ func on_event(n: String, d: Dictionary) -> void:
 		overlay.on_event(n, d)   # its banners stay hidden while the replay is up (Overlay.refresh)
 		return
 	match n:
-		"tackle", "sack":
+		"tackle":   # a sack too: the sim flags it on the tackle event (`sack: true`, #911)
 			var id: int = d.get("carrier", d.get("by", -1))
 			var at := _athlete_pos(id)
 			impact_dust.spawn(at, 22, main.replay_active)

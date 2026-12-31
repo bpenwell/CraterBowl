@@ -96,7 +96,10 @@ An engaged pair has `leverage` in [-1, +1]: -1 = rusher sheds, +1 = blocker panc
   (a pass blocker's LOW already counted as MID), then a tagged bot's `ReadAI.choose` pick replaces his: a draw
   over weights (the natural read `AI_READ_NATURAL_W`; `AI_READ_COUNTER_W` for each option that beats one of the
   opponent's last `read_memory` reads, the profile's from `AI_READ_MEMORIES`: Easy 2, Normal and Hard 4 as #840 had
-  it; 0 for illegal options) with `hash([id, jam_serial, read_reps, salt])`.
+  it; plus the profile's `read_lean` (`AI_READ_LEANS`, Hard 12, #952) for each option that beats a habit, a LOW,
+  HIGH or side in more than half of that memory, never MID; 0 for illegal options) with
+  `hash([id, jam_serial, read_reps, salt])`. Easy and Normal carry no lean, so their weights, picks and games are
+  the #902 ones.
   Both reads are then remembered (`Athlete.read_hist`, the last `AI_READ_MEMORY` = the longest level memory, and
   `read_reps`; host-only, kept across plays) and
   `LinePlay.read` resolves the hit, so humans and bots share one resolver. The blocking station strips the tag
