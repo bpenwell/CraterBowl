@@ -8,7 +8,7 @@ const PlayerNode := preload("res://src/game/player.gd")
 const Passing := preload("res://src/sim/passing.gd")
 const AI := preload("res://src/sim/ai.gd")
 const Match := preload("res://src/sim/match.gd")
-const NEXT_PLAY_DELAY := 2.0
+const NEXT_PLAY_DELAY := T.NEXT_PLAY_DELAY   # the normal wait; series.next_play_delay() is the one in effect (#152)
 const NetSession := preload("res://src/net/net_session.gd")
 const Protocol := preload("res://src/net/protocol.gd")
 var snapshot_rate = preload("res://src/net/snapshot_rate.gd").new()   # 30 Hz LIVE, 15 Hz otherwise, every phase change (#164); clients convert via Interp.TICK_RATE
@@ -719,9 +719,11 @@ func start_rematch(moves: Dictionary = {}) -> void:
 		net.broadcast_event("rematch", {"moves": moves})   # first: configure() sends the new match's looks
 	var quarter := series.clock.quarter_length
 	var mercy := series.mercy_enabled
+	var hurry := series.hurry_up   # #152
 	var seq := predictor.seq
 	configure(match_size, "", match_mode)
 	series.mercy_enabled = mercy
+	series.hurry_up = hurry
 	series.clock.quarter_length = quarter
 	series.clock.reset()
 	predictor.seq = seq
@@ -1071,9 +1073,7 @@ func _start_from_lobby() -> void:
 	if not lobby.start():
 		return
 	configure(lobby.settings["size"], "", lobby.settings.get("mode", "classic"))
-	series.mercy_enabled = lobby.settings["mercy"] and drill == null
-	series.clock.quarter_length = lobby.settings["quarter_minutes"] * 60.0
-	series.clock.reset()
+	series.apply_lobby(lobby.settings, drill == null)   # mercy, quarter length, hurry-up (#152)
 	net.match_size = match_size
 	net.match_mode = match_mode
 	var picks := LobbySeats.claim(lobby, roster, LOCAL_PLAYER)   # private seat picks first (#856)
@@ -1571,7 +1571,7 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 			return
 	elif world.phase == World.Phase.DEAD and auto_next and not series.is_final():
 		dead_t += delta
-		if dead_t >= NEXT_PLAY_DELAY and not (net == null and celebrating()):   # online: not on local view state
+		if dead_t >= series.next_play_delay() and not (net == null and celebrating()):   # online: not on local view state
 			next_play()
 	var humans: Array = [controlled_id] + roster.humans()
 	if is_server():

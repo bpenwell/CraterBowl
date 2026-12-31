@@ -156,14 +156,28 @@ grep -E "NET (DUEL|OK|FAIL)" .net-duel.log .net-host5.log
 if [ $status -ne 0 ] || ! grep -q "NET DUEL HOST PASS" .net-host5.log; then
   show_logs .net-duel.log .net-host5.log; echo "NET TEST FAIL (duel)"; exit 1
 fi
+# #152: the hurry-up preset in a private 3v3 Classic lobby: the joiner sees the host's P, then the same
+# short lineup and PLAY :12 after an in-bounds tackle, and the normal ones after an out-of-bounds whistle.
+if ! listen .net-host6.log "NET host on" timeout $((60 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_hurry_up_host.gd -- --host --port=@PORT@ --size=3 --no-kickoff --start-when-ready --advertise=127.0.0.1 --profile-file="$host_profile" --leaderboard-file=user://test_net_lb.json --ranked-file=user://test_net_ranked.json; then
+  echo "NET TEST FAIL (hurry-up): host never listened on $LISTEN_PORT after ${WAITED}s"; show_logs .net-host6.log; exit 1
+fi
+HOST=$LISTEN_PID
+timeout $((45 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_hurry_up_client.gd -- --join=127.0.0.1 --port="$LISTEN_PORT" --name=Bo --profile-file="$client_profile" > .net-hurry.log 2>&1
+status=$?
+wait_for "$WAIT_SECS" "$HOST" log_has "NET HURRY HOST " .net-host6.log
+kill_tree "$HOST"; wait "$HOST" 2>/dev/null
+grep -E "NET (HURRY|OK|FAIL)" .net-hurry.log .net-host6.log
+if [ $status -ne 0 ] || ! grep -q "NET HURRY HOST PASS" .net-host6.log; then
+  show_logs .net-hurry.log .net-host6.log; echo "NET TEST FAIL (hurry-up)"; exit 1
+fi
 # Any engine ERROR: fails, script errors included. Hosts end by kill_tree (no engine teardown, #622);
 # Clients quit normally; net_client.gd drains its sounds first, or one still playing leaks at exit (#659).
-for log in .net-client.log .net-watch.log .net-hostloss.log .net-lobbyloss.log .net-version.log .net-late-join.log .net-carrier-drop.log .net-text-chat.log .net-duel.log \
-    .net-host.log .net-host2.log .net-host3.log .net-host4.log .net-host5.log .net-lobby-seats.log; do
+for log in .net-client.log .net-watch.log .net-hostloss.log .net-lobbyloss.log .net-version.log .net-late-join.log .net-carrier-drop.log .net-text-chat.log .net-duel.log .net-hurry.log \
+    .net-host.log .net-host2.log .net-host3.log .net-host4.log .net-host5.log .net-host6.log .net-lobby-seats.log; do
   engine_errors "$log" && { echo "NET TEST FAIL: engine errors in $log"; exit 1; }
 done
 # #645: Godot warns when an unreliable packet (a snapshot) passes ENet's MTU and gets fragmented.
-if grep -n "above the MTU" .net-host.log .net-host2.log .net-host3.log .net-host4.log .net-host5.log .net-carrier-drop.log; then
+if grep -n "above the MTU" .net-host.log .net-host2.log .net-host3.log .net-host4.log .net-host5.log .net-host6.log .net-carrier-drop.log; then
   echo "NET TEST FAIL: a host sent an unreliable packet over ENet's MTU"; exit 1
 fi
 echo "NET TEST PASS"

@@ -6,6 +6,7 @@ const Downs := preload("res://src/sim/downs.gd")
 const Clock := preload("res://src/sim/clock.gd")
 const Penalties := preload("res://src/sim/penalties.gd")
 const TwoPointChart := preload("res://src/sim/two_point_chart.gd")
+const HurryUp := preload("res://src/sim/hurry_up.gd")
 
 const T := preload("res://src/sim/tuning.gd")
 
@@ -35,12 +36,14 @@ var opening_receiver := 0
 var score := [0, 0]
 var mercy_enabled := false
 var mercy_ended := false
+var hurry_up := false      # #152: private Classic hurry-up preset (src/sim/hurry_up.gd)
 var max_deficit := [0, 0]   # worst trailing margin each team faced
 var state: State = State.SCRIMMAGE
 var try_points := 1
 var last_result := {}
 var last_outcome := {}
 var _possession_changed := false
+var _stoppage := false     # #152: a timeout or the one-minute warning came since the snap
 var toss_winner := -1
 var toss_choice := ""    # "receive" / "kick" once decided
 var _kick_fraction := KICKOFF_SPOT_FRACTION
@@ -139,6 +142,7 @@ func _on_world_event(n: String, d: Dictionary) -> void:
 	match n:
 		"snap":
 			_possession_changed = false
+			_stoppage = false
 			clock.running_between_plays = false
 		"interception":
 			_possession_changed = true
@@ -172,6 +176,7 @@ func _clock_runs_after_tackle(spot: float, team: int) -> bool:
 func call_timeout(team: int) -> bool:
 	if world.phase == World.Phase.LIVE or not clock.spend_timeout(team):
 		return false
+	_stoppage = true
 	if world.phase == World.Phase.PRESNAP:
 		clock.new_play()
 	match_event.emit("timeout", {"team": team, "remaining": clock.timeouts[team]})
@@ -268,6 +273,7 @@ func tick(dt: float, snapper := Callable()) -> void:
 	var was_running := clock.running_between_plays
 	var snap_now := clock.tick(dt, live and state != State.TRY, presnap)
 	if not live and clock.take_warning():
+		_stoppage = true
 		if presnap:
 			clock.new_play()
 		match_event.emit("clock_warning", {"half": clock.half})
@@ -328,10 +334,23 @@ func _chaos_next(r: Dictionary, holder_team: int, off: int) -> Dictionary:
 	downs.reset(new_off, clampf(los, 1.0, goal() - 1.0))
 	return {"outcome": "turnover", "los": downs.los, "offense": new_off}
 
+## A private lobby's host rules at kickoff (#90 mercy, #130 quarter length, #152 hurry-up).
+## `rules` false (a drill such as 1v1 Catching) leaves mercy and hurry-up off.
+func apply_lobby(settings: Dictionary, rules: bool) -> void:
+	mercy_enabled = settings["mercy"] and rules
+	hurry_up = settings.get("hurry_up", false) and rules
+	clock.quarter_length = settings["quarter_minutes"] * 60.0
+	clock.reset()
+
+## Seconds from the whistle to the next down's lineup (main.gd's dead-ball wait; #152 hurry-up).
+func next_play_delay() -> float:
+	return HurryUp.delay(self)
+
 ## Apply the last play's result and line up for the next snap.
 func next_play() -> Dictionary:
 	if clock.final:
 		return {"outcome": "final"}
+	var hurry := HurryUp.applies(self)   # #152: before last_result is consumed
 	if last_result.is_empty():
 		last_result = {"type": "incomplete"}
 	var r := last_result
@@ -403,7 +422,7 @@ func next_play() -> Dictionary:
 	# The period ends once the clock is out and no try is pending.
 	if clock.expired() and state != State.TRY and _advance_expired_period():
 		return last_outcome
-	_line_up_next_play()
+	_line_up_next_play(hurry)
 	return last_outcome
 
 ## #253: walk off an accepted flag (Penalties.enforce is the one path) and tell the HUD.
@@ -454,8 +473,10 @@ func _finish() -> void:
 		last_outcome["mercy"] = true
 	match_event.emit("final", last_outcome)
 
-func _line_up_next_play() -> void:
+func _line_up_next_play(hurry := false) -> void:
 	clock.new_play()
+	if hurry:   # #152
+		clock.play_clock = minf(clock.play_clock, T.HURRY_UP_PLAY_CLOCK)
 	if downs.offense_team != world.offense_team:
 		world.set_offense(downs.offense_team)
 	_setup_formation()
