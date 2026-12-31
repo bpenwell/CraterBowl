@@ -38,3 +38,8 @@ func setup(game) -> bool:
 	rusher.facing = Vector2.UP
 	world.step({}, Tick.DT)
 	return rusher.engaged_with == blocker.id and is_zero_approx(rusher.leverage)
+
+## #938: the bot QB throws deep, away from the pair, so the grab goes on with the pass in the air.
+func throw(game) -> bool:
+	var qb = game.world.find_role(0, game.Athlete.Role.QB)
+	return qb != null and game.world.throw(qb.id, Vector2(4.0, 75.0), 1.0)
