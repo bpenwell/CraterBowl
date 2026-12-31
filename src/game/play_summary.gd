@@ -9,9 +9,7 @@ func track(n: String, d: Dictionary, w) -> void:
 	match n:
 		"snap":
 			play = {"los": w.los_y if w else 0.0, "off": w.offense_team if w else 0,
-				"qb": int(d.get("qb", -1)), "kick": w.kick_play if w else "", "pass": false, "tags": []}
-		"throw":
-			play["pass"] = true
+				"kick": w.kick_play if w else "", "tags": []}
 		"interception":
 			play["tags"] = ["INTERCEPTION"]
 		"kick_blocked":
@@ -21,9 +19,9 @@ func track(n: String, d: Dictionary, w) -> void:
 				play["tags"] = ["FUMBLE LOST"]
 		"tackle", "out_of_bounds":
 			play["end"] = n
-			play["carrier"] = int(d.get("carrier", -1))
 			play["team"] = int(d.get("team", -1))
 			play["spot"] = d.get("spot", null)
+			play["sack"] = d.get("sack", false)   # the sim's flag (Tackling.is_sack, #911)
 	if d.has("clock_play"):   # #91: the dead-ball line says SPIKE / KNEEL, not INCOMPLETE / SACK
 		play["tags"] = [str(d["clock_play"]).to_upper()]
 
@@ -61,6 +59,6 @@ func line(code: String, w) -> String:
 	if w != null:
 		y = clampf(y, w.field.goal_line_a(), w.field.goal_line_b())
 	var yd := roundi(y - float(play["los"]))
-	if code == "TACKLE" and yd < 0 and not play.get("pass", false) and int(play.get("carrier", -1)) == int(play.get("qb", -2)):
+	if code == "TACKLE" and play.get("sack", false):
 		label = "SACK"
 	return "%s  ·  %s" % [label, "NO GAIN" if yd == 0 else ("%+d" % yd)]

@@ -104,6 +104,8 @@ Live viewers receive the same match events through the admitted-peer path.
 The host re-broadcasts every world event from `main.gd:_on_world_event`, plus match-level `looks`,
 `ranked`, `awards`, `summary`, the rematch vote's `rematch_vote` / `rematch` (below) and the seat table `seats`
 ([Seat names](#seat-names-916)).
+A sack is a `tackle` event with `sack: true` (#911, protocol 49): clients read the host's flag for the HUD line,
+the cues and the replay tag instead of judging it themselves.
 
 **1v1 Catching (#698, protocol 34).** Lobby mode `duel` (2 seats): the host and every client build
 `src/sim/catch_duel.gd` (`configure()` turns mode `duel` into the duel drill, so both get its open-catch
