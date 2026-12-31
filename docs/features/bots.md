@@ -84,7 +84,9 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   to one more second to start the read, with the existing early release under pressure (#761).
 - **QB (run call):** hands off to the RB within `AI_HANDOFF_WINDOW` (1.5 s); linemen block toward the called lane.
 - **Receivers:** run their route paths, steer around a defender in the lane, settle at the end of comeback routes.
-- **Linemen:** pass-protect against the nearest free rusher within `PROTECTION_RANGE` (8 yd).
+- **Linemen:** pass-protect against the nearest free rusher within `PROTECTION_RANGE` (8 yd). One engaged in a
+  grab holds it while the pass is in the air, so he still mirrors a rusher's juke (#938;
+  [line-play.md](line-play.md#leverage-bar-519)).
 - **Ball carrier:** runs for the end zone, jukes defenders in a 5-yd lane, stays 2 yd off the sideline, and doesn't
   sprint while any opponent is within `AI_PROTECT_BALL_RANGE` (4 yd) (fumble ball security).
 - **Spin and dash (#208).** A tackler diving at a bot carrier within `REACT_RANGE` (3 yd) draws a move, the

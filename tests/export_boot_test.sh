@@ -2,7 +2,8 @@
 # #933: scripts/export_boot.sh runs the release builds through a drill, a whole bot match and the
 # menu and game flows. Stub binaries stand in for the exported build and the release template: a
 # clean run passes, a release-only engine error in the match fails, a match that never reaches the
-# end of the postgame fails, and the open-issue popup errors (#948) are the only ones let through.
+# end of the postgame fails, and the engine popup errors (#948, #972) are the only ones let through:
+# another disconnect miss on root still fails.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -38,6 +39,9 @@ case "$*" in
       echo "   at: _disconnect (core/object/object.cpp:1462)"
       echo "ERROR: Signal 'tree_exited' is already connected to given callable '' in that object."
     fi
+    if [ "$FIXTURE" = root-other ]; then
+      echo "ERROR: Attempt to disconnect a nonexistent connection from 'root:<Window#60213429512>'. Signal: 'size_changed', callable: ''."
+    fi
     echo "MENU FLOW PASS" ;;
   *game_flow.gd*) echo "GAME FLOW PASS" ;;
 esac
@@ -59,4 +63,5 @@ expect clean 0 "EXPORT BOOT OK linux-drill" "EXPORT BOOT OK linux-match" "EXPORT
 expect release-error 1 "skeleton_updated" "EXPORT BOOT FAIL linux-match: engine errors" "EXPORT BOOT CHECK FAIL"
 expect unfinished 1 "EXPORT BOOT FAIL linux-match: exit 0, never printed 'MATCH TRACE: postgame over'"
 expect popup 0 "EXPORT BOOT OK template-menu-flow" "EXPORT BOOT CHECK PASS"
+expect root-other 1 "size_changed" "EXPORT BOOT FAIL template-menu-flow: engine errors"
 echo "EXPORT BOOT TEST PASS"

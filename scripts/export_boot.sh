@@ -9,7 +9,8 @@
 #   - the Linux release template on the project folder (tests/ isn't exported): tests/menu_flow.gd and
 #     tests/game_flow.gd. Needs an up-to-date import, which export.sh does first.
 # Every run gets a throwaway user dir. Logs: build/export-boot/<run>.log.
-# Usage: ./scripts/export_boot.sh   (export.sh runs it after building)
+# Usage: ./scripts/export_boot.sh   (export.sh runs it after building; CI's export-boot job runs the
+# template part, with no build/)
 set -uo pipefail
 cd "$(dirname "$0")/.."
 . scripts/engine_errors.sh
@@ -17,7 +18,9 @@ cd "$(dirname "$0")/.."
 VERSION="$(tr -d '[:space:]' < VERSION)"
 TPL="$HOME/.local/share/godot/export_templates/4.3.stable"
 # Known release-only errors, each with an open issue; drop a pattern when its issue closes.
-# #948: an embedded Popup (OptionButton dropdowns, the PLAY mode popup) misses its parent-window disconnect.
+# #972 (from #948): every embedded engine Popup (OptionButton/PopupMenu lists, tooltips, LineEdit's menu)
+# misses its disconnect from root when it closes or is freed, and re-opening one logs "already connected".
+# Engine-only (a bare PopupMenu does it), harmless, fixed upstream in 4.8 (godotengine/godot#89657, #87626).
 ALLOW="connection from 'root:<Window#[0-9]+>'[.] Signal: '(focus_entered|tree_exited)', callable: ''|Signal '(focus_entered|tree_exited)' is already connected to given callable ''"
 LOGS=build/export-boot
 rm -rf "$LOGS" && mkdir -p "$LOGS"
