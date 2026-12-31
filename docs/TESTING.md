@@ -238,7 +238,11 @@ your change**, and stage only your own paths (`AGENTS.md` "Shipping").
    exit`, #650). So the menu music and the crowd bed (#875) stay silent under `--headless` (and in visual cases, `VISUAL_FREEZE`), and game_flow, every visual
    case (`harness.finish()`, #657) and `tests/net_client.gd` (#659) end through
    `tests/audio_drain.gd`, which stops every player and waits until the audio server has dropped
-   each playback. A new runner that quits mid-match should do the same.
+   each playback. A new runner that quits mid-match should do the same. A runner that frees its
+   scene before quitting (as `replay_fall_test`'s `_end()` does, mid touchdown cue) also calls
+   `audio_drain.watch(tree)` at startup (`harness.gd` does): freeing a player only stops its
+   playback, and `quiet()` then waits for every player that left the tree still holding one (#964).
+   `tests/test_audio_drain.gd` runs `tests/audio_drain_freed.gd` headless and fails on the leak.
 2. **Xvfb + Mesa software GL** (`scripts/shot.sh`). Real Compatibility (OpenGL 3) renderer on
    `llvmpipe` (CPU) inside a private virtual X display. You get real lighting, shadows, materials
    and HUD, and nothing appears on screen. It is slower (~6–7 fps), so capture a few frames rather

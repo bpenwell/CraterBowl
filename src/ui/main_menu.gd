@@ -533,9 +533,7 @@ func _screen_welcome() -> void:
 			return
 		settings().player_name = n
 		launch.save_settings()
-		current = ""
-		show_screen("home")
-		play_button.grab_focus.call_deferred())
+		preload("res://src/ui/tutorial_offer.gd").open(self))   # #24: first launch offers the tutorial, else home
 	name_edit.text_submitted.connect(func(_t): go.pressed.emit())
 	name_edit.grab_focus.call_deferred()
 
@@ -615,18 +613,18 @@ func _sync_playbook_pickers() -> void:
 
 func _screen_practice() -> void:
 	content.add_child(UITheme.heading("Training"))
-	var desc := {"hub": "Free-roam field with a portal to each station. It's also where you wait while queued online.",
+	var desc := {"tutorial": "Five guided steps: move and sprint, catch, throw, tackle, block.", "hub": "Free-roam field with a portal to each station. It's also where you wait while queued online.",
 		"blocking": "You're the center. Keep the QB clean against up to 3 rushers.",
 		"field": "Throw at 1/2/3-point targets and run a timed 40-yard dash.",
 		"catching": "Jugs drill: a new route every rep, tighter coverage as you streak. Race to 15 catches.",
 		"passing": "You're the QB. Hit receivers running the playbook.",
 		"tackling": "You're the linebacker. Bring down a live runner.",
 		"scrimmage": "Full 7v7 with bots. No clock, no pressure.", "duel": "Race a bot to a robot QB's contested throws on a small field. First to 15 catches wins."}
-	var names := {"hub": "Training ground", "field": "Practice field", "duel": "1v1 Catching"}
-	var order: Array = ["hub"] + Drills.STATIONS + ["duel", "passing", "tackling", "scrimmage"]
+	var names := {"hub": "Training ground", "field": "Practice field", "duel": "1v1 Catching", "tutorial": "Tutorial"}
+	var order: Array = ["tutorial", "hub"] + Drills.STATIONS + ["duel", "passing", "tackling", "scrimmage"]   # #24: the tutorial reruns here
 	for i in order.size():
 		var k: String = order[i]
-		if i == 5:
+		if i == 6:
 			content.add_child(UITheme.heading("Classic drills", 18, UITheme.CYAN))
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 16)
