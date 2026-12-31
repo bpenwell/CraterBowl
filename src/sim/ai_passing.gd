@@ -11,6 +11,7 @@ extends RefCounted
 ## - any forced throw into tight coverage checks the whole arc (#772)
 ## - 7v7 Deep Shot against Cover 1 skips a receiver a defender beats to the landing spot (#785)
 ## - 7v7 Curls against Cover 2, at the profile's `curls_read` (Hard only, #951)
+## - a human defender counts as reaching in every read (#899, `_reach`)
 
 const T := preload("res://src/sim/tuning.gd")
 const Passing := preload("res://src/sim/passing.gd")
@@ -19,7 +20,7 @@ const DefensivePlaybook := preload("res://src/sim/defensive_playbook.gd")
 
 const CROSSING_PLAYS := ["Mesh", "Slants"]
 
-static func decide(world, qb, profile: Dictionary, lead: Callable) -> void:
+static func decide(world, qb, profile: Dictionary, lead: Callable, reachers: Array = []) -> void:
 	var pressure := INF
 	for a in world.athletes:
 		if a.team != qb.team:
@@ -69,10 +70,7 @@ static func decide(world, qb, profile: Dictionary, lead: Callable) -> void:
 	for r in world.athletes:
 		if r.team != qb.team or r.id == qb.id or not world.is_eligible_receiver(r) or r.position.y <= world.los_y:
 			continue
-		var sep := INF
-		for d in world.athletes:
-			if d.team != qb.team:
-				sep = minf(sep, d.position.distance_to(r.position))
+		var sep := _separation(world, qb.team, r, reachers)
 		# #803: a receiver jammed this play is behind his route with the CB on him: let him run
 		# (through his stumble and AI_QB_JAM_DELAY past the read) while the QB can still wait
 		if r.jammed and (r.is_stumbling() or world.play_time < read_time + T.AI_QB_JAM_DELAY) \
@@ -84,9 +82,9 @@ static func decide(world, qb, profile: Dictionary, lead: Callable) -> void:
 		if read_lane or deep_cover_one:
 			target = _target(world, from, r, profile, lead, power)
 		if read_lane:
-			clear = lane_clear(world, qb.team, from, target, power)
+			clear = lane_clear(world, qb.team, from, target, power, T.AI_QB_LANE_FRACTION, reachers)
 		if deep_cover_one:
-			clear = not _beaten_to_spot(world, qb.team, r, target)
+			clear = not _beaten_to_spot(world, qb.team, r, target, reachers)
 		if (clear and not best_clear) or (clear == best_clear and read > best_read):
 			best = r
 			best_sep = sep
@@ -102,8 +100,8 @@ static func decide(world, qb, profile: Dictionary, lead: Callable) -> void:
 	var target := best_target if read_lane or deep_cover_one else _target(world, from, best, profile, lead, power)
 	# #772: a forced throw checks the whole flight. A man defender trailing on the receiver's
 	# back sits under the descent and picks the ball, so prefer any receiver with a clear arc.
-	if forced and not lane_clear(world, qb.team, from, target, power, 1.0):
-		target = _clear_arc_target(world, qb, from, profile, lead, power, target, deep_cover_one)
+	if forced and not lane_clear(world, qb.team, from, target, power, 1.0, reachers):
+		target = _clear_arc_target(world, qb, from, profile, lead, power, target, deep_cover_one, reachers)
 	# #967: a free rusher at the catch while the receivers are still at the line: the led spot is away
 	# from them all, so the throw would be grounding. Hold (qb_pocket drifts away) and read next tick.
 	var v := Passing.solve_velocity(from, target, power, world.gravity())
@@ -112,23 +110,20 @@ static func decide(world, qb, profile: Dictionary, lead: Callable) -> void:
 	world.throw(qb.id, target, power, false, false)
 
 ## Best separation + depth read among receivers whose whole flight is clear, else `fallback`.
-static func _clear_arc_target(world, qb, from: Vector3, profile: Dictionary, lead: Callable, power: float, fallback: Vector2, spot_check := false) -> Vector2:
+static func _clear_arc_target(world, qb, from: Vector3, profile: Dictionary, lead: Callable, power: float, fallback: Vector2, spot_check := false, reachers: Array = []) -> Vector2:
 	var best_read := -INF
 	var out := fallback
 	for r in world.athletes:
 		if r.team != qb.team or r.id == qb.id or not world.is_eligible_receiver(r) or r.position.y <= world.los_y:
 			continue
-		var sep := INF
-		for d in world.athletes:
-			if d.team != qb.team:
-				sep = minf(sep, d.position.distance_to(r.position))
+		var sep := _separation(world, qb.team, r, reachers)
 		var read: float = sep + (r.position.y - world.los_y) * T.AI_QB_DEPTH_WEIGHT
 		if read <= best_read:
 			continue
 		var target := _target(world, from, r, profile, lead, power)
-		if spot_check and _beaten_to_spot(world, qb.team, r, target):
+		if spot_check and _beaten_to_spot(world, qb.team, r, target, reachers):
 			continue
-		if lane_clear(world, qb.team, from, target, power, 1.0):
+		if lane_clear(world, qb.team, from, target, power, 1.0, reachers):
 			best_read = read
 			out = target
 	return out
@@ -141,16 +136,31 @@ static func _target(world, from: Vector3, receiver, profile: Dictionary, lead: C
 
 ## #785: a defender already nearer the landing spot than the receiver (a deep safety sitting on a post)
 ## breaks on the ball and gets there first, however open the receiver looks now.
-static func _beaten_to_spot(world, team: int, receiver, target: Vector2) -> bool:
+static func _beaten_to_spot(world, team: int, receiver, target: Vector2, reachers: Array = []) -> bool:
 	var run: float = receiver.position.distance_to(target)
 	for d in world.athletes:
-		if d.team != team and d.position.distance_to(target) < run:
+		if d.team != team and d.position.distance_to(target) - _reach(reachers, d) < run:
 			return true
 	return false
 
+## Distance from receiver `r` to his nearest defender, a human one's reach taken off (#899).
+static func _separation(world, team: int, r, reachers: Array) -> float:
+	var sep := INF
+	for d in world.athletes:
+		if d.team != team:
+			sep = minf(sep, d.position.distance_to(r.position) - _reach(reachers, d))
+	return sep
+
+## #899: a human defender may hold reach (#821) and touch the ball CATCH_REACH_BONUS further out. The QB
+## can't see that input before the throw, so every id in `reachers` (the human defenders, where humans
+## can reach: AI._qb_decide) counts as reaching. Bots reach only on contested spots facing the throw
+## (#823), so they keep the automatic radii and all-bot reads stay bit-identical.
+static func _reach(reachers: Array, d) -> float:
+	return T.CATCH_REACH_BONUS if reachers.has(d.id) else 0.0
+
 ## Find the closest point to each defender in the early flight (or `fraction` of it), using their
 ## current horizontal velocity. A reachable ball in that lane makes the receiver a worse read.
-static func lane_clear(world, team: int, from: Vector3, target: Vector2, power: float, fraction: float = T.AI_QB_LANE_FRACTION) -> bool:
+static func lane_clear(world, team: int, from: Vector3, target: Vector2, power: float, fraction: float = T.AI_QB_LANE_FRACTION, reachers: Array = []) -> bool:
 	var gravity: float = world.gravity()
 	var v := Passing.solve_velocity(from, target, power, gravity)
 	var flat := Vector2(v.x, v.y)
@@ -167,6 +177,6 @@ static func lane_clear(world, team: int, from: Vector3, target: Vector2, power: 
 		var t := clampf(relative.dot(offset) / maxf(relative.length_squared(), 0.001), first, last)
 		var height := from.z + v.z * t - 0.5 * gravity * t * t
 		if height >= T.CATCH_MIN_HEIGHT and height <= T.CATCH_MAX_HEIGHT + T.JUMP_HEIGHT \
-				and (offset - relative * t).length() <= T.INT_RADIUS + T.CONTEST_MARGIN:
+				and (offset - relative * t).length() <= T.INT_RADIUS + T.CONTEST_MARGIN + _reach(reachers, d):
 			return false
 	return true

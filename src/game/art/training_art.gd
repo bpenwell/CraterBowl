@@ -43,6 +43,9 @@ static func build(root: Node3D, drill, field) -> void:
 			var pc: Color = STATION_COLORS["blocking"]
 			_ground_ring(art, Vector2(cx, Drills.LOS - 5.0), 4.0, Color(pc.r, pc.g, pc.b, 0.5), 14.0, 0.0)
 			_sign(art, to3(Vector2(cx, Drills.LOS - 8.5), 0.4), "POCKET", 90, 0.02, STATION_COLORS["blocking"])
+		"tutorial":   # #24: the catch step's ring, where the lob comes down
+			if drill.target != Vector2.INF:
+				_ground_ring(art, drill.target, 3.0, STATION_COLORS["catching"], 0.0, 0.8)
 	if Drills.STATIONS.has(drill.kind):
 		portal(art, Drills.EXIT_PORTAL, "TRAINING GROUND", STATION_SUBS["hub"], STATION_COLORS["hub"], Drills.EXIT_R / Drills.PORTAL_R)
 
