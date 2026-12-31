@@ -24,9 +24,7 @@ var level := 0.0    # what's playing: chases target
 var swells := 0     # times a big play swelled it (tests read it)
 ## #650: a sound still playing when a Dummy-driver run quits leaks in Godot 4.3's audio teardown, and
 ## the bed always is, so it stays silent under --headless and in visual cases (VISUAL_FREEZE), like the
-## menu music. A visual case that frees the main scene before harness.finish() leaves the freed bed's
-## playback where audio_drain.gd can't see it. game_flow (which drains audio before quitting) turns it
-## on to check the real playback.
+## menu music. game_flow (which drains audio before quitting) turns it on to check the real playback.
 var silent := DisplayServer.get_name() == "headless" or VisualFreeze.on
 var _last_play := -1   # the replay play last checked for a highlight
 
