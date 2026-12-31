@@ -6,6 +6,8 @@ extends RefCounted
 ##   `zone_squeeze` (zone landmark shaded toward the nearest receiver) and `chasers` (defenders
 ##   per side who break on a thrown ball; was a fixed 2)
 ## - throw accuracy: `throw_miss` (yd a lead spot can miss by) and `pass_power` (velocity)
+## - zone reads (#951): `curls_read` (s) = how much earlier the QB starts his 7v7 Curls read against
+##   the built-in Cover 2, before the flat defender settles under the curl (Hard only)
 ## - carrier moves (#208): `moves` scales how often a bot carrier answers a dive (ai_moves.gd)
 ## - line play (#838): `mirror_delay` (s) and `mirror_miss` (%) tune bot linemen's juke reactions;
 ##   `juke_rate` (%, #839) = share of beats an engaged bot rusher jukes on (ai_line_jukes.gd);
@@ -32,17 +34,17 @@ const PROFILES := {
 		"cover_reaction": 0.5, "cover_trail": 1.8, "zone_squeeze": 0.0, "chasers": 1, "moves": 0.5,
 		"mirror_delay": T.AI_MIRROR_DELAYS[0], "mirror_miss": T.AI_MIRROR_MISS[0], "juke_rate": T.AI_JUKE_RATE[0],
 		"read_memory": T.AI_READ_MEMORIES[0], "read_lean": T.AI_READ_LEANS[0],
-		"jam": 0.0, "release": 0.0, "kick_block": T.AI_KICK_BLOCK[0]},
+		"jam": 0.0, "release": 0.0, "kick_block": T.AI_KICK_BLOCK[0], "curls_read": T.AI_QB_CURLS_COVER_2_READS[0]},
 	"normal": {"level": "normal", "read_delay": 0.0, "throw_miss": 0.0, "pass_power": T.AI_QB_PASS_POWER,
 		"cover_reaction": T.AI_COVER_REACTION, "cover_trail": T.AI_COVER_TRAIL, "zone_squeeze": 0.0, "chasers": 2, "moves": 1.0,
 		"mirror_delay": T.AI_MIRROR_DELAYS[1], "mirror_miss": T.AI_MIRROR_MISS[1], "juke_rate": T.AI_JUKE_RATE[1],
 		"read_memory": T.AI_READ_MEMORIES[1], "read_lean": T.AI_READ_LEANS[1],
-		"jam": 0.0, "release": 0.5, "kick_block": T.AI_KICK_BLOCK[1]},
+		"jam": 0.0, "release": 0.5, "kick_block": T.AI_KICK_BLOCK[1], "curls_read": T.AI_QB_CURLS_COVER_2_READS[1]},
 	"hard": {"level": "hard", "read_delay": -0.3, "throw_miss": 0.0, "pass_power": 0.75,
 		"cover_reaction": 0.1, "cover_trail": 0.3, "zone_squeeze": 0.2, "chasers": 2, "moves": 1.5,
 		"mirror_delay": T.AI_MIRROR_DELAYS[2], "mirror_miss": T.AI_MIRROR_MISS[2], "juke_rate": T.AI_JUKE_RATE[2],
 		"read_memory": T.AI_READ_MEMORIES[2], "read_lean": T.AI_READ_LEANS[2],
-		"jam": 0.15, "release": 0.75, "kick_block": T.AI_KICK_BLOCK[2]},
+		"jam": 0.15, "release": 0.75, "kick_block": T.AI_KICK_BLOCK[2], "curls_read": T.AI_QB_CURLS_COVER_2_READS[2]},
 }
 
 ## A known level name, else Normal (CLI and saved settings are untrusted strings).

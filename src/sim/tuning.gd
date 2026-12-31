@@ -226,6 +226,7 @@ const AI_QB_DEEP_COVER_1_ADVANCE := 0.75  # s: 7v7 Deep Shot v Cover 1 reads bef
 const AI_QB_LANE_FRACTION := 0.67     # early flight, before the receiver contest
 const AI_QB_SLANTS_COVER_3_ADVANCE := 0.75  # s: release before the underneath zones close in 5v5 and 7v7
 const AI_QB_SLANTS_COVER_3_POWER := 0.95    # fast pass across the larger Classic fields
+const AI_QB_CURLS_COVER_2_READS := [0.0, 0.0, 1.25]   # Easy, Normal, Hard s: 7v7 Curls v Cover 2 read before the flat defender sits under the curl (#951)
 const AI_QB_MIN_SEPARATION := 1.5
 const AI_QB_MAX_HOLD := 3.2
 const AI_QB_JAM_DELAY := 0.3   # s past the read the bot QB lets a receiver jammed this play run (#803)
