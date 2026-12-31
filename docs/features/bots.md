@@ -165,14 +165,17 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 | `moves` (carrier, #208) | 0.5 | 1 | 1.5 | scales how often a bot carrier spins or dashes away from a dive |
 | `mirror_delay` / `mirror_miss` (linemen, #838) | 0.18 s / 40% | 0.12 s / 25% | 0.08 s / 10% | reaction time and miss chance when a rusher jukes in a grab |
 | `juke_rate` (rushers, #839) | 35% | 55% | 75% | share of 0.3 s beats an engaged bot rusher jukes on (after his first contact) |
-| `read_memory` (linemen's reads, #902) | 2 | 4 | 4 | how many of your last contact reads a bot lineman weighs toward their counters: after four dips in a row he goes HIGH over the next one 1 in 7 (Easy) or 1 in 4 (Normal, Hard) |
+| `read_memory` (linemen's reads, #902) | 2 | 4 | 4 | how many of your last contact reads a bot lineman weighs toward their counters: after four dips in a row he goes HIGH over the next one 1 in 7 (Easy) or 1 in 4 (Normal) |
+| `read_lean` (linemen's reads, #952) | 0 | 0 | 12 | extra weight toward the counters of a habit (a LOW, HIGH or side in 3 of your last 4 reads; MID never counts): after four dips Hard goes HIGH over the next one 16 times in 28 |
 | `jam` (press, #35) | 0 | 0 | 0.15 | share of plays a bot CB jams a receiver at the line |
 | `release` (press, #35) | 0 | 0.5 | 0.75 | share of jam windups a bot receiver dashes through |
 | `kick_block` (kick blocks, #914) | 1 % | 2 % | 3 % | share of punts and field goals a bot defense goes for the block on (new: Normal blocked none before) |
 
 - Bot linemen's opening contact reads (#840: straight until they have seen your reads, then leaning to the counters)
-  scale with the level through `read_memory` above (#902): Easy barely adapts; Hard reads as Normal does, because
-  leaning harder lost bot-vs-bot (numbers and what was tried: [line-play.md](line-play.md#design-decisions)).
+  scale with the level through `read_memory` above (#902): Easy barely adapts. Hard also answers a habit through
+  `read_lean` (#952) and otherwise reads as Normal does: a lean on every read lost bot-vs-bot, since bots mostly play
+  straight, while one on habits only took the 7v7 series' Hard v Normal from 10-8 (+3) to 11-8 (+9) and Hard v Easy
+  from 18-5 (+69) to 18-5 (+72) (numbers and what was tried: [line-play.md](line-play.md#design-decisions)).
   Rules: [line-play.md](line-play.md#contact-read-518).
 - **Measured** (`tests/test_bot_difficulty.gd`, 7v7 drive shootouts from 8 spots between midfield and the opponent 22,
   each side driving once per spot; 2026-11-29): Hard v Easy 6-1 (+18 pts), Hard v Normal 3-0 (+9), Normal v Easy 3-0 (+9).

@@ -147,6 +147,14 @@ static func track_progress(w, dt: float) -> void:
 		if w._fp_grace <= 0.0:
 			w._fp_open = false
 
+## The one sack rule (#911, #664): the offense's QB down behind the line (tackled, or his own dive)
+## before any pass or kick. A kneel (#91) isn't one. World._whistle flags the `tackle` event with
+## `sack: true` from it, after forward progress has set `dead_ball_spot`; Stats, the replay's
+## PlaySummary, the overlay's dead-ball line and the sound cues all read that flag.
+static func is_sack(w, c: Athlete, data: Dictionary) -> bool:
+	return c.team == w.offense_team and c.role == Athlete.Role.QB and not w.forward_pass_thrown \
+		and not w.kicked and not data.has("clock_play") and w.dead_ball_spot.y < w.los_y
+
 ## Yards the spot moves forward of the carrier's current position under forward progress (>= 0).
 static func forward_progress_credit(w) -> float:
 	var c: Athlete = w.carrier()
