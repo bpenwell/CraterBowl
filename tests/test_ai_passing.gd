@@ -1,6 +1,7 @@
 extends "res://tests/test_case.gd"
 ## #613: larger Classic Deep Shot reads an underneath defender and keeps deep chances.
 ## #967: a rusher free at the catch never gets the bot QB a grounding flag.
+## #899: the bot QB reads a human defender as reaching (#821); bot defenders keep the automatic radii.
 
 const AI := preload("res://src/sim/ai.gd")
 const Match := preload("res://src/sim/match.gd")
@@ -92,6 +93,57 @@ func test_free_rusher_at_the_catch_never_draws_grounding() -> void:
 			w.step(ai.think(w, []), Tick.DT)
 		assert_true(w.flags.is_empty(), "%s: no grounding flag, got %s" % [play, w.flags])
 		assert_true(w.forward_pass_thrown or w.phase != World.Phase.LIVE, "%s: a legal throw or a sack" % play)
+
+## #899: a human defender may hold reach (#821), so the bot QB reads him CATCH_REACH_BONUS bigger.
+## 3v3 Classic: the deep middle route is the best read, the short out the other one. A CB 1.2 yd off
+## the deep route's early arc is outside a bot's pick reach (INT_RADIUS + CONTEST_MARGIN, 0.95 yd)
+## and inside a reaching human's (1.45 yd).
+func test_human_defender_off_the_arc_moves_the_read() -> void:
+	var deep := Vector2(15.0, 15.0)
+	var out := Vector2(24.0, 6.0)
+	var cb := Vector2(16.2, 3.0)
+	assert_near(_reach_read(deep, out, cb, false), deep.x, 0.01, "a bot CB 1.2 yd off the arc: today's deep read")
+	assert_near(_reach_read(deep, out, cb, true), out.x, 0.01, "a human CB there can reach it: the QB throws the out")
+	assert_near(_reach_read(deep, out, cb, true, false), deep.x, 0.01, "no human reach (practice): the deep read")
+
+## #899: separation takes a human's reach off too. A lone receiver past the line with the CB 1.8 yd
+## behind him is open against a bot (AI_QB_MIN_SEPARATION 1.5 yd) and covered against a human, so
+## the unpressured QB, inside his max hold, waits.
+func test_human_defender_tightens_separation() -> void:
+	var wr := Vector2(15.0, 10.0)
+	var behind := Vector2(24.0, -2.0)   # behind the line: not a read
+	var cb := Vector2(15.0, 11.8)
+	assert_near(_reach_read(wr, behind, cb, false), wr.x, 0.01, "a bot CB 1.8 yd off: he throws")
+	assert_eq(_reach_read(wr, behind, cb, true), -1.0, "a human CB 1.8 yd off: he waits")
+
+## x of the 3v3 bot QB's throw (-1 = he holds) with the WRs and one CB at these spots (y from the
+## line), every other defender far behind the QB. `human`: the CB is human-controlled.
+func _reach_read(wr0: Vector2, wr1: Vector2, cb_at: Vector2, human: bool, reach := true) -> float:
+	var w := _match(3, 20.0).world
+	w.call_play("Curls")
+	w.call_defense("cover_2")
+	var line := Vector2(0.0, w.los_y)
+	var qb = w.find_role(0, w.Athlete.Role.QB)
+	var wrs: Array = w.receivers_in_order()
+	qb.position = Vector2(15.0, -3.0) + line
+	wrs[0].position = wr0 + line
+	wrs[1].position = wr1 + line
+	w.start_live_with(qb.id)
+	w.route_paths.clear()
+	w.play_time = 2.8
+	for a in w.athletes:
+		if a.team == 1:
+			a.position = Vector2(2.0, -15.0) + line
+	var cb = w.find_role(1, w.Athlete.Role.CB)
+	cb.position = cb_at + line
+	var ai := AI.new()
+	ai.reach_enabled = reach
+	var x := [-1.0]
+	w.event.connect(func(kind, data):
+		if kind == "throw":
+			x[0] = data.target.x)
+	ai.think(w, [cb.id] if human else [])
+	return x[0]
 
 func _match(size: int, spot: float) -> Match:
 	var w := World.new()
