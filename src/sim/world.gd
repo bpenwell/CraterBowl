@@ -1121,8 +1121,8 @@ func step(inputs: Dictionary, dt: float) -> void:
 	if phase == Phase.LIVE:
 		Tackling.check_trips(self)
 	preload("res://src/sim/press.gd").step(self, inputs, dt)   # DB press / jam (#35)
-	if phase == Phase.LIVE and is_chaos():
-		BallFlight.step_pass_clock(self, dt)
+	if phase == Phase.LIVE:
+		BallFlight.step_pass_clock(self, dt)   # Chaosball's pass clock, 3v3's throw clock (#956)
 	if phase == Phase.LIVE:
 		var rc := carrier()
 		if rc != null and rc.team == offense_team and rc.position.y > los_y:
@@ -1291,12 +1291,12 @@ func _whistle(reason: String, data: Dictionary) -> void:
 	var c := carrier()
 	dead_ball_spot = c.position
 	if reason == "tackle" or reason == "out_of_bounds":
-		# Forward progress (#98, #103): driven back then tackled or forced out, the ball goes back to
-		# where contact stopped him. Out of bounds keeps x where he crossed (spot = y only).
+		# Forward progress (#98, #103): driven back, the ball goes back to where contact stopped him (out of bounds: y only)
 		var credit := Tackling.forward_progress_credit(self)
 		dead_ball_spot.y += credit * attack_sign(c.team)
 		c.position = dead_ball_spot   # the dead ball (and its carrier) sits at the spot
 		data["progress"] = credit
+	if reason == "tackle" and Tackling.is_sack(self, c, data): data["sack"] = true   # #911
 	dead_ball_team = c.team
 	data["spot"] = dead_ball_spot
 	c.velocity = Vector2.ZERO

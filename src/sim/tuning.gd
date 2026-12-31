@@ -67,6 +67,7 @@ const THROW_SPEED_MAX := 30.0
 const THROW_INHERIT := 0.3      # fraction of thrower velocity added to ball
 const PLAYER_PASS_POWER := 0.68
 const THROW_CHARGE_TIME := 0.9  # POV passer: seconds of hold to full power (distance)
+const THROW_CLOCK := 6.0        # 3v3 (no pass rush): a QB still holding it behind the line this long is sacked (#956)
 
 # Offensive alignment, as fractions of the field width.
 const TWINS_RIGHT_INNER_X := 0.68
@@ -167,6 +168,7 @@ const AI_READ_NATURAL_W := 12    # his natural read (what his input gives: MID, 
 const AI_READ_MEMORY := 4       # reads kept per athlete (`read_hist`): the longest memory a level weighs
 const AI_READ_MEMORIES := [2, 4, 4]    # Easy, Normal, Hard: how many of the opponent's last reads a bot weighs (#902)
 const AI_READ_COUNTER_W := 1    # weight each remembered read adds to every option that beats it
+const AI_READ_LEANS := [0, 0, 12]   # Easy, Normal, Hard: weight a habit (a LOW, HIGH or side in more than half the memory) adds to its counters (#952)
 const PANCAKE_DOWN_MIN := 0.75     # s down for a pancake that took the whole hold to fill
 const PANCAKE_DOWN_MAX := 2.25     # s down for one filled in PANCAKE_FAST_FILL or less
 const PANCAKE_FAST_FILL := 0.5     # s engaged: a pancake this fast gets the full PANCAKE_DOWN_MAX

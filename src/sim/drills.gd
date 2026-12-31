@@ -9,18 +9,18 @@ extends RefCounted
 ##               on you drills Line Play 2.0 reads and mirrors (blocking_coach.gd, #523).
 ##   catching  - jugs-style: a bot QB throws your route; race to 15 catches.
 ##   field     - practice field: throwing targets + a timed 40-yard dash lane.
-## Classic drills: passing, tackling, scrimmage. 1v1 Catching ("duel") lives in catch_duel.gd.
+## Classic drills: passing, tackling, scrimmage. 1v1 Catching ("duel") lives in catch_duel.gd, the tutorial in tutorial.gd (#24).
 
 const Athlete := preload("res://src/sim/athlete.gd")
 const Routes := preload("res://src/sim/routes.gd")
 const T := preload("res://src/sim/tuning.gd")
 const BlockingCoach := preload("res://src/sim/blocking_coach.gd")
 const R := Athlete.Role
-const KINDS := ["passing", "catching", "tackling", "blocking", "field", "hub", "scrimmage", "plays", "duel"]
+const KINDS := ["passing", "catching", "tackling", "blocking", "field", "hub", "scrimmage", "plays", "duel", "tutorial"]
 ## The three stations reachable from the training ground (portal order, left to right).
 const STATIONS := ["blocking", "field", "catching"]
 const TITLES := {"hub": "TRAINING GROUND", "blocking": "BLOCKING", "catching": "CATCHING",
-	"field": "PRACTICE FIELD", "passing": "PASSING", "tackling": "TACKLING", "scrimmage": "SCRIMMAGE", "plays": "PLAY PRACTICE", "duel": "1V1 CATCHING"}
+	"field": "PRACTICE FIELD", "passing": "PASSING", "tackling": "TACKLING", "scrimmage": "SCRIMMAGE", "plays": "PLAY PRACTICE", "duel": "1V1 CATCHING", "tutorial": "TUTORIAL"}
 const REP_PAUSE := 1.2
 const TACKLE_TIMEOUT := 6.0
 const LOS := 30.0
@@ -88,10 +88,10 @@ var _prev := Vector2.ZERO
 var _cross_at := Vector2.INF     # field: where the pass came down through catch height
 
 static func valid(k: String) -> bool:
-	return KINDS.has(k)
+	return KINDS.has(k) or k.begins_with("tutorial:")   # #24: tutorial.gd, one kind per step
 
 static func is_training(k: String) -> bool:
-	return k == "hub" or k == "duel" or STATIONS.has(k)
+	return k == "hub" or k == "duel" or k == "tutorial" or STATIONS.has(k)
 
 ## Portal centres (hub), in STATIONS order.
 static func portal_positions(field) -> Array:

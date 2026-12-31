@@ -8,7 +8,9 @@ extends RefCounted
 ## AI_READ_NATURAL_W, and each of the opponent's last `read_memory` reads (`read_hist`, kept for
 ## humans and bots alike; `read_memory` from his team's difficulty profile, which the tag carries,
 ## #902) adds AI_READ_COUNTER_W to every option that beats it. So a bot that has seen nothing plays
-## straight, and one that has seen you repeat a read leans to its counter.
+## straight, and one that has seen you repeat a read leans to its counter. A Hard bot adds `read_lean`
+## to the counters of a habit (#952, `_lean`), so he answers a read you keep bringing more often than
+## not, while mixed reads (and a bot's mostly straight ones) get Normal's weights.
 ## Host-only: the tag rides bot inputs, never the wire.
 
 const T := preload("res://src/sim/tuning.gd")
@@ -36,12 +38,19 @@ static func weights(a, opp, blocker: bool, mode: int, natural: Array, p: Diction
 	var sw := [0, 0, 0]
 	hw[natural[0]] = T.AI_READ_NATURAL_W
 	sw[natural[1]] = T.AI_READ_NATURAL_W
+	var hn := [0, 0, 0]   # how often the opponent brought each height and each side
+	var sn := [0, 0, 0]
 	for code in opp.read_hist.slice(-p["read_memory"]):
+		hn[code / 3] += 1
+		sn[code % 3] += 1
+	for v in 3:
+		var hk: int = hn[v] * T.AI_READ_COUNTER_W + _lean(hn[v], v != LinePlay.Height.MID, p)
+		var sk: int = sn[v] * T.AI_READ_COUNTER_W + _lean(sn[v], true, p)
 		for o in 3:
-			if LinePlay.beats(o, code / 3):
-				hw[o] += T.AI_READ_COUNTER_W
-			if _side_beats(blocker, o, code % 3):
-				sw[o] += T.AI_READ_COUNTER_W
+			if LinePlay.beats(o, v):
+				hw[o] += hk
+			if _side_beats(blocker, o, v):
+				sw[o] += sk
 	if blocker and mode == LinePlay.Mode.ANCHOR:
 		hw[LinePlay.Height.LOW] = 0
 	if a.is_jumping():
@@ -49,6 +58,13 @@ static func weights(a, opp, blocker: bool, mode: int, natural: Array, p: Diction
 	if not blocker and a.velocity.length() < T.ENGAGE_FOE_MOVING:
 		sw = _only(natural[1])
 	return [hw, sw]
+
+## #952: the profile's `read_lean` (Hard only) for a habit, a committed read (LOW, HIGH or a side) the
+## opponent brought `n` times, more than half of the weighed memory: past the break-even where its
+## counter starts to pay. MID is no habit: it is every athlete's default and a bot's natural read, and
+## leaning LOW on a run of MIDs is the counter #902 found loses to a bot who plays straight.
+static func _lean(n: int, committed: bool, p: Dictionary) -> int:
+	return p["read_lean"] if committed and n * 2 > p["read_memory"] else 0
 
 static func _only(option: int) -> Array:
 	var w := [0, 0, 0]

@@ -103,6 +103,8 @@ and to live viewers with an empty `ack`.
 Live viewers receive the same match events through the admitted-peer path.
 The host re-broadcasts every world event from `main.gd:_on_world_event`, plus match-level `looks`,
 `ranked`, `awards`, `summary`, and the rematch vote's `rematch_vote` / `rematch` (below).
+A sack is a `tackle` event with `sack: true` (#911, protocol 49): clients read the host's flag for the HUD line,
+the cues and the replay tag instead of judging it themselves.
 
 **1v1 Catching (#698, protocol 34).** Lobby mode `duel` (2 seats): the host and every client build
 `src/sim/catch_duel.gd` (`configure()` turns mode `duel` into the duel drill, so both get its open-catch
@@ -436,7 +438,7 @@ only that workflow. When unsure, bump.
 | `d`, `s`, `c`, `to` | downs (offense, down, los, first-down y), score, clock (half, remaining, play clock, final, quarter, quarter length in seconds), timeouts |
 | `ph`, `off`, `los`, `pt`, `ms`, `tp` | world phase, offense team, LOS, last possession, match state, try points |
 | `pf` | Pass flags. Bit 0 tracks whether a forward pass has been thrown. Bit 1 tracks whether a runner has carried the ball across the LOS this down (#312). Bit 2 (4): a man is in pre-snap motion (#555, protocol v22; the host moves him, clients use it for route art and the call lock; `valid_snapshot` accepts it only since v24, #660: v22-23 clients dropped every snapshot during motion). Bit 3 (8): the offense is in its huddle; bit 4 (16): and will line up in Twins Right (the ring hides the formation); bit 5 (32): the defense is in its huddle. Protocol v38 adds bit 6 (64) for the enabled mercy rule and bit 7 (128) for a match that ended by mercy (#90). Both use the existing int. The private lobby carries the boolean `mercy` setting. |
-| `pl`, `dc`, `rf`, `hc`, `cs` | play name, defensive call, run flipped, handoff cooldown, Chaosball streak/hold. `pl`/`dc` are `"*"` while a custom playbook call is in effect: the client uses the call from its last `custom_call` event (protocol v17) |
+| `pl`, `dc`, `rf`, `hc`, `cs` | play name, defensive call, run flipped, handoff cooldown, Chaosball streak/hold (`hold_t`, which also times 3v3's throw clock for the HUD since protocol 50, #956). `pl`/`dc` are `"*"` while a custom playbook call is in effect: the client uses the call from its last `custom_call` event (protocol v17) |
 | `ack` | athlete id → last input `seq` the server consumed, only the receiving peer's own athlete (`NetSession.broadcast_snapshot`, #645; it held every client's until protocol 24) |
 
 Each message contains a full snapshot. Before advancing its last accepted tick, the client validates

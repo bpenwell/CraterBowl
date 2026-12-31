@@ -4,6 +4,7 @@ extends "res://src/game/component.gd"
 ## online clients get the same events over the wire. The huddle break comes from the huddle flags,
 ## which clients also get in snapshots. Replays fire no events, and the live match's events (online
 ## it runs on under a replay) stay unheard while one is on screen (#567).
+## A sack is a `tackle` event the sim flags `sack: true` (Tackling.is_sack, #911); it plays the `sack` cues.
 ## Big events have their own cue on top (#876): the ball thudding dead on an incompletion, a big hit,
 ## a touchdown fanfare, interception and fumble stings, and the Chaosball explosion.
 ## Cues play on the SFX bus (default_bus_layout.tres), so the Master and Effects volume settings cover them (#874).
@@ -65,10 +66,14 @@ func on_configure() -> void:
 func on_world_event(n: String, d: Dictionary) -> void:
 	if not EVENT_CUES.has(n) or ctx.replay_active:
 		return
-	for cue in cues_for(n, n == "tackle" and _closing_speed(d) >= BIG_HIT_SPEED):
+	for cue in cues_for(cue_event(n, d), n == "tackle" and _closing_speed(d) >= BIG_HIT_SPEED):
 		play(cue)
 
-## The cues event `n` plays; `big_hit` only for a tackle.
+## The EVENT_CUES key for world event `n`: a tackle the sim flags as a sack (#911) plays `sack`.
+static func cue_event(n: String, d: Dictionary) -> String:
+	return "sack" if n == "tackle" and d.get("sack", false) else n
+
+## The cues event `n` plays; `big_hit` only for a tackle (a sack is one too).
 static func cues_for(n: String, big_hit := false) -> Array:
 	return BIG_HIT if big_hit else EVENT_CUES.get(n, [])
 
