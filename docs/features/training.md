@@ -3,7 +3,8 @@
 Feature-level doc: how this works for players **today** on `main`. Open work: GitHub issues labelled `area:training` (listed below).
 
 ## Summary
-Training is single-player practice against bots. The training ground is a free-roam field with three portals
+Training is single-player practice against bots. A guided tutorial teaches the controls in five steps, and a
+new player is offered it on first launch. The training ground is a free-roam field with three portals
 to skill stations (blocking, practice field, catching), and the classic drills (passing, tackling, scrimmage)
 are still available. The training ground also doubles as the waiting lobby while you're queued for an online
 match. Practice never runs the game clock and personal bests are saved locally.
@@ -11,11 +12,40 @@ match. Practice never runs the game clock and personal bests are saved locally.
 ## How it plays
 
 ### Entry points
-- **Main menu → Training** lists Training ground, the three stations, 1v1 Catching, then "Classic drills". CLI: `-- --practice=KIND`
-  (`hub`, `blocking`, `field`, `catching`, `duel`, `passing`, `tackling`, `scrimmage`).
+- **Main menu → Training** lists Tutorial, Training ground, the three stations, 1v1 Catching, then "Classic drills". CLI: `-- --practice=KIND`
+  (`tutorial`, `hub`, `blocking`, `field`, `catching`, `duel`, `passing`, `tackling`, `scrimmage`; `tutorial:N` starts the tutorial at step N+1).
+- **First launch:** after the welcome screen takes a name, the menu offers the tutorial (below).
 - **Main menu → Playbooks → PRACTICE:** playbook practice (`--practice=plays`), your offense plays from a yard line you
   pick, reset after every rep, editable in place. Lives in [playbooks](playbooks.md#practice-544).
 - **Queue waiting lobby:** see below.
+
+### Guided tutorial (#24)
+Five steps, in order. Each step waits until you've done it once with the real controls; a miss resets the rep
+and never skips ahead. The card names every input with your bound key, or the pad input after a pad press
+(`MOVE WITH W A S D` / `MOVE WITH L-STICK`, `HOLD SHIFT` / `HOLD L3`, `HOLD RIGHT MOUSE` / `HOLD LT`).
+
+| Step | You | Success | A miss (the rep resets) |
+|---|---|---|---|
+| 1 Move and sprint | an RB with the ball, live, alone | 10 yd covered while actually sprinting (Shift held, moving, stamina left). Jogging counts nothing | any whistle (out of bounds, a throw or dive) |
+| 2 Catch | a WR, 8 yd left of a bot passer | the catch. The passer lobs to a cyan ring 14 yd downfield once you're within 10 yd of it | the lob lands |
+| 3 Throw | the QB, a WR straight ahead on a go route | Space snaps, then a completion to him (POV aim, hold J to charge) | an incompletion, or 8 s with no result |
+| 4 Tackle | an LB, 10 yd off a runner who jogs a straight lane 4 yd to your right | your dive tackle (F) | a touchdown, out of bounds, or 8 s |
+| 5 Block | the center; a bot QB, one rusher head-up on you | Space snaps, then your Grab (right mouse) wins the contact and locks him up (a `block` event) | a sack, or 8 s |
+
+- Each win banners (`NICE CATCH` · `STEP 2 OF 5 DONE`), and 1.5 s later the next step loads; a miss banners
+  what went wrong (`SACKED` · `HOLD GRAB AND MEET HIM HEAD-ON`). After step 5 the card reads TUTORIAL COMPLETE.
+- **The bots are scripted** so every step plays the same way: the passer and QB stand, the runner can't spin or
+  dash away from your dive, the rusher runs straight at the QB (a straight rush reads MIDDLE, so a held Grab
+  ties him up, [line-play.md](line-play.md)).
+- **First launch:** the welcome screen's Continue opens the offer in the same panel ("New to the crater?":
+  Play the tutorial, focused, or Skip). Either answer saves `[player] tutorial_done` in `settings.cfg`, so it's
+  asked once. Players who named themselves before #24 aren't asked. **Rerun** it any time from Training → Tutorial.
+- **Skip** at the offer, or leave mid-tutorial like any drill: Backspace for the training ground, the pause menu to
+  leave.
+- Picked over one world with benched athletes (the blocking station's way): each step is its own practice kind
+  (`tutorial`, `tutorial:1`…`tutorial:4`), so a won step sets `portal` and main rebuilds the field for the next one,
+  the way a training-ground portal does. Your role changes every step (RB, WR, QB, LB, C, and a side switch for the
+  tackle), which a single world can't do.
 
 ### Training ground (hub)
 You free-roam an open field with a ball you can throw around (it comes back to you 0.7 s after it lands, `Drills.RESPAWN`).
@@ -133,11 +163,19 @@ pairs you, `main._end_warmup()` rebuilds the queued match's world and the normal
 - `src/sim/blocking_coach.gd` — the blocking station's scripted rusher, read and mirror counts, coaching text (#523).
 - `src/sim/catch_duel.gd` — 1v1 Catching (#23): a Drills subclass with the duel's setup, throws, rival steering, score and win.
   `src/game/components/duel_result.gd` — its result screen, and online (#698) the host's `duel` events and the client's copy.
-- `src/game/art/training_art.gd` — portal, target, lane and pocket visuals (view only).
+- `src/sim/tutorial.gd` — the guided tutorial (#24): a Drills subclass, one practice kind per step, its scripted bots,
+  success and miss rules and prompts (`{sprint}`, `{move}`, `{grab}`… that `Controls.fill` turns into your keys).
+  `src/ui/tutorial_offer.gd` — the first-launch offer in the welcome panel.
+- `src/game/art/training_art.gd` — portal, target, lane and pocket visuals, and the tutorial's catch ring (view only).
 - `src/game/main.gd` — `start_practice`, portal switching, Backspace, `override_inputs` hook (benched bots stand still,
   the blocking QB doesn't scramble), queue warm-up (`_end_warmup`).
 - `src/game/overlay.gd` — training title, card, status, hints and banners. `src/ui/main_menu.gd` — Training screen.
-- Tests: `tests/test_catch_duel.gd` (1v1 Catching: setup, mirrored spots, scoring for both, first to 15, the open-catch contest, a full race;
+- Tests: `tests/test_tutorial.gd` (#24: step kinds, every step won by a sim policy and missed without it, the last step
+  finishing, prompts on keys / a rebind / a pad, the first-launch flag in `settings.cfg`), `tests/flow/segments/tutorial.gd`
+  (#24: the first-launch offer and Training → Tutorial, then all five steps through real held keys and key events, a jog
+  and a no-Grab snap that don't advance), `tests/menu_flow.gd` (the offer's Skip saves the flag and goes home),
+  `tests/visual/tutorial_test.gd` (`tutorial-offer`, `tutorial-step-1-move` … `tutorial-step-5-block`,
+  `tutorial-step-3-throw-pad`, `tutorial-complete`); `tests/test_catch_duel.gd` (1v1 Catching: setup, mirrored spots, scoring for both, first to 15, the open-catch contest, a full race;
   #698: host and client see the same race from their own sides, a malformed `duel` event is dropped), `tests/net_duel_host.gd` +
   `tests/net_duel_client.gd` via `scripts/net_test.sh` (#698: a private duel lobby, the joiner's catch scores on both, its win shows both result cards; #735: the joiner's Enter on REMATCH restarts the race on both at 0–0, seats kept),
   `tests/flow/segments/catch_duel.gd` (menu → 1v1 Catching, a catch through the real keys, the result screen and an Enter rematch),
@@ -145,4 +183,4 @@ pairs you, `main._end_warmup()` rebuilds the queued match's world and the normal
   and 8600–9200 (training ground, real keys); `tests/visual/training_scoreboard_test.gd` (jumbotron and scorebug in drills, widest line per drill fits the bug, #147/#631); `scripts/mm_test.sh` asserts both queued clients warm up and leave the training ground when matched.
 
 ## Open issues
-- #24 C18 Guided tutorial
+- #148 Playtest fixed football reps with instant retry and mirroring

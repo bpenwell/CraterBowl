@@ -34,6 +34,7 @@ const VOLUMES := [
 ]
 
 var player_name := ""            # "" = ask on first launch
+var tutorial_done := false       # #24: the first-launch tutorial offer was answered (play or skip)
 var display_mode := DEFAULT_DISPLAY_MODE
 var vsync := true
 var render_scale := 1.0          # 3D resolution scale (0.5..1.0)
@@ -74,6 +75,7 @@ func load_file(path: String = DEFAULT_PATH) -> void:
 		set(v[0], clampf(float(cf.get_value("audio", v[0].trim_suffix("_volume"), get(v[0]))), 0.0, 1.0))
 	music_volume = clampf(float(cf.get_value("audio", "music", music_volume)), 0.0, 1.0)
 	home_mode = str(cf.get_value("player", "home_mode", home_mode))
+	tutorial_done = bool(cf.get_value("player", "tutorial_done", tutorial_done))
 	bot_difficulty = str(cf.get_value("player", "bot_difficulty", bot_difficulty))
 	matchmaker = str(cf.get_value("online", "matchmaker", matchmaker)).strip_edges()
 	if matchmaker == "":
@@ -106,6 +108,7 @@ func save(path: String = DEFAULT_PATH) -> bool:
 		cf.set_value("audio", v[0].trim_suffix("_volume"), get(v[0]))
 	cf.set_value("audio", "music", music_volume)
 	cf.set_value("player", "home_mode", home_mode)
+	cf.set_value("player", "tutorial_done", tutorial_done)
 	cf.set_value("player", "bot_difficulty", bot_difficulty)
 	cf.set_value("online", "matchmaker", matchmaker)
 	cf.set_value("online", "upnp", upnp)
