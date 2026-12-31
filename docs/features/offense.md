@@ -119,6 +119,8 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
   ([online](online.md#catch-reach-online-822)). Replays show the held reach at full extension ([replays](replays.md#what-is-recorded)).
 - Bots hold the same reach on contested passes in Classic (#823): a bot receiver reaches when a defender
   can also get a hand on the ball and his automatic 1.2 yd won't get there. Rules: [bots](bots.md#defense).
+  A bot QB reads every human defender as reaching, so he keeps his passes 0.5 yd further from you (#899,
+  [bots](bots.md#offense)).
 - The ball can't be caught or touched for its first `MIN_PASS_TRAVEL` (2.5 yd).
 - Defenders can contest from `CONTEST_MARGIN` (0.35 yd) further away. Beyond the short-tip window, a contested
   ball keeps flying while it closes on the nearer athlete. A receiver who beats the
