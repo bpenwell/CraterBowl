@@ -18,6 +18,11 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
 
 - Every athlete plays both ways; roles swap on change of possession. Formation x offsets scale with field width.
 - 3v3 has no center: the QB holds the ball pre-snap and Space goes straight to a live play.
+- **3v3 throw clock** (#956): 3v3 has no linemen, so against a zone nobody rushes. A QB still holding the ball
+  behind the line `THROW_CLOCK` (6 s) after the snap is sacked where he stands: a tackle with no tackler, spotted,
+  timed and scored like any sack (the down is spent; in his own end zone it's a safety). In its last 3 s the
+  status pill counts it down (`THROW CLOCK 2.4`); a throw, a handoff or carrying it past the line stops it. 5v5 and 7v7
+  (with a pass rush), kick plays, Chaosball (its own pass clock) and free practice have none.
 - The first down (10 yd) and the try distances (3 and 10 yd) do **not** scale with field size.
 - Unknown sizes fall back to 7v7. Host picks 3/5/7 in the private lobby; offline via "Play vs bots".
 
@@ -218,6 +223,13 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
   no snapshot field, only the lobby key (`Protocol.VERSION` 56). Rejected: shortening `HUDDLE_SECONDS` or the
   defense's `DEF_HUDDLE_TIME` (it would squeeze the play call, which the issue says to protect) and a separate
   hurry-up clock state (one more state for every client). Whether it stays depends on the playtest in #152.
+- **The throw clock is a rule, not a bot blitz (#956).** An idle or griefing 3v3 QB held the first snap forever
+  (the game clock sat at 0:00 and a period can't end during a live play), so no 3v3 match with an AFK QB finished.
+  A rule ends the play whoever plays defense, idle humans included; having the bot LB blitz after a count would not,
+  and would change every bot 3v3 play. 6 s is almost twice the bot QB's longest hold (`AI_QB_MAX_HOLD` 3.2 s plus
+  the easy bot's 0.5 s), so all-bot 3v3 games are unchanged, and a 3v3 route is run out by then. It reuses
+  Chaosball's `hold_t`, already in every snapshot, so the HUD count needs no new wire field. A throw-clock sack is
+  credited to no defender.
 - The clock once ran only during live plays, for predictable pacing. It now also runs after short in-bounds tackles
   so reaching the sideline matters. Timeouts reuse existing dead-ball phases instead of a separate timeout state,
   which would be one more state for every client.
@@ -296,6 +308,9 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
 - Spike and kneel (#91): `tests/test_clock_plays.gd` (down, spot, clock and who may call them, over the wire), the
   `spike_kneel` flow segment (L / N through the key handler) and `tests/visual/spike_kneel_test.gd` (the late-half
   prompt and the `SPIKE` dead-ball line).
+- 3v3 throw clock (#956, `ball_flight.gd` `step_pass_clock`): `tests/test_throw_clock.gd` (the sack at 6 s, none in
+  5v5/7v7 or past the line or after a throw, an idle-QB 3v3 match reaching FINAL), the `throw_clock` flow segment
+  (Space, then the human QB holds) and `tests/visual/throw_clock_test.gd` (the count and the `SACK` line).
 - `tests/test_ball_snap.gd` and `tests/test_presnap_roam.gd` cover the neutral-zone clamp and the
   offense holding its stance until the snap.
 

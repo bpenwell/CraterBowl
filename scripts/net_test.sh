@@ -115,6 +115,7 @@ if [ $status -ne 0 ] || ! grep -q "NET refused peer .*Update Crater Bowl" .net-h
 fi
 # One-process cases (they host and join themselves): listen until the host is up, then wait for the verdict.
 # #513: a peer seated mid-down gets the custom calls already in effect (one process: main hosts, a bare client joins).
+# #916: and the host's seat table, which a second joiner enters and leaves again.
 listen .net-late-join.log "NET host on" timeout $((30 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_late_join.gd -- --port=@PORT@ --no-kickoff --profile-file="$host_profile" && wait "$LISTEN_PID"
 status=$?
 grep -E "NET (FAIL|LATE)" .net-late-join.log
