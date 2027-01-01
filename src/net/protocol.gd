@@ -438,7 +438,7 @@ static func _break(w) -> bool:
 ## Wire/sim compatibility version. Bump it in the same PR as any change to the wire format
 ## (message keys or fields, snapshot layout, action shapes) or to sim rules a host and client
 ## must agree on (src/sim). Rule and reasons: docs/design/netcode.md "Version handshake".
-const VERSION := 54
+const VERSION := 60
 const VERSION_FILE := "res://VERSION"
 const VERSION_FLAG := "--protocol-version="   # debug: pretend to be another version (net_test.sh)
 
@@ -455,8 +455,9 @@ static func build() -> String:
 	return b if b != "" else "dev"
 
 ## First message a client sends to a game host (`k:"hello"`); the matchmaker reads `v` off `enq`.
-static func hello(v: int = local_version()) -> Dictionary:
-	return {"k": "hello", "v": v, "build": build()}
+## `n` is the display name the host shows for this peer (#973; the host cleans it, peer_names.gd).
+static func hello(v: int = local_version(), display_name := "") -> Dictionary:
+	return {"k": "hello", "v": v, "build": build(), "n": display_name}
 
 ## Why a peer announcing version `theirs` can't play with this one (`ours`); "" = compatible.
 ## `theirs` comes off the wire: anything but an int means a build from before the handshake.

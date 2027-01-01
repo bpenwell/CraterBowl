@@ -41,7 +41,8 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 - **Seats are capped at the match size** (both teams' slots: 3v3 = 6, 5v5 = 10, 7v7 = 14 players, host included; #54). A joiner beyond that is turned away and their screen shows `COULDN'T JOIN THE MATCH` with the reason (`Lobby full: 3v3 seats 6 players`). Nobody waits in a lobby they can never play from. Spectators (**WATCH**, #868) take no seat: up to four watch a direct-hosted lobby on top of the full match size.
 - **The host can't shrink the match below the players already present.** Pressing 3/5 or M (Chaosball is 3v3) with too many players is refused, and the host lobby shows why (`Can't switch to 3v3: 7 players here, 6 seats. Someone has to leave first.`). Nobody is kicked. Growing the match is always allowed.
 - **Mismatched builds are turned away (#165).** Every client says which protocol version it speaks before the host seats it. If the host runs a different version, the joiner's screen shows `COULDN'T JOIN THE MATCH` and `Update Crater Bowl to play online (server is v2, you have v1)` (or, when the joiner is the newer one, `This server runs an older Crater Bowl …`). A build from before this check is turned away after 5 s with `… you have an older build`. The other way round, a host from before this check is turned away by the joiner: `This server runs an older Crater Bowl (server is an older build, you have v3)` (#224), as soon as its lobby state arrives rather than at kickoff (#317). Queueing at a matchmaker on another version returns to the menu with the same reason (the footer clips it today: #221). During a rollout the matchmaker can accept the old and new versions at once (#222): each player is matched only with players on their own version, and the server browser lists only lobbies on yours. How it works and when the version is bumped: [netcode](../design/netcode.md#version-handshake-165).
-- Players who join after kickoff go straight into a free slot. With every seat taken they're turned away with `Match full: every seat is taken`. ENet allows at most 13 clients (14 humans, a full 7v7).
+- Players who join after kickoff go straight into a free slot, under the display name they picked, the same on
+  every machine (#973; before, everyone saw them as `P<number>`). With every seat taken they're turned away with `Match full: every seat is taken`. ENet allows at most 13 clients (14 humans, a full 7v7).
 
 ### Team and position online
 - Humans who didn't pick a seat (below) are seated automatically at kickoff: each joins the team with fewer humans and takes the first free slot in priority order (QB/LB, WR/CB, WR/CB, RB/S, C/DL, OL/DL, OL/S).
@@ -61,7 +62,7 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 - Online players keep their host-assigned athlete during the match, except for the public QB election below.
 - **Every machine names the seats the host's way (#916).** Name tags, quick chat and pings, the Tab ping table and
   the spectator HUD name whoever the host seated on each athlete, as the host names them (a joiner seated after
-  kickoff is `P<number>` there, as on the host), and `Bot` where nobody is. The host sends its seat table to
+  kickoff by the name they picked, #973), and `Bot` where nobody is. The host sends its seat table to
   everyone whenever a seat changes hands: at kickoff, when someone joins or leaves mid-match, after a QB election
   swap or a Shuffle, and for a new match. Before this a joiner saw its own name, or the host's, over the home QB
   and `Bot` over every other human, itself included. How: [netcode](../design/netcode.md#seat-names-916).
@@ -232,6 +233,14 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
   QB swaps), `tests/net_late_join.gd` in `net_test.sh` (a second joiner mid-match appears in the first one's table
   and drops out when it disconnects), `tests/visual/joiner_nameplates_test.gd` (`joiner-nameplates`,
   `joiner-nameplates-reseated`).
+- Display names in `hello` (#973): `Protocol.hello` (`n`), `src/net/peer_names.gd` (the host's peer -> name map),
+  `Lobby.clean_name` (the host's clean for `hello.n` and the lobby `name` action) and `main.owner_name`. Tests:
+  `tests/test_peer_names.gd` (clean: cut to 16, control and direction marks and `|` removed; empty, control-only,
+  over 120 characters, reserved and non-string names fall back; the client's hello carries its name; the host names
+  a mid-match peer and seeds a lobby entry by it and forgets it on leaving), `tests/net_late_join.gd` in
+  `net_test.sh` (two joiners after kickoff, one with a junk-laden name: the host's `owner_name` and the first
+  joiner's seat table show both real names, cleaned), `tests/visual/late_joiner_name_test.gd` (`late-joiner-names`:
+  the host's tags over two joiners seated after kickoff through its real hello path, `Rookie` and the fallback `P9`).
 - Catch reach online (#822): `Protocol.input_packet` / `sanitize_input` (`reach`), `REACH_FLAG` in the snapshot,
   `World.predict_step` and `client_predictor.gd`. Tests: `tests/test_reach_online.gd` (the wire flag, press and release
   through the host and back in its snapshots, prediction bit-identical to the host, reconcile, the passer) and

@@ -11,6 +11,8 @@ const DEFAULT_QUARTER_MINUTES := 2.5
 const MatchConfig := preload("res://src/sim/match_config.gd")
 const Roster := preload("res://src/sim/roster.gd")
 const LobbySeats := preload("res://src/net/lobby_seats.gd")   # private seat picks (#856)
+const TextChatNet := preload("res://src/net/text_chat_net.gd")
+const Settings := preload("res://src/ui/settings_store.gd")
 const ANY_ROLE := "Any"
 ## The host's [M] cycles these. "duel" is 1v1 Catching (#698, src/sim/catch_duel.gd): two players.
 const MODES := ["classic", "chaosball", "duel"]
@@ -60,11 +62,17 @@ func toggle_ready(id: int) -> bool:
 func set_name(id: int, name: String) -> bool:
 	if not players.has(id):
 		return false
-	var n := name.strip_edges().left(16)
+	var n := clean_name(name)
 	if n == "":
 		return false
 	players[id]["name"] = n
 	return true
+
+## A display name off the wire (#973: lobby `name` actions and `hello`): chat's junk filter (control, invisible
+## and direction marks, TextChatNet.clean), then the menu's own name rules (Settings.clean_name: no `|`, the
+## leaderboard's separator; 2-16 characters; not You, Bot or Host). "" when nothing usable is left.
+static func clean_name(n) -> String:
+	return Settings.clean_name(TextChatNet.clean(n))
 
 func has_position_roles() -> bool:
 	return settings["mode"] != "duel"

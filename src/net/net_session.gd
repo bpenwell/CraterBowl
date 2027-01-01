@@ -6,7 +6,6 @@ signal welcomed(athlete_id: int)
 signal spectator_started()
 signal snapshot_received(snap: Dictionary)
 signal event_received(n: String, d: Dictionary)
-signal peer_joined(peer_id: int, athlete_id: int)
 signal peer_left(peer_id: int, athlete_id: int)
 signal lobby_received(state: Dictionary)
 signal lobby_changed()
@@ -78,6 +77,7 @@ var quick_chat := preload("res://src/net/quick_chat_net.gd").new(self)   # team 
 var quality := preload("res://src/net/net_quality.gd").new(self)   # ping and loss table (#885)
 var team_ping := preload("res://src/net/ping_net.gd").new(self)   # team pings (#862)
 var text_chat := preload("res://src/net/text_chat_net.gd").new(self)     # team / all text chat (#863)
+var names := preload("res://src/net/peer_names.gd").new()   # display names from hellos (#973)
 var _routes := {"qc": quick_chat, "qc_line": quick_chat, "ping": team_ping, "ping_at": team_ping, "tc": text_chat, "tc_line": text_chat, "nq": quality}   # packet kind -> helper with receive(from, msg) (#901)
 
 func _ready() -> void:
@@ -202,7 +202,7 @@ func _send(target: int, msg: Dictionary, reliable: bool) -> void:
 ## Client: the first message on a new connection announces our protocol version (#165).
 func _say_hello() -> void:
 	if mode == Mode.CLIENT:
-		var hello := P.hello(protocol_version)
+		var hello := P.hello(protocol_version, names.mine)
 		if _watch_requested:
 			hello["watch"] = true
 		_send(1, hello, true)
@@ -226,6 +226,7 @@ func _on_hello(id: int, msg: Dictionary) -> void:
 		print("NET peer %d build %s: protocol v%s, need v%d" % [id, str(msg.get("build", "?")).left(32), str(msg.get("v", "?")).left(8), protocol_version])
 		refuse(id, why, true)
 		return
+	names.heard(id, msg)
 	var watch = msg.get("watch", false)
 	if not watch is bool:
 		refuse(id, "Invalid spectator request")
@@ -243,7 +244,7 @@ func _admit(id: int) -> void:
 		if lobby.is_full():
 			refuse(id, lobby.full_reason())
 			return
-		lobby.add(id)
+		lobby.add(id, names.name_of(id, ""))
 		lobby_changed.emit()
 		return
 	var aid: int = assign_fn.call(id)
@@ -252,7 +253,6 @@ func _admit(id: int) -> void:
 		return
 	set_assignment(id, aid)
 	_send_initial_calls(id)
-	peer_joined.emit(id, aid)
 
 ## Server: tell a peer why it can't join, then drop it. ENet's disconnect discards queued
 ## packets, so the drop waits REFUSE_GRACE (the client hangs up itself on receipt).
@@ -290,17 +290,14 @@ func move_athletes(moves: Dictionary) -> void:
 		_clear_inputs(aid)
 	_input_acks.merge(acks, true)
 
-## Server: one reliable event for one peer (#513: catching up a peer seated mid-match).
-func send_event(id: int, n: String, d: Dictionary) -> void:
-	if mode == Mode.SERVER:
-		_send(id, {"k": "ev", "n": n, "d": d}, true)
-
+## Server: one reliable `custom_call` event with the calls in effect, for a peer seated mid-match (#513).
 func _send_initial_calls(id: int) -> void:
 	if initial_calls.is_valid():
-		send_event(id, "custom_call", initial_calls.call())
+		_send(id, {"k": "ev", "n": "custom_call", "d": initial_calls.call()}, true)
 
 func _on_peer_disconnected(id: int) -> void:
 	_awaiting_hello.erase(id)
+	names.forget(id)
 	spectators.remove(id)
 	if lobby != null and lobby.players.has(id):
 		lobby.remove(id)
