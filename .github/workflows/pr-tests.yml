@@ -132,6 +132,7 @@ jobs:
         with:
           name: export-boot-logs
           path: build/export-boot/
+          include-hidden-files: true   # net_test.sh's and mm_test.sh's logs (template-net/.net-*.log, #949)
           if-no-files-found: ignore
 
   test:
