@@ -3,9 +3,13 @@ extends SceneTree
 ## a custom defense; then a bare NetSession joins mid-down. Snapshots only say "*" for a custom
 ## call, so the host must catch the joiner up with one custom_call event, and the joiner's first
 ## snapshots must resolve the same drawn play, routes and defense as the host's.
+## #916: the joiner's copy of the host's seat table (the `seats` event, cleaned as
+## components/seat_names.gd cleans it) names the host's athlete and its own; a second joiner shows
+## up in it, and drops out of it again when it disconnects mid-match.
 ## Run: godot --headless -s res://tests/net_late_join.gd -- --port=N --no-kickoff
 
 const NetSession := preload("res://src/net/net_session.gd")
+const SeatNames := preload("res://src/game/components/seat_names.gd")
 const Protocol := preload("res://src/net/protocol.gd")
 const PLAY := {"name": "Late Drawn", "kind": "pass", "formation": 1,
 	"routes": {1: [Vector2(0, 6), Vector2(5, 9)], 2: "GO"}}
@@ -17,6 +21,11 @@ var series   # the joiner's copy of the match, fed only by what came over the wi
 var calls := []   # custom_call payloads the joiner received
 var snaps_after_call := 0
 var welcomed := false
+var seats := {}   # the joiner's latest seat table (#916)
+var second        # a second joiner, seated and then gone (#916)
+var stage := 0    # 0: first joiner catching up, 1: second joiner seated, 2: second joiner gone
+var stage_f := 0
+var port_used := 0
 var ok := true
 var f := 0
 
@@ -33,8 +42,24 @@ func _physics_process(_dt: float) -> bool:
 	f += 1
 	if f == 2:
 		_host_and_call()
-	elif f > 2 and (snaps_after_call >= 2 or f > 600):
+	elif stage == 0 and f > 2 and ((snaps_after_call >= 2 and not seats.is_empty()) or f > 600):
 		_verify()
+		stage_f = f
+		stage = 1
+		second = NetSession.new()
+		root.add_child(second)
+		second.join("127.0.0.1", port_used)
+	elif stage == 1 and ((seats.size() == 3 and second.my_athlete >= 0) or f > stage_f + 600):
+		check(seats.size() == 3 and seats.get(second.my_athlete) == "P%d" % second.api.get_unique_id(),
+			"a second joiner mid-match shows up in the first one's seat table: %s" % [seats])
+		stage_f = f
+		stage = 2
+		second.peer.close()
+	elif stage == 2 and (seats.size() == 2 or f > stage_f + 600):
+		check(seats.size() == 2 and seats.has(client.my_athlete) and seats.has(main.my_id),
+			"its leaving drops it from the table again: %s" % [seats])
+		print("NET LATE JOIN " + ("PASS" if ok else "FAIL"))
+		quit(0 if ok else 1)
 	return false
 
 func _host_and_call() -> void:
@@ -42,6 +67,7 @@ func _host_and_call() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--port="):
 			port = int(a.get_slice("=", 1))
+	port_used = port
 	main._host_game(port, {"no_lobby": true})
 	var w = main.world
 	check(w.phase == w.Phase.PRESNAP and w.call_custom_play(PLAY) and w.call_custom_defense(DEFENSE),
@@ -56,7 +82,9 @@ func _host_and_call() -> void:
 	client.event_received.connect(func(n, d):
 		if n == "custom_call":   # what components/playbook_caller.gd does on a real client
 			calls.append(d)
-			Protocol.receive_custom_call(cw, d))
+			Protocol.receive_custom_call(cw, d)
+		elif n == "seats":
+			seats = SeatNames.clean(d.get("s"), cw.athletes.size()))
 	client.snapshot_received.connect(func(s):
 		Protocol.apply_snapshot(series, s)
 		if not calls.is_empty():
@@ -74,5 +102,5 @@ func _verify() -> void:
 	check(cw.route_of == w.route_of and cw.route_of.values().any(func(r): return r is PackedVector2Array),
 		"the joiner has the host's routes, the drawn one included")
 	check(cw.defense_name() == "Late Zone" and cw.defensive_call == "", "the joiner shows the custom defense: '%s'" % cw.defense_name())
-	print("NET LATE JOIN " + ("PASS" if ok else "FAIL"))
-	quit(0 if ok else 1)
+	check(seats == {main.my_id: main.player_name, client.my_athlete: "P%d" % client.api.get_unique_id()},
+		"the joiner's seat table names the host's athlete and its own: %s" % [seats])
