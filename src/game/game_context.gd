@@ -72,6 +72,10 @@ func orbit_aim(rel: Vector2) -> void:
 var taunt_wheel:   # the #139 wheel (components/stick_aim.gd picks slices with the stick)
 	get: return _main.taunt_wheel
 
+## The athletes humans drive, as the bots see them (main._step_authoritative's list).
+func humans() -> Array:
+	return [_main.controlled_id] + _main.roster.humans()
+
 func in_drill() -> bool:
 	return _main.drill != null
 

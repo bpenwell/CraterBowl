@@ -14,11 +14,12 @@ const STEPS := 10
 const METER_SIZE := Vector2(0.75, 2.3)   # m: reads from the follow camera, a bit taller than an athlete
 const METER_SIDE := 1.5    # m to the kicker's right, as the camera sees it
 const METER_LIFT := 0.35   # m from the turf to the meter's bottom edge
-## The tee sits ahead of the kicker and off to his left, like a soccer-style approach, so the
-## follow camera behind him sees the ball beside his legs instead of through them. The sim
-## kicks from his feet, so this is also how far the ball hops on the kick frame.
-const TEE_AHEAD := 1.0     # yd downfield of the kicker
-const TEE_SIDE := 0.7      # yd toward -x (screen left with the camera behind him)
+## The tee sits beside his plant (left) foot, at the line of his right foot's swing, when he
+## stands on his own spot: his run-up (components/kick_runup.gd, #477) ends there on the kick
+## tick. Off his right foot, the follow camera behind him sees the ball beside his legs instead
+## of through them. It used to stand 1 yd ahead and 0.7 yd to his left, out of his reach.
+const TEE_AHEAD := 0.15    # yd downfield of the kicker's spot
+const TEE_SIDE := -0.3     # yd toward -x (screen left with the camera behind him): negative, his right
 const TEE_HEIGHT := 0.14   # m
 const TEE_COLOR := Color(0.95, 0.42, 0.1)
 ## The ball stands on the tee, tipped back toward the kicker a little.
@@ -147,7 +148,8 @@ func _update_tee(main, w, rec: Dictionary) -> void:
 		tee.hide()
 		return
 	if ball_on_tee(w):
-		_place_tee(main.views[w.ball.holder_id].global_position)
+		var k = w.get_athlete(w.ball.holder_id)   # his spot, not his view: that runs up to it (#477)
+		_place_tee(Vector3(k.position.x, 0, -k.position.y))
 	else:
 		# Kicked: the tee stays where the ball left it for the rest of the play.
 		_place_tee(Vector3(w.kick_spot.x, 0, -w.kick_spot.y))

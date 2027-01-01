@@ -51,6 +51,7 @@ func _ready() -> void:
 	impact_dust = ImpactDust.new()
 	add_child(impact_dust)
 	ring = _ground_quad("PlayerRing", 2.2, "res://src/game/art/ring.gdshader")
+	main.add_component(preload("res://src/game/components/kick_runup.gd").new())   # #477: before the rings and tags follow him
 	main.add_component(preload("res://src/game/components/team_rings.gd").new())   # #503: every athlete
 	main.add_component(preload("res://src/game/components/nameplates.gd").new())   # #504: roster names
 	carrier_glow = _ground_quad("CarrierGlow", 1.8, "res://src/game/art/ring.gdshader")
