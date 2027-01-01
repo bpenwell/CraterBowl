@@ -2,13 +2,13 @@ extends "res://src/game/component.gd"
 ## #477: the kicker's run-up before a kickoff, a field goal or a PAT. View only, like
 ## body_spacing.gd: the sim still kicks from the kicker's own spot on the tick it always did.
 ## This draws him up to START behind that spot and brings him in, so on the kick tick he stands
-## on his own spot with his plant foot beside the ball (the tee at his right foot, kick_art.gd,
-## or his own hands on a field goal), where the swing (#424) starts.
+## on his own spot with the ball at his right foot (the tee, kick_art.gd, or his own hands on a
+## field goal), where the swing (#424) starts.
 ## When the kick comes is known for a bot: a bot-run kickoff goes when the play clock runs out,
 ## a field goal SNAP_TIME + AI_KICK_HOLD after the snap, and the run-up ends on that tick. A
-## human kicks on the press, which nothing can foresee: his kickoff run-up starts with the play
-## clock and he waits set at the ball (a field goal's ends by the time a bot would kick). A
-## press before he gets there blends the rest out over a few frames (CUT_K).
+## human kicks on the press, which nothing can foresee: his run-up starts with the kickoff's play
+## clock or the snap, as early as it can, and he waits set at the ball. A press before he gets
+## there blends the rest out over a few frames (CUT_K).
 ## Replays show the recorded swing (replay_anim.gd), not a run-up.
 
 const T := preload("res://src/sim/tuning.gd")
@@ -41,10 +41,10 @@ static func run_time(k: String) -> float:
 ## Near the kick the ticks are counted with the sim's own float steps, so the run-up lands on
 ## the kick's tick, not one early where a sum like 0.5 comes out a hair short.
 static func eta(k: String, lead_s: float, play_clock: float, bots: bool) -> float:
+	if not bots:
+		return run_time(k) - lead_s   # a human: in over run_time, then set at the ball
 	var n := 0
 	if k == "kickoff":
-		if not bots:
-			return KICKOFF_TIME - lead_s
 		if play_clock > KICKOFF_TIME + 0.1:
 			return play_clock
 		while play_clock > 0.0:
