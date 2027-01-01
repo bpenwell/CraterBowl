@@ -59,7 +59,8 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   online, because nobody's fall is drawn then.
 - Held movement, sprint and block controls on the host apply again when the host closes the replay.
 - The recorded offense selects the two-way roster's offensive and defensive body builds (#625).
-  The period in the recorded clock context also selects the team colors at each end. When either
+  The period in the recorded clock context also selects the team colors at each end. A pre-snap frame
+  takes both from the play lining up, the next one (#991), not the play before it. When either
   field is missing, the current scene supplies the corresponding builds or colors.
 - Cameras: **Broadcast** is a zoomed shot from high on the near sideline, panning with the ball. **End zone** is
   behind the offense. **Sky** looks down from above. **Player** is the normal follow camera. The view cuts into a
@@ -76,6 +77,10 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 - On the field, the blue line marks the recorded play's line of scrimmage when available (#624).
   The live first-down marker, routes, neutral-zone barrier and chains are hidden until you leave
   replay. A recording without a line of scrimmage leaves the field clear.
+- Before a snap (the saved viewer plays those frames), the recorded scorebug draws the line of scrimmage,
+  the line to gain (not on goal to go) and the neutral-zone wall where the live field had them on a Classic
+  scrimmage down (#570, `field_markers.gd` `presnap_row`). The wall has no glow near athletes and no
+  ripples, which follow the live ones. Kickoffs and files before v9 (no scorebug) show none.
 - Offline, the match is paused while you watch. Online, the host's match keeps running underneath, and your own
   input isn't sent while the replay shows.
   Its rulings, score and network messages still happen, but its banners, camera shake, fireworks, crowd roar and
@@ -98,6 +103,12 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 ### What is recorded
 - 30 frames per second (`Replay.FRAME_EVERY` = every 2nd 60 Hz tick): phase, ball x/y/z, and each athlete's
   x/y plus a flags value. Facing, score and HUD state are not recorded.
+- Pre-snap frames pose the views as live did (#570): a still lineman crouches in his stance, and so does a
+  still LB, CB or S, in the huddle and lined up. `Replay.sample()["stance"]` holds it on the snap's own
+  frame too, so an instant replay opens on the stance and the linemen rise from it. It's read from the
+  recorded phase, which every file version has, so older saves get it too. Who stood up to roam (`set_lock`)
+  isn't recorded, since the flags float is full: bots never do, and a defender a human stood up crouches in
+  the replay when he stops. Facing isn't recorded either (#209), so a replayed huddle doesn't face its middle.
 - The phase value also holds the ball (#557), in higher bits: its state, its holder, and whether a passer has it in
   both hands (`Replay.ball_state`). A replayed carrier holds the ball in the same pose as live. A replayed pass points
   along its flight and spirals at the replay's speed. `Replay.flight_trail` (`replay_trail.gd`) reads its trail from the frames, so the
@@ -272,7 +283,7 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - `tests/test_replay.gd`: capture rate, bracketing, interpolation/seek/speed, save/load size, summaries/yards/context,
     highlight tags, slow-mo + reel, frame-step/progress, old files, the block / catch / fair-catch flag bits, v2 files,
     the version check (newer refused with a reason, current / older / unstamped load, save stamps `VERSION`)
-  - `tests/test_replay_sides.gd` checks play, period and missing-data handling.
+  - `tests/test_replay_sides.gd` checks play, period and missing-data handling, and pre-snap frames (#991).
     `tests/visual/replay_sides_test.gd` captures the recorded and live ends after a turnover.
   - `tests/visual/replay_newer_version_test.gd`: the list shows each file's version with the newer one greyed and tagged
     (capture `replay-list-versions`), and picking it stays on the menu with the reason (capture
@@ -318,6 +329,9 @@ post-game overview or the command line. Online skip votes, a free camera and cli
     `replay_tail_host` (no tail for a play that ends while the host watches a replay) and `replay_fall_reconfigure`
     (a reconfigure or a new replay mid-fall: his next fall records into the new replay, #889)
   - `tests/visual/replay_arms_test.gd`: replayed views run, not the live sim's clips
+  - `tests/test_replay_presnap.gd` (a real down with huddles: the stance in the huddle, lined up and on the snap's
+    frame, then standing; the recorded pre-snap lines) and `tests/visual/replay_presnap_test.gd`: captures
+    `replay-snap-stance` (V paused at the snap), `replay-presnap-huddle` and `replay-presnap-lineup` (the saved viewer)
   - `tests/visual/replay_handoff_test.gd` and the `replay_pose_handoff` flow segment: a prone diver and a live taunt
     across V open and close (no blend, prone again, bubble hidden then back, no jog on the spot): captures
     `replay-handoff-open`, `replay-handoff-live`
