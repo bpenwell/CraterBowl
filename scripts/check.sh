@@ -33,6 +33,7 @@ step() {
   fi
 }
 step lint ./scripts/lint.sh
+step lint-git bash tests/lint_git_test.sh
 step unit ./scripts/test.sh
 step perf-context bash tests/perf_failure_context_test.sh
 step perf ./scripts/perf.sh

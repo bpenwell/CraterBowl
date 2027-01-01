@@ -25,6 +25,10 @@ if [ -n "$hits" ]; then echo "$hits"; echo "LINT FAIL: create meshes/materials v
 # Perf rule 2: the sim stays engine-free (no nodes/scenes/rendering) so it is testable, deterministic and server-safe.
 hits=$(grep -nE "extends Node|get_tree\(\)|RenderingServer|Input\.|OS\.get_ticks|Time\.get_ticks|randf\(|randi\(" src/sim/*.gd || true)
 if [ -n "$hits" ]; then echo "$hits"; echo "LINT FAIL: src/sim must be pure RefCounted, deterministic, no engine/time/random calls"; fail=1; fi
+# Rules 3-5 read git. Under WSL a Git for Windows worktree needs scripts/git_env.sh; if git still
+# can't read the checkout, fail rather than pass rules that never ran (#960).
+. scripts/git_env.sh
+git_env "LINT FAIL" || fail=1
 # Rule 3: file-size ratchet. Big shared files are where merge conflicts come from (scripts/size_budget.txt).
 bash scripts/size_check.sh || fail=1
 # Rule 4: .import files are committed (#260). The --import above writes one for every asset, so an
