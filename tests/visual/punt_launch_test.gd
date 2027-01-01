@@ -32,6 +32,7 @@ func _run() -> void:
 ## kicker's own spot on the kick frame (kicking.md, #68).
 func _kickoff(game, team: int) -> void:
 	var w = game.world
+	game.series.tick(game.series.TOSS_REVEAL)   # #950: land the coin first; picks wait for it
 	check(game.series.choose_toss(team, "kick"), "we pick KICK")
 	var k = w.kicker()
 	game.set_controlled(k.id)
