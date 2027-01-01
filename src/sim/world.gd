@@ -1121,8 +1121,8 @@ func step(inputs: Dictionary, dt: float) -> void:
 	if phase == Phase.LIVE:
 		Tackling.check_trips(self)
 	preload("res://src/sim/press.gd").step(self, inputs, dt)   # DB press / jam (#35)
-	if phase == Phase.LIVE and is_chaos():
-		BallFlight.step_pass_clock(self, dt)
+	if phase == Phase.LIVE:
+		BallFlight.step_pass_clock(self, dt)   # Chaosball's pass clock, 3v3's throw clock (#956)
 	if phase == Phase.LIVE:
 		var rc := carrier()
 		if rc != null and rc.team == offense_team and rc.position.y > los_y:
