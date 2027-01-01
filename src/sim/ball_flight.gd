@@ -11,6 +11,8 @@ const Athlete := preload("res://src/sim/athlete.gd")
 const Ball := preload("res://src/sim/ball.gd")
 const Kicking := preload("res://src/sim/kicking.gd")
 
+const THROW_CLOCK_SHOWN := 3.0   # s: the HUD counts down the 3v3 throw clock's last seconds (#956)
+
 ## Keep the held ball on its carrier, or on the spot while they huddle.
 static func sync_held(w, waiting_at_spot: bool) -> void:
 	var ball: Ball = w.ball
@@ -217,12 +219,18 @@ static func _try_catch_chaos(w) -> bool:
 	w.event.emit("interception" if swing else "catch", {"by": best.id, "at": bp, "team": best.team})
 	return true
 
-## Chaosball pass clock: the ball explodes in a hogger's hands.
+## The pass clocks. Chaosball: the ball explodes in a hogger's hands. 3v3 Classic (#956): with no
+## linemen nothing rushes, so an idle QB held a live play (and the match) forever; at THROW_CLOCK
+## he is sacked where he stands, a tackle with no tackler (as a kneel is). hold_t is on the wire.
 static func step_pass_clock(w, dt: float) -> void:
 	var c: Athlete = w.carrier()
-	if c == null:
+	if c == null or not (w.is_chaos() or throw_clock_runs(w)):
 		return
 	w.hold_t += dt
+	if not w.is_chaos():
+		if w.hold_t >= T.THROW_CLOCK:
+			w._whistle("tackle", {"by": -1, "carrier": c.id, "team": c.team, "throw_clock": true})
+		return
 	if w.hold_t >= T.PASS_CLOCK:
 		var spot := c.position
 		w.dead_ball_spot = spot
@@ -232,6 +240,20 @@ static func step_pass_clock(w, dt: float) -> void:
 		var data := {"carrier": c.id, "spot": spot, "team": c.team}
 		w.event.emit("explode", data)
 		w.event.emit("whistle", data)
+
+## 3v3 Classic scrimmage down: the offense's QB has the ball behind the line, before any pass or run.
+static func throw_clock_runs(w) -> bool:
+	var c: Athlete = w.carrier()
+	return c != null and w.athletes.size() == 6 and c.role == Athlete.Role.QB and c.team == w.offense_team \
+		and c.position.y <= w.los_y and w.blocking_zone_active()
+
+## Seconds left on the HUD's pass clock (Chaosball) or throw clock (3v3, its last THROW_CLOCK_SHOWN s
+## only: a warning, not clutter on every pass), -1 while it's hidden.
+static func pass_clock_left(w) -> float:
+	if w.is_chaos():
+		return maxf(0.0, T.PASS_CLOCK - w.hold_t)
+	var left: float = T.THROW_CLOCK - w.hold_t
+	return maxf(0.0, left) if left <= THROW_CLOCK_SHOWN and throw_clock_runs(w) else -1.0
 
 static func step_loose(w, dt: float) -> void:
 	var ball: Ball = w.ball

@@ -9,6 +9,7 @@ const World := preload("res://src/sim/world.gd")
 
 var _main
 var qb_election   # components/qb_election.gd (#857), set by main._ready (keeps main.gd under its size budget)
+var seat_names    # components/seat_names.gd (#916): the host's seat table, which main.owner_name reads on a client
 
 func _init(main) -> void:
 	_main = main
