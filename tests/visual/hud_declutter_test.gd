@@ -81,6 +81,7 @@ func _run() -> void:
 
 	# Kickoff, you kick: no KICKOFF chip; the kick hint stays (only place you learn J / click).
 	series.start_match(1 - mine, false)
+	series.tick(series.TOSS_REVEAL)   # #950: land the coin first; picks wait for it
 	series.choose_toss(series.toss_winner, "receive")   # #129: bots pick after the coin lands; skip ahead
 	game.set_controlled(game.my_id)
 	await _refresh()
@@ -91,6 +92,7 @@ func _run() -> void:
 
 	# Kickoff, you return: nothing to do yet, so no pill.
 	series.start_match(mine, false)
+	series.tick(series.TOSS_REVEAL)   # #950: land the coin first; picks wait for it
 	series.choose_toss(series.toss_winner, "receive")
 	game.set_controlled(game.my_id)
 	await _refresh()
