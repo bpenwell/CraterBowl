@@ -54,7 +54,7 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
   The lobby state carries the count (#898): `Spectators` keeps `lobby.watchers` at the places taken
   (waiting or live) on admission and disconnect, and both emit `lobby_changed`, so every player and
   viewer gets a fresh `lobby` state and its screen reads `Watching: N/4`. A queue lobby (`expected > 0`)
-  takes no viewers and sends `watchers = -1`, which hides the count. Added in protocol 55.
+  takes no viewers and sends `watchers = -1`, which hides the count. Added in protocol 61.
   The game joins as a viewer from the menu's WATCH or `--join=CODE --watch` (#868): `main._join_game`
   passes the flag to `join()`, `in_lobby()` holds until `watching`, `spectator_started` runs
   `adopt_host_rules()` (the host's size and rules, as a seat's `welcome` does), and `main.spectating()`
