@@ -1,6 +1,6 @@
 extends SceneTree
 ## #152 net test, host side (scripts/net_test.sh, with tests/net_hurry_up_client.gd): a private 3v3
-## Classic lobby where the host's P turns the hurry-up preset on. In the match the host's QB snaps and
+## Classic lobby where the host's U turns the hurry-up preset on. In the match the host's QB snaps and
 ## is whistled down in bounds (an ordinary dead ball: the next down lines up HURRY_UP_NEXT_PLAY_DELAY
 ## later with PLAY :12), then snaps again and is whistled out of bounds (NEXT_PLAY_DELAY, PLAY :20).
 ## The client checks it sees the same preset, clocks and transitions. Prints "NET HURRY HOST PASS"
@@ -23,7 +23,7 @@ func _physics_process(_dt: float) -> bool:
 		return false
 	if main.in_lobby():
 		if not main.lobby.settings["hurry_up"]:
-			_key(KEY_P)
+			_key(KEY_U)
 			print("NET HURRY host lobby: %s" % main.lobby.summary())
 		return false
 	var w = main.world

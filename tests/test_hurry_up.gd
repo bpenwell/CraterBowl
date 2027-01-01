@@ -157,9 +157,9 @@ func test_lobby_setting_is_the_private_classic_hosts() -> void:
 	host.set_ready(2, true)
 	assert_true(not host.set_setting(2, "hurry_up", true), "only the host")
 	assert_true(not host.set_setting(1, "hurry_up", "yes"), "a bool")
-	assert_true(LobbyControls.apply(host, 1, KEY_P) and host.settings["hurry_up"], "the host's P turns it on")
+	assert_true(LobbyControls.apply(host, 1, KEY_U) and host.settings["hurry_up"], "the host's U turns it on")
 	assert_true(not host.players[2]["ready"], "a settings change un-readies the others")
-	assert_true(host.summary().contains("Hurry-up on") and LobbyControls.hint(host).contains("[P] hurry-up"), host.summary())
+	assert_true(host.summary().contains("Hurry-up on") and LobbyControls.hint(host).contains("[U] hurry-up"), host.summary())
 	var client := Lobby.new()
 	client.from_dict(host.to_dict())
 	assert_true(client.settings["hurry_up"] and client.summary().contains("Hurry-up on"), "the client sees the host's preset")
@@ -170,12 +170,12 @@ func test_lobby_setting_is_the_private_classic_hosts() -> void:
 	var queue := Lobby.new()
 	queue.expected = 2
 	assert_true(not queue.set_setting(1, "hurry_up", true), "queue rules stay fixed")
-	assert_true(not LobbyControls.hint(queue).contains("[P]"))
+	assert_true(not LobbyControls.hint(queue).contains("[U]"))
 	for mode in ["chaosball", "duel"]:
 		var other := Lobby.new()
 		other.add(1, "Host")
 		assert_true(other.set_setting(1, "mode", mode) and not other.set_setting(1, "hurry_up", true), "%s has no hurry-up" % mode)
-		assert_true(not other.summary().contains("Hurry-up") and not LobbyControls.hint(other).contains("[P]"), other.summary())
+		assert_true(not other.summary().contains("Hurry-up") and not LobbyControls.hint(other).contains("[U]"), other.summary())
 
 func test_kickoff_applies_the_lobby_setting() -> void:
 	var m := _match(false)

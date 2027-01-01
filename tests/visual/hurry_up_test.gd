@@ -1,5 +1,5 @@
 extends "res://tests/visual/harness.gd"
-## #152: the private host's P turns the hurry-up preset on (the lobby shows it), and after an
+## #152: the private host's U turns the hurry-up preset on (the lobby shows it), and after an
 ## ordinary in-bounds tackle the next down lines up with the play-call menu up and PLAY :12 on the
 ## scorebug. Physics is frozen the tick the down lines up, so the clock reads exactly 12.
 
@@ -18,11 +18,11 @@ func _run() -> void:
 	check(game.is_server() and game.in_lobby(), "private lobby opened")
 	game.lobby.code = "3Z000-02QE0"   # fixed display text for the capture
 	_key(game, KEY_3)   # 3v3: the QB holds the ball, so Space goes straight to a live play
-	_key(game, KEY_P)
+	_key(game, KEY_U)
 	for frame in 8:
 		await process_frame
-	check(game.lobby.settings.get("hurry_up", false) and game.hud.text.contains("Hurry-up on") and game.hud.text.contains("[P] hurry-up"),
-		"P turns the preset on in the private lobby and the HUD shows it")
+	check(game.lobby.settings.get("hurry_up", false) and game.hud.text.contains("Hurry-up on") and game.hud.text.contains("[U] hurry-up"),
+		"U turns the preset on in the private lobby and the HUD shows it")
 	await capture("hurry-up-host-lobby")
 
 	game.lobby.expected = 1   # let this single rendered player start the test match

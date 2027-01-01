@@ -39,7 +39,7 @@ func _physics_process(_dt: float) -> bool:
 		check(false, "both downs lined up within %d frames (saw %s)" % [LIMIT, str(seen)])
 		_finish()
 	elif main.in_lobby():
-		if not readied and main.lobby.settings.get("hurry_up", false):   # the host's P arrived
+		if not readied and main.lobby.settings.get("hurry_up", false):   # the host's U arrived
 			readied = true
 			check(main.lobby.summary().contains("Hurry-up on"), "the lobby shows the host's preset: %s" % main.lobby.summary())
 			main.lobby_key(KEY_ENTER)

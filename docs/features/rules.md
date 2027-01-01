@@ -55,7 +55,7 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
   balls, the coin toss (its own `TOSS_WINDOW`) and its cutscene's fade back (`TOSS_OUTRO`, #129), FINAL. A timeout or the one-minute warning restarts it (a fresh huddle
   for bots). Clients show the same value: it is computed by `Match.play_clock_shown()` from snapshot state only.
 - Next play starts `NEXT_PLAY_DELAY` (2.0 s) after the whistle; Enter skips the wait (offline or host only; it was R before #138).
-- **Hurry-up preset** (#152, `src/sim/hurry_up.gd`): a private Classic host can press **P** in the lobby
+- **Hurry-up preset** (#152, `src/sim/hurry_up.gd`): a private Classic host can press **U** in the lobby
   ([online](online.md#private-lobby-in-the-match-scene-text-hud)). Off by default. With it on, an **ordinary
   in-bounds dead ball** lines the next down up after `HURRY_UP_NEXT_PLAY_DELAY` (1.0 s) with a
   `HURRY_UP_PLAY_CLOCK` (12 s) play clock, so the scorebug reads `PLAY :12`. An ordinary dead ball is the offense's

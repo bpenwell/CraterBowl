@@ -37,7 +37,7 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
   pass marker (`Lobby.settings["opponent_names"]`, `Protocol.VERSION` 28 → 29), and a host without it reads as on.
   The on-field tags (#504) read it through `GameContext.shows_name(id)`. Streamer mode (#25) will hide
   opponents' names locally in the same function.
-- The host can press **P** for the **hurry-up** preset in a private Classic lobby (#152). Off by default; the lobby shows
+- The host can press **U** for the **hurry-up** preset in a private Classic lobby (#152). Off by default; the lobby shows
   `Hurry-up on/off` (Classic only, not in queue matches). With it on, the next down after an ordinary in-bounds
   tackle lines up after 1 s instead of 2 s with a 12 s play clock; the rule is in [rules](rules.md#downs-and-spotting-srcsimdownsgd-srcsimmatchgd).
   It travels in the lobby state like the mercy rule (`Lobby.settings["hurry_up"]`, `Protocol.VERSION` 56), and a

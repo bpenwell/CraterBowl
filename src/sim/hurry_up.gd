@@ -1,5 +1,5 @@
 extends RefCounted
-## #152: the private Classic hurry-up preset (Match.hurry_up, the host's [P] in the lobby). After an
+## #152: the private Classic hurry-up preset (Match.hurry_up, the host's [U] in the lobby). After an
 ## ordinary in-bounds dead ball (the offense's own runner tackled in bounds on a scrimmage down, with
 ## no flag, kick, timeout or one-minute warning, score, change of possession or period end) the next
 ## down lines up HURRY_UP_NEXT_PLAY_DELAY after the whistle with a HURRY_UP_PLAY_CLOCK play clock

@@ -157,7 +157,7 @@ grep -E "NET (DUEL|OK|FAIL)" .net-duel.log .net-host5.log
 if [ $status -ne 0 ] || ! grep -q "NET DUEL HOST PASS" .net-host5.log; then
   show_logs .net-duel.log .net-host5.log; echo "NET TEST FAIL (duel)"; exit 1
 fi
-# #152: the hurry-up preset in a private 3v3 Classic lobby: the joiner sees the host's P, then the same
+# #152: the hurry-up preset in a private 3v3 Classic lobby: the joiner sees the host's U, then the same
 # short lineup and PLAY :12 after an in-bounds tackle, and the normal ones after an out-of-bounds whistle.
 if ! listen .net-host6.log "NET host on" timeout $((60 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_hurry_up_host.gd -- --host --port=@PORT@ --size=3 --no-kickoff --start-when-ready --advertise=127.0.0.1 --profile-file="$host_profile" --leaderboard-file=user://test_net_lb.json --ranked-file=user://test_net_ranked.json; then
   echo "NET TEST FAIL (hurry-up): host never listened on $LISTEN_PORT after ${WAITED}s"; show_logs .net-host6.log; exit 1

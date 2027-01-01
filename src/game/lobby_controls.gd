@@ -32,7 +32,7 @@ static func apply(lobby: Lobby, player: int, keycode: int) -> bool:
 			return lobby.set_setting(player, "quarter_minutes", choices[i])
 		KEY_R:
 			return lobby.set_setting(player, "mercy", not lobby.settings["mercy"])
-		KEY_P:
+		KEY_U:
 			return lobby.set_setting(player, "hurry_up", not lobby.settings["hurry_up"])   # #152
 	return false
 
@@ -40,4 +40,4 @@ static func hint(lobby: Lobby) -> String:
 	var keys := "\nHost: [3/5/7] size   [M] mode   [%s] quarter length   [I] pass marker   [O] opponent names" % Controls.hint("pitch")
 	if lobby.expected == 0 and lobby.settings["mode"] != "duel":
 		keys += "   [R] mercy rule"
-	return keys + "   [P] hurry-up" if lobby.expected == 0 and lobby.settings["mode"] == "classic" else keys
+	return keys + "   [U] hurry-up" if lobby.expected == 0 and lobby.settings["mode"] == "classic" else keys
