@@ -139,8 +139,8 @@ func key(code: int) -> bool:
 func skip() -> bool:
 	if not revealed() or restored:
 		return false
-	if outro_t < 0.0 and main.series.state == Match.State.TOSS and i_won():
-		pick("receive")
+	if outro_t < 0.0 and main.series.state == Match.State.TOSS and i_won() and not pick("receive"):
+		return false   # #950: the host's sim coin lands up to SYNC_SLACK after this timeline's; it refused
 	if outro_t < 0.0:
 		outro_t = t - HOLD   # straight to the fade
 	elif t - outro_t < HOLD:

@@ -87,6 +87,7 @@ func _run() -> void:
 	series.score = [0, 0]
 
 	series.start_match(0, false)
+	series.tick(series.TOSS_REVEAL)   # #950: land the coin first; picks wait for it
 	series.choose_toss(series.toss_winner, "receive")   # #129: bots pick after the coin lands; skip ahead
 	# #331: the Q4 jump above fired a 2.4 s SWITCH ENDS banner that would outlive these few frames.
 	# A real new match starts long after it fades, so expire it rather than wait out wall time.

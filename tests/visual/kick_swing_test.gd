@@ -19,6 +19,7 @@ func _run() -> void:
 	var w = game.world
 	var mine: int = w.get_athlete(game.my_id).team
 	series.start_match(mine, true)   # seed = my team: we win the toss
+	series.tick(series.TOSS_REVEAL)   # #950: land the coin first; picks wait for it
 	check(series.choose_toss(mine, "kick"), "we pick KICK")
 	var k = w.kicker()
 	check(k != null and w.ball.is_held_by(k.id), "our kicker has the kickoff ball")

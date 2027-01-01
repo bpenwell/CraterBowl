@@ -2,7 +2,7 @@ extends "res://tests/visual/harness.gd"
 ## #129: the coin-toss cutscene before the opening kickoff. Physics is frozen and the
 ## cutscene's timeline is pinned with seek(), so every capture shows the same moment:
 ## - coin-toss-captains:     both captains at midfield with the ref (lower third up)
-## - coin-toss-coin-in-air:  the flip, coin near its apex
+## - coin-toss-coin-in-air:  the flip, coin near its apex (after 1 / 2, which pick nothing in the air, #950)
 ## - coin-toss-coin-landed:  the cut to the coin on the turf, the winner's logo face up (#235)
 ## - coin-toss-you-won:      result title + RECEIVE / KICK cards (no key hints)
 ## - coin-toss-decided:      KICK clicked with the real mouse: the pick holds, "WILL KICK"
@@ -91,7 +91,15 @@ func _run() -> void:
 	if has_cut:
 		check(ct.coin.position.y > 2.8, "coin in the air (%.2f)" % ct.coin.position.y)
 		check(not ct.title.visible, "no result before the coin lands")
+	# #950: 1 / 2 in the air pick nothing (the sim refuses), so this capture still shows the coin flying.
+	for code in [KEY_1, KEY_2]:
+		var key := InputEventKey.new()
+		key.keycode = code
+		key.pressed = true
+		game._unhandled_key_input(key)
+	check(game.series.state == game.Match.State.TOSS and game.series.toss_choice == "", "1 / 2 in the air pick nothing (#950)")
 	await capture("coin-toss-coin-in-air")
+	has_cut = has_cut and _ct() != null   # a base that takes the early pick has closed the cutscene by now
 	if has_cut:
 		await _at(ct.LAND + 0.45)
 		var face = ct.coin.get_node_or_null("Face0")
@@ -109,6 +117,7 @@ func _run() -> void:
 	await capture("coin-toss-you-won")
 	if has_cut:
 		# Click KICK with the real mouse path (GUI -> card -> toss action).
+		game.series.tick(REVEAL)   # #950: physics is off, so land the sim's coin too, or the pick is refused
 		var at: Vector2 = ct.card_rect(1).get_center()
 		for pressed in [true, false]:
 			var ev := InputEventMouseButton.new()
@@ -165,6 +174,7 @@ func _run() -> void:
 	if ct != null:
 		await _at(REVEAL + 1.0)
 		check(ct.title.text == "NEBULA WINS THE TOSS" and ct.waiting.text == "NEBULA IS CHOOSING…", "client: %s / %s" % [ct.title.text, ct.waiting.text])
+		host.tick(REVEAL)   # #950: the host's coin lands too
 		host.choose_toss(1, "kick")
 		game.net._on_packet(1, var_to_bytes(Protocol.encode_snapshot(host, 11)))
 		await _at(REVEAL + 1.2)
