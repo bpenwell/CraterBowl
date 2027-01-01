@@ -526,7 +526,7 @@ func _initialize() -> void:
 			check(main.pres.overlay.banner.visible and main.pres.overlay.banner.text == "SWITCH ENDS", "SWITCH ENDS banner (%s)" % main.pres.overlay.banner.text)],
 		# B09/C02: coin toss with the real keys -> live kickoff aimed like a pass (J) -> return
 		[9500, func(): main.opening_kickoff = true; main.toss_seed = 0; main.configure(7); kick_events.clear(); main.world.event.connect(func(n, _d): kick_events.append(n))],
-		[9502, func(): check(main.series.state == main.Match.State.TOSS and main.series.toss_winner == 0, "home won the toss"); check(main.hud.text.find("COIN TOSS: HOME wins") >= 0, "HUD offers the choice"); check(main.pres.overlay.status_l.text == "YOU WON THE TOSS" and main.pres.overlay.down_l.text == "", "toss pill names the winner, no key hints or COIN TOSS chip (#131) (%s)" % main.pres.overlay.status_l.text); _key(KEY_2)],
+		[9502, func(): check(main.series.state == main.Match.State.TOSS and main.series.toss_winner == 0, "home won the toss"); check(main.hud.text.find("COIN TOSS: HOME wins") >= 0, "HUD offers the choice"); check(main.pres.overlay.status_l.text == "YOU WON THE TOSS" and main.pres.overlay.down_l.text == "", "toss pill names the winner, no key hints or COIN TOSS chip (#131) (%s)" % main.pres.overlay.status_l.text); main.series.tick(main.Match.TOSS_REVEAL); _key(KEY_2)],   # #950: land the coin, then pick
 		[9503, func(): check(main.series.state == main.Match.State.KICKOFF and main.world.offense_team == 0, "2 key: home kicks"); check(main.world.ball.is_held_by(main.controlled_id), "you are the kicker"); main.aim_point = Vector2(main.field.width / 2.0, 92.0)],
 		# #68 (frame 9504, plus checks in 9505, 11100, 11141): the stepped meter beside your kicker
 		# follows the aim distance and is change-driven; the kickoff ball stands on a tee.
@@ -874,6 +874,7 @@ func _check_kick_return_touchdown() -> void:
 	main.opening_kickoff = true
 	main.toss_seed = 0
 	main.configure(7)
+	main.series.tick(main.Match.TOSS_REVEAL)   # #950: land the coin first; picks wait for it
 	_key(KEY_2)
 	_key(KEY_SPACE)
 	var world = main.world

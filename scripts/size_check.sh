@@ -8,6 +8,8 @@ cd "$(dirname "$0")/.."
 MAX_LINES="${MAX_LINES:-500}"
 BUDGET="${SIZE_BUDGET:-scripts/size_budget.txt}"
 fail=0
+. scripts/git_env.sh   # git under WSL in a Git for Windows worktree (#960)
+git_env "SIZE FAIL" || fail=1
 base=$(git merge-base "${SIZE_BASE:-origin/main}" HEAD 2>/dev/null || true)
 while IFS= read -r f; do
 	n=$(wc -l < "$f" | tr -d ' ')

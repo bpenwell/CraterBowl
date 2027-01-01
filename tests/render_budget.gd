@@ -33,6 +33,7 @@ func _tick() -> void:
 	_frame += 1
 	if _frame == 4:
 		# #129: the bots pick after the coin lands now; take their pick so the kick still goes at 5.
+		_main.series.tick(_main.Match.TOSS_REVEAL)   # #950: land the coin first; picks wait for it
 		_main.series.choose_toss(_main.series.toss_winner, "receive")
 	if _frame == 5:
 		_main.world.snap()
