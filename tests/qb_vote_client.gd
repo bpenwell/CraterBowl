@@ -6,6 +6,8 @@ extends SceneTree
 ## (1 cycles, 2 votes): --qb-pick=<name> in the opening round, --qb-repick=<name> at halftime.
 ## The host jumps the clock to the second half once round 1 is decided, so the halftime re-vote
 ## runs without playing a half. Prints `QB VOTE seen round N: ...` with what the panel showed.
+## #916: once seated, prints `SEATS: 0 Ann, 1 Ben, 2 Bot, ...` (main.owner_name for every athlete)
+## each time this machine's names change, so the joiner's view can be checked against the host's.
 
 const Leaderboard := preload("res://src/sim/leaderboard.gd")
 
@@ -13,6 +15,7 @@ var main
 var picks := {}       # round -> candidate name to vote for
 var voted_round := 0
 var jumped := false
+var seats_line := ""
 
 func _initialize() -> void:
 	var lb_path := ""
@@ -43,6 +46,7 @@ func _key(code: int) -> void:
 func _physics_process(_dt: float) -> bool:
 	if main == null:
 		return false
+	_print_seats()
 	var vote = main.ctx.qb_election
 	var shown: Dictionary = vote.shown
 	var r: int = shown.get("r", 0)
@@ -58,3 +62,11 @@ func _physics_process(_dt: float) -> bool:
 		jumped = true
 		main.series.clock.half = 2   # straight to halftime: the re-vote's trigger is the second half
 	return false
+
+func _print_seats() -> void:
+	if main.in_lobby() or main.world == null or (main.is_client() and main.net.my_athlete < 0):
+		return
+	var line := "SEATS: " + ", ".join(main.world.athletes.map(func(a): return "%d %s" % [a.id, main.owner_name(a.id)]))
+	if line != seats_line:
+		seats_line = line
+		print(line)

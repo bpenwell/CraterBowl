@@ -5,6 +5,8 @@
 # no joiner) runs in tests/coop_queue_flow.gd through the real menu.
 # #857: the two then share a public team, so they elect its QB (tests/qb_vote_client.gd drives
 # both): after the toss both vote Ben, who has a career QB line, then at halftime both vote Ann.
+# #916: both machines name every seat the host's way (qb_vote_client.gd prints `SEATS: ...`): the joiner
+# names itself and the host from kickoff, and follows both QB swaps.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 GODOT="${GODOT:-godot}"
@@ -34,8 +36,15 @@ settled() {
 }
 ok=0
 wait_for "$WAIT_SECS" "$MM $A $B" settled && ok=1
+# Ann hosts on athlete 0 (the QB), Ben joins on 1; round 1 swaps them, the halftime re-vote swaps them back.
+S1="SEATS: 0 Ann, 1 Ben, 2 Bot, 3 Bot, 4 Bot, 5 Bot"
+S2="SEATS: 0 Ben, 1 Ann, 2 Bot, 3 Bot, 4 Bot, 5 Bot"
+named_in_order() { awk -v a="$S1" -v b="$S2" 'BEGIN { n = 0; want[0] = a; want[1] = b; want[2] = a } $0 == want[n] { n++ } END { exit n < 3 }' "$1"; }
+both_named() { named_in_order .mmc-a.log && named_in_order .mmc-b.log; }
+named=0
+[ $ok -eq 1 ] && wait_for 20 "$A $B" both_named && named=1
 kill_tree $A $B $MM; wait $A $B $MM 2>/dev/null
-grep -hE "^MM |^QUEUE|NET match started|NET seats|NET assigned|^QB " .mmc-server.log .mmc-a.log .mmc-b.log
+grep -hE "^MM |^QUEUE|NET match started|NET seats|NET assigned|^QB |^SEATS" .mmc-server.log .mmc-a.log .mmc-b.log
 # Every process ends by kill_tree (no engine teardown), so any engine ERROR: is real (#659).
 source scripts/engine_errors.sh   # the one ERROR: matcher (#280), script errors included
 for log in $LOGS; do
@@ -60,4 +69,7 @@ grep -qE "^QB ELECTED team 0 round 1: Ben \(2 of 2 votes\)" .mmc-a.log .mmc-b.lo
 grep -qE "^QB ELECTED team 0 round 2: Ann \(2 of 2 votes\)" .mmc-a.log .mmc-b.log || fail "the halftime re-vote didn't elect Ann"
 grep -qx "QB VOTE: you now play athlete [0-9]* (QB/LB)" .mmc-b.log || fail "Ben's machine never took the QB athlete"
 grep -A1000 "you now play athlete [0-9]* (QB/LB)" .mmc-b.log | grep -qx "QB VOTE: you now play athlete [0-9]* (WR/CB)" || fail "Ben's machine didn't hand QB back at halftime"
+for log in .mmc-a.log .mmc-b.log; do
+  named_in_order "$log" || fail "$log didn't name the seats the host's way at kickoff, after round 1 and after halftime (want '$S1', '$S2', '$S1'; got: $(grep '^SEATS' "$log" | tr '\n' '|'))"
+done
 echo "MM COOP TEST PASS"

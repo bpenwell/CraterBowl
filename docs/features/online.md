@@ -59,6 +59,12 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
   A size change keeps the seats that still exist and sends the rest back to Auto. Queue matches seat by the
   matchmaker's teams and 1v1 Catching has its own roles, so neither offers seats.
 - Online players keep their host-assigned athlete during the match, except for the public QB election below.
+- **Every machine names the seats the host's way (#916).** Name tags, quick chat and pings, the Tab ping table and
+  the spectator HUD name whoever the host seated on each athlete, as the host names them (a joiner seated after
+  kickoff is `P<number>` there, as on the host), and `Bot` where nobody is. The host sends its seat table to
+  everyone whenever a seat changes hands: at kickoff, when someone joins or leaves mid-match, after a QB election
+  swap or a Shuffle, and for a new match. Before this a joiner saw its own name, or the host's, over the home QB
+  and `Bot` over every other human, itself included. How: [netcode](../design/netcode.md#seat-names-916).
   Confirmed huddle swaps (#858) build on the lobby preferences.
 
 ### Public QB election (#857)
@@ -221,6 +227,13 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
   `scripts/mm_coop_test.sh` with `tests/qb_vote_client.gd` (two queued players share team 0: both vote Ben, whose QBR
   the host reads from its leaderboard and both panels show; Ben's machine takes the QB athlete; the halftime re-vote
   puts Ann back), `tests/visual/qb_vote_test.gd` (`qb-vote-open`, `qb-vote-voted`, `qb-vote-elected`, `qb-revote-halftime`).
+- Seat names (#916): `src/game/components/seat_names.gd` (the host's change check and `seats` event, the client's
+  cleaned table) and `main.owner_name`. Tests: `tests/test_seat_names.gd` (cleaning junk ids and names, a send on
+  every owner change and only then, a client naming from the table alone), `scripts/mm_coop_test.sh` (both
+  machines print `SEATS: …` from `owner_name`: the joiner names itself and the host from kickoff and follows both
+  QB swaps), `tests/net_late_join.gd` in `net_test.sh` (a second joiner mid-match appears in the first one's table
+  and drops out when it disconnects), `tests/visual/joiner_nameplates_test.gd` (`joiner-nameplates`,
+  `joiner-nameplates-reseated`).
 - Catch reach online (#822): `Protocol.input_packet` / `sanitize_input` (`reach`), `REACH_FLAG` in the snapshot,
   `World.predict_step` and `client_predictor.gd`. Tests: `tests/test_reach_online.gd` (the wire flag, press and release
   through the host and back in its snapshots, prediction bit-identical to the host, reconcile, the passer) and
