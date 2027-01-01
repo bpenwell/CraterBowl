@@ -102,8 +102,9 @@ func start_match(seed: int, winner_has_humans: bool = true) -> void:
 func toss_elapsed() -> float:
 	return _toss_t
 
+## #950: refused while the coin is in the air (before TOSS_REVEAL), whoever asks: keys, cards, clients.
 func choose_toss(team: int, choice: String) -> bool:
-	if state != State.TOSS or team != toss_winner or not choice in ["receive", "kick"] or world.phase != World.Phase.PRESNAP:
+	if state != State.TOSS or _toss_t < TOSS_REVEAL or team != toss_winner or not choice in ["receive", "kick"] or world.phase != World.Phase.PRESNAP:
 		return false
 	toss_choice = choice
 	_toss_hold = TOSS_OUTRO

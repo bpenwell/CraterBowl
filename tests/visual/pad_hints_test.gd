@@ -64,6 +64,7 @@ func _run() -> void:
 	await _capture_still(game, ret.id, "pad-hint-fair-catch")
 	# #662: your kickoff on a pad says RT alone; the pad has no click.
 	series.start_match(1 - mine, false)
+	series.tick(series.TOSS_REVEAL)   # #950: land the coin first; picks wait for it
 	series.choose_toss(series.toss_winner, "receive")
 	game.set_controlled(game.my_id)
 	await _hud_tick()

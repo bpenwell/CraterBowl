@@ -220,7 +220,7 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
   the warning are the natural pauses, so they keep the normal timing. Incompletions and out of bounds also stop the
   game clock, so they read as stoppages and keep it too. The rule is judged on the host at the whistle from state it already has
   (last result, flags, kick, possession, timeouts). Clients get the clock in snapshots (#136), so the setting needs
-  no snapshot field, only the lobby key (`Protocol.VERSION` 56). Rejected: shortening `HUDDLE_SECONDS` or the
+  no snapshot field, only the lobby key (`Protocol.VERSION` 62). Rejected: shortening `HUDDLE_SECONDS` or the
   defense's `DEF_HUDDLE_TIME` (it would squeeze the play call, which the issue says to protect) and a separate
   hurry-up clock state (one more state for every client). Whether it stays depends on the playtest in #152.
 - **The throw clock is a rule, not a bot blitz (#956).** An idle or griefing 3v3 QB held the first snap forever

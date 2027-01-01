@@ -56,6 +56,15 @@ A checkout from before the rule keeps CRLF on disk for files git hasn't rewritte
 'assets/*.import'` clears the stale `.import` entries. To convert every file, commit your work first, then
 `git rm -rq --cached . && git reset -q --hard`.
 
+**Git rules in a Windows-made worktree under WSL (#960).** A worktree made by Git for Windows has a `.git`
+file saying `gitdir: D:/...`, which git in WSL can't follow. `lint.sh` rules 3–5 (size ratchet merge base,
+untracked `.import`, LF) used to swallow that error and pass without checking anything. Both scripts now
+source `scripts/git_env.sh`: when git can't read the checkout and `.git` names a drive-letter path, it sets
+`GIT_DIR`/`GIT_WORK_TREE` to the `wslpath -u` translation for that run. The shared `.git` file is never
+edited, so Windows git keeps working. If git still can't read the checkout, lint fails with
+`LINT FAIL: git can't read this checkout, so the git rules did not run (#960): <git's error>`.
+A plain checkout (CI, Linux, Git Bash) is left alone. `tests/lint_git_test.sh` (the gate's `lint-git` step) covers it.
+
 ## The gate tiers (`scripts/check.sh`)
 
 The gate checks that Godot is available before running lint. Set `GODOT=/path/to/godot` when using
@@ -87,6 +96,7 @@ changes `src/sim` or the wire without bumping `Protocol.VERSION` past main's, an
 | Tier | Steps | Catches |
 |---|---|---|
 | `lint` | `tools/lint.gd` compiles every `.gd` (src, tests, tools); grep rules: no default-tessellation primitive meshes in `player.gd` or `art/athlete_dress.gd`, no engine/time/random calls in `src/sim` | parse errors in files no test loads; perf anti-patterns; sim purity breaks (determinism, server safety) |
+| `lint-git` | `bash tests/lint_git_test.sh`, the real `lint.sh` (Godot stubbed) in a temp repo whose worktrees get a Windows-style `gitdir: Z:/...` pointer and a stub `wslpath` | lint's git rules (size ratchet, untracked `.import`, LF) passing without running in a Git for Windows worktree under WSL, or not failing when git can't read the checkout (#960) |
 | `unit` | `tests/test_*.gd` via `tests/run_tests.gd` | rule/sim regressions. Includes `test_determinism.gd` (two 7v7 and Chaosball bot games stay bit-identical) and `test_render_perf.gd` (view interpolation, cache sharing, low-poly primitives) |
 | `perf-context` | `bash tests/perf_failure_context_test.sh`, a stub benchmark below and above the scene budget | failed timing reports include workload and host context (#879) |
 | `perf` | `tests/render_budget.gd` (triangles, instances, shadow casters, materials, skinned meshes in the real scene: counts, so they never flake) plus `tools/bench.gd` (median per-tick CPU, object growth) | order-of-magnitude slowdowns, per-frame allocation leaks. Budgets: `docs/optimization/README.md` §4 |
