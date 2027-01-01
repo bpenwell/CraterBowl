@@ -42,7 +42,7 @@ func _run() -> void:
 	camera.look_at(Vector3(center, 0.0, -55.0))
 	camera.make_current()
 
-	# A joiner: welcomed onto `me`, the host's table in (through the real trust-boundary check),
+	# A joiner: welcomed onto `me`, the host's seat and ping tables in (through the real trust-boundary checks),
 	# and our own ENet link pinned. No peer, so step() never overwrites the numbers.
 	game._ensure_net()
 	var net = game.net
@@ -50,6 +50,7 @@ func _run() -> void:
 	net.mode = NetSession.Mode.CLIENT
 	net.my_athlete = me
 	net.host_athletes = game.world.athletes.size()
+	game._on_world_event("seats", {"s": {me: "Orion", mate: "Mia", host_aid: "Hal"}})   # the host's seat table (#916)
 	var q = net.quality
 	q.receive(1, {"k": "nq", "q": {host_aid: [0, 0, 0], me: [182, 12, 4], mate: [214, 9, 0]}})
 	q.mine = [176, 14, 4]

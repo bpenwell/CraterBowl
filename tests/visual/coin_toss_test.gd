@@ -160,6 +160,7 @@ func _run() -> void:
 	game.net.host_size = game.match_size
 	game.net.mode = NetSession.Mode.CLIENT
 	game.net.my_athlete = game.my_id
+	game._on_world_event("seats", {"s": {game.my_id: game.player_name}})   # the host's seat table (#916)
 	game.net.snapshot_received.connect(game._on_snapshot)
 	var hw := World.new()
 	Roster.new().build(hw, game.match_size)
