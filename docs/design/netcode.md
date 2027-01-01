@@ -106,7 +106,8 @@ A peer still in `_awaiting_hello` or being refused hears neither.
 and to live viewers with an empty `ack`.
 Live viewers receive the same match events through the admitted-peer path.
 The host re-broadcasts every world event from `main.gd:_on_world_event`, plus match-level `looks`,
-`ranked`, `awards`, `summary`, and the rematch vote's `rematch_vote` / `rematch` (below).
+`ranked`, `awards`, `summary`, the rematch vote's `rematch_vote` / `rematch` (below) and the seat table `seats`
+([Seat names](#seat-names-916)).
 A sack is a `tackle` event with `sack: true` (#911, protocol 49): clients read the host's flag for the HUD line,
 the cues and the replay tag instead of judging it themselves.
 
@@ -343,8 +344,8 @@ marks removed, trimmed, dropped when empty or over 120 characters) and caps each
 `peer_athlete`. `src/game/components/text_chat.gd` routes it: a host-muted sender's line is dropped; otherwise
 `tc_line` goes to every seated peer on the sender's team (team line) or to every seated peer (all line), the
 sender included as the echo, and to the host's own log when the host qualifies. The host's own lines skip the
-packet and take the same route. `tc_line` carries the display name the host resolved (`n`) because a client's
-roster only knows its own seat. Clients clean `t` and `n` again. Mutes key on that lower-cased name: the host
+packet and take the same route. `tc_line` carries the display name the host resolved (`n`), so a line names its sender even before the
+client's seat table ([Seat names](#seat-names-916)) arrives. Clients clean `t` and `n` again. Mutes key on that lower-cased name: the host
 mute lives on the host, a local mute only filters the receiving client's log. The two packet types advance
 `Protocol.VERSION` to 45.
 
@@ -395,6 +396,26 @@ cost (`World.predict_step` takes `reach`, and `client_predictor.gd` stores it wi
 replays the held reach). Snapshots don't say who threw, so `main.gd` sets the client's `World.last_thrower_id` from
 the host's `throw` event (and clears it on `snap`): the passer's own held click predicts nothing, as on the host. The
 input field, the flag and the rule a client now predicts advance `Protocol.VERSION` to 48.
+
+### Seat names (#916)
+
+Only the host's roster knows who sits where: a client's roster seats nobody but the client, on the first free slot
+(`main._spawn_teams` auto-assigns it before any `welcome`), so a client that named athletes from it put its own
+name, or the host's, on athlete 0 and `Bot` on every other human. `src/game/components/seat_names.gd` replaces that
+guess with the host's answer. Each frame the host compares every roster slot's owner, and the live viewer count,
+with what it last sent (a loop over at most 14 ints, no allocation); on any change it broadcasts the event `seats`
+`{s: {athlete id: display name}}`, one entry per human seat with the host's `owner_name`, its own included. Every
+reseat path changes an owner, so none calls in: the match start, a join or a leave mid-match, the QB election's
+swap (#857), Shuffle (#695), and a rematch (`configure()` resets the record, so the new match gets a table even
+with the same seats). A viewer gets it when it arrives. Being an `ev`, it reaches seated peers, live viewers and
+lobby players, after the `welcome` it follows on the reliable channel. A client cleans the table at the trust
+boundary (`SeatNames.clean`: keys must be ints naming an athlete of its world, names go through
+`TextChatNet.clean` and are cut to 16, junk entries drop), keeps the last one and clears it on `configure()`;
+`main.owner_name` on a client reads only that table, so name tags, quick chat, pings, the Tab ping table and the
+spectator HUD show what the host shows. A seat missing from it is a bot. Why not in the snapshot: a full 7v7 table
+is about 450 bytes and changes a few times a match ([Snapshot size](#snapshot-size-645)). Why not in `welcome`:
+the others need it too, and a QB swap or Shuffle moves seats without one. The new event advances
+`Protocol.VERSION` to 54: an older client would keep its own guess.
 
 ### When to bump `Protocol.VERSION`
 
