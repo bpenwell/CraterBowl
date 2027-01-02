@@ -2,7 +2,7 @@ extends RefCounted
 ## A replayed view (player.gd): the recorded frame it shows (place), and its clip (choose): the
 ## recorded celebration and the get-up before it (#561), the dive / lying / fair-catch flags, a jump
 ## or a throw, else running by its recorded motion, pushing while the recording has it engaged in a
-## block (#374, #198). All on the replay's clock.
+## block (#374, #198), and still before the snap in the live stance (#570). All on the replay's clock.
 
 const Replay := preload("res://src/sim/replay.gd")
 const T := preload("res://src/sim/tuning.gd")
@@ -12,6 +12,7 @@ const ThrowPose := preload("res://src/game/throw_pose.gd")
 
 var cheer := {}    # his touchdown celebration, as Replay.active_moves() ({}: none)
 var rise := -1.0   # s into his recorded get-up before a celebration (#561), or -1
+var stance := false   # the frame shows the pre-snap stance (Replay.sample()["stance"], #570)
 
 ## move: his entry in Replay.active_moves() ({}: none).
 func set_move(move: Dictionary) -> void:
@@ -43,6 +44,7 @@ func place(v, p: Vector3, flags: int, smp: Dictionary, i: int) -> void:
 	v.replay_vel = Vector3(smp["vel"][i].x, 0.0, -smp["vel"][i].y) if recorded else Vector3.ZERO
 	var evasions = smp.get("evasions")
 	v.replay_evasion = evasions.get(i, Vector2.ZERO) if evasions != null else Vector2.ZERO
+	stance = smp.get("stance", false)
 	var move: Dictionary = smp["moves"].get(i, {}) if recorded else {}
 	set_move(move)
 	v._release_t = 0.0
@@ -81,7 +83,9 @@ func choose(v, spd: float) -> void:
 		v._push = (v.replay_flags & Replay.F_PUSH) != 0   # recorded with the sim speed: replay rate can't change it
 		# Driven back while pushing: backpedal, as live (facing isn't recorded; the view keeps its own).
 		var back: Vector3 = Vector3(-sin(v.rotation.y), 0.0, -cos(v.rotation.y))
-		LiveAnim.locomotion(v, spd, false, v._push and v._vel.dot(back) < 0.0)
+		# ponytail: set_lock isn't recorded (the flags float is full). Bots never break stance, so a still
+		# LB/CB/S counts as set; one a human stood up to roam crouches when he stops. Record break_stance as a move if that shows.
+		LiveAnim.locomotion(v, spd, stance, v._push and v._vel.dot(back) < 0.0, true)
 
 ## Hold clip `name` `at` s in: a looping one wraps, a one-shot holds its last frame.
 static func _seek_looped(v, name: String, at: float) -> void:

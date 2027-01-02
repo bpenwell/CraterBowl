@@ -128,6 +128,8 @@ func test_coin_toss_hides_and_holds_the_play_clock() -> void:
 	assert_eq(m.state, Match.State.TOSS)
 	assert_eq(m.play_clock_shown(), -1, "still hidden during the toss")
 	assert_near(m.clock.play_clock, Clock.PLAY_CLOCK, 0.001, "play clock doesn't run during the toss")
+	while m.toss_elapsed() < Match.TOSS_REVEAL:   # #950: picks wait for the coin to land
+		_host_tick(m, ai, humans)
 	assert_true(m.choose_toss(1, "receive"), "winner receives: team 0 (bots) kicks")
 	assert_eq(m.play_clock_shown(), int(Clock.PLAY_CLOCK), "fresh play clock for the kickoff")
 	var shown := _run_to_snap(m, ai, humans)
@@ -176,7 +178,7 @@ func test_client_shows_the_host_value_every_tick() -> void:
 	var humans := _human_on(host, 0)
 	var phases := {}
 	for i in int(12.0 / DT):
-		if host.state == Match.State.TOSS and i == int(2.0 / DT):
+		if host.state == Match.State.TOSS and i == int((Match.TOSS_REVEAL + 0.5) / DT):   # #950: after the coin lands
 			host.choose_toss(0, "kick")   # human team 0 kicks: 20 s clock, auto-kick at 0
 		if host.world.phase == World.Phase.DEAD:
 			break

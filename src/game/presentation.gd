@@ -9,6 +9,7 @@ const Stadium := preload("res://src/game/art/stadium.gd")
 const Football := preload("res://src/game/art/football.gd")
 const Overlay := preload("res://src/game/overlay.gd")
 const LosBarrier := preload("res://src/game/art/los_barrier.gd")
+const FieldMarkers := preload("res://src/game/components/field_markers.gd")
 const FieldArt := preload("res://src/game/art/field_art.gd")
 const ImpactDust := preload("res://src/game/art/impact_dust.gd")
 const KickArt := preload("res://src/game/kick_art.gd")
@@ -243,7 +244,7 @@ func _process(delta: float) -> void:
 	_update_rings(w)
 	_update_chains()
 	if barrier:
-		barrier.update(w, delta, main.my_id, main.replay_active)
+		barrier.update(w, delta, main.my_id, main.replay_active, FieldMarkers.presnap_los(main.replay) if main.replay_active else INF)
 	excite = maxf(0.0, excite - delta * 0.18)
 	if stadium:
 		stadium.set_excitement(excite)
