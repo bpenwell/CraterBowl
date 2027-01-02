@@ -3,8 +3,8 @@ extends "res://tests/visual/harness.gd"
 ## disabled with the reason under the queue row, and pressing it puts the reason in the footer
 ## instead of queueing. Unlocked, the button is live again and the Leaderboard tab (and the profile
 ## chip's text) show the placement label from this install's own ranked record (#969: read by install
-## id, not display name). The chip's text runs off a 1280 px window, a top-bar overflow older than
-## this (#982), so the capture shows the Leaderboard tab, where the whole label fits.
+## id, not display name). The capture shows the Leaderboard tab; the top bar's chip fitting 1280 px
+## with this label is menu_top_bar_test.gd's (#982).
 
 const Cosmetics := preload("res://src/sim/cosmetics.gd")
 const Ranked := preload("res://src/sim/ranked.gd")
