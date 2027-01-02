@@ -61,16 +61,18 @@ static func choose(v, spd: float) -> void:
 		return
 	var presnap: bool = v.world != null and int(v.world.phase) == 0
 	# Driven back while facing the blocker: the jog runs in reverse, a backpedal.
-	locomotion(v, spd, presnap, v._push and athlete.velocity.dot(v._to_foe()) < 0.0)
+	locomotion(v, spd, presnap, v._push and athlete.velocity.dot(v._to_foe()) < 0.0, athlete.set_lock)
 
 ## The label tracks the call through the whistle. Once the hands start going to the
 ## ball, let the regular catch pose take over from the wave.
 static func waving_fair_catch(v, spd: float) -> bool:
 	return spd < 1.5 and (v.pose == null or v.pose.catch_weight < 0.05)
 
-static func locomotion(v, spd: float, presnap: bool, backward := false) -> void:
+## presnap: still, a lineman crouches in his stance, and so does a LB/CB/S who is `set_lock`ed (in the
+## huddle too). A replay passes its recorded phase (#570).
+static func locomotion(v, spd: float, presnap: bool, backward: bool, set_lock: bool) -> void:
 	if spd < 0.5:
-		if presnap and (v._role in v.LINEMEN or (v._role in ["LB", "CB", "S"] and v.athlete.set_lock)):
+		if presnap and (v._role in v.LINEMEN or (v._role in ["LB", "CB", "S"] and set_lock)):
 			v._play("Crouch_Idle")   # a set LB/CB/S crouches ready, a roamer stands (#427, was Idle_Shield)
 		else:
 			v._play("Idle")
