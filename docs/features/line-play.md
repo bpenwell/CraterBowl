@@ -307,7 +307,8 @@ the whole `bot_stats` output matches main byte for byte at both sizes and kickof
   of two games per row.
 - In `tests/test_bot_difficulty.gd`'s 7v7 series (32 shootouts per matchup) Hard got better against both levels:
   Hard v Normal 10-8 (+3) on main to 11-8 (+9), Hard v Easy 18-5 (+69) to 18-5 (+72); Normal v Easy stays 13-9 (+21).
-  The gap to the 2026-12-13 Hard v Normal edge is still #951's.
+  The rest of the gap to the 2026-12-13 edge came from #839's jukes and is closed through the QB (#951,
+  [bots.md](bots.md#difficulty-264)): Hard v Normal 17-5 (+54) on 2026-12-30.
 
 ### Bot rusher jukes, all-bot numbers (#839)
 `tools/bot_stats.gd`, 12-minute all-bot games at Easy, Normal and Hard, both kickoffs: 6 games per size, summed.
@@ -334,6 +335,11 @@ the whole `bot_stats` output matches main byte for byte at both sizes and kickof
   Hard), 7v7 Slants vs Cover 2 kept 6 of 9 catches with 8 picks, and the full bot game failed `fumbles rare`.
   Leaving his rush alone between jukes cut that to 7 failing tests; the straight first contact to none. In the
   12-minute games, (1) alone gave 10.98 and 9.32 yards/play and only 19 and 59 pancakes.
+- Found later (#951): the jukes took most of Hard's edge over Normal in `tests/test_bot_difficulty.gd`'s 7v7 series
+  (14-4 +48 to 10-8 +3 at this merge). A juking rusher works across his blocker instead of at the QB, so bot QBs
+  are pressured less (on `7800dc3e`, Hard's throws under a rusher inside 3 yd fell from 16 to 5 in 32 drives against Normal) and
+  throw at the read time, which picks off 7v7 Curls against Cover 2. The fix is a Hard QB read, not a juke change:
+  [bots.md](bots.md#design-decisions).
 
 ### Bot linemen in the pass's flight, all-bot numbers (#938)
 `tools/bot_stats.gd`, 12-minute all-bot games at Easy, Normal and Hard, both kickoffs: 6 games per size, summed.

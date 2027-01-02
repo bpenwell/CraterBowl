@@ -89,6 +89,9 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   start it 0.75 s earlier and throw at 0.95 power (#755, #767).
   Against built-in Cover 1 in 3v3 Classic, Normal QBs throw Mesh at 0.95 power. On Slants they wait up
   to one more second to start the read, with the existing early release under pressure (#761).
+  In 7v7 Classic Curls against the built-in Cover 2, a Hard QB starts his read 1.25 s earlier
+  (`curls_read`, #951) and hits the receiver on his stem, before the flat defender sits under the curl.
+  Easy and Normal keep their read time, which still feeds that defender (#988).
 - **QB (run call):** hands off to the RB within `AI_HANDOFF_WINDOW` (1.5 s); linemen block toward the called lane.
 - **Receivers:** run their route paths, steer around a defender in the lane, settle at the end of comeback routes.
 - **Linemen:** pass-protect against the nearest free rusher within `PROTECTION_RANGE` (8 yd). One engaged in a
@@ -168,6 +171,7 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 | `read_delay` (decision timing) | +0.5 s | 0 | −0.3 s | QB read time and `AI_QB_MAX_HOLD` |
 | `throw_miss` (accuracy) | up to 2.5 yd | 0 | 0 | deterministic miss on the QB's lead spot (hashed from LOS + release time) |
 | `pass_power` (accuracy) | 0.65 | 0.65 | 0.75 | bot pass velocity: less time for the defense to close |
+| `curls_read` (zone read, #951) | 0 | 0 | 1.25 s | how much earlier the QB starts his 7v7 Curls read against the built-in Cover 2 |
 | `cover_reaction` / `cover_trail` (coverage) | 0.5 s / 1.8 yd | 0.25 / 0.8 | 0.1 / 0.3 | man coverage lag and cushion |
 | `zone_squeeze` (coverage) | 0 | 0 | 0.2 | zone landmark shaded 20 % toward the nearest receiver within 8 yd |
 | `chasers` (coverage) | 1 | 2 | 2 | defenders per side who break on a thrown ball |
@@ -197,6 +201,16 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   opening on offense. Varying the opening puts more of the playbook under test. On 2026-12-13 (Linux,
   Godot 4.3 headless), Hard v Easy went 17–3 (+72), Hard v Normal 14–5 (+48), and Normal v Easy 12–5 (+36).
   Every ordering still held when any one situation was dropped from all three matchups.
+- **Where Hard's edge went and came back (#951).** The same series (WSL, Godot 4.3 headless) on every merge since
+  that run that touched `src/sim`: Hard v Normal stayed 14-3 to 14-5 (+42 to +54) through #840's contact reads and fell
+  at #839's rusher jukes (`00b4591f`): 14-4 (+48) to 10-8 (+3); #952's lean made it 11-8 (+9) and #938's OL in the
+  pass's flight 13-7 (+24, `7800dc3e`). Jukes send a rusher across his blocker instead of at the QB, so bot QBs are
+  pressured less: in the 32 Hard-offense drives against Normal, throws with a rusher inside 3 yd fell from 16 to 5 when
+  Normal's rushers juke. Those quick throws had bailed the QB out of 7v7 Curls against Cover 2, where a throw at the
+  read time lands on the flat defender (before #951 no level completed one there; Easy and Normal still don't, #988): with the jukes, 9 of Hard's 13 picks
+  were curls into Cover 2. Turning every level's jukes off gave back 14-5 (+42). Hard's `curls_read` throws the curl
+  before that defender settles. On 2026-12-30 (`7800dc3e` against #951): Hard v Easy 17-6 (+63) to 19-6
+  (+66), Hard v Normal 13-7 (+24) to 17-5 (+54); Normal v Easy stays 13-9 (+21), shootout for shootout.
 - Hard's edge comes mostly from offense at 5v5 and 3v3: `zone_squeeze` barely moves those fields (#490 notes a 3v3 bot INT problem).
 
 ### Chaosball
@@ -204,6 +218,21 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   has less than `AI_PASS_CLOCK_MARGIN` (1.2 s) left. See [chaosball.md](chaosball.md).
 
 ## Design decisions
+- **Hard's Curls read against Cover 2 (#951).** Hard's edge comes back through the QB, not the line. In
+  the 7v7 series on `7800dc3e`, Normal's jukes cost Hard's offense 33 points (126 with them off, 93 on) while
+  Hard's own juke rate barely moved Normal's offense, and the points went on curls picked at the read time.
+  In 20 single Curls snaps against a Normal Cover 2, Hard went from 0 catches and 18 picks to 16 catches and
+  1 pick at 1.25 s (1.0 s: 11 / 2; 1.5 s: 20 / 0); `tests/test_7v7_curls.gd` (Hard v Hard) goes from 0 / 0
+  to 15 / 2. Series Hard v Normal by advance: 0.75 s 14-7 (+30), 1.0 s 15-6 (+39), 1.1 s 16-5 (+48),
+  1.25 s 17-5 (+54), 1.4 s 17-5 (+54), 1.5 s 16-7 (+42); Hard v Easy stayed +63 to +72. 1.25 s sits in the
+  middle of that plateau; Hard's offense scores 123 again. 12-minute all-bot games (`tools/bot_stats.gd`, both
+  kickoffs, 2026-12-30) at Easy and Normal, and at Hard in 5v5, match `7800dc3e` byte for byte; Hard v Hard
+  7v7 went from 74 catches, 27 picks and 104 points to 86, 25 and 127.
+  What didn't work, on `a4a0c487` (Hard v Normal +9 there): Hard's `juke_rate` at 0 / 35 / 55 gave −3 / +15 / +6;
+  Hard blocker mirrors at Normal's or Easy's values, never or always gave +9 to +15; Hard `read_delay` −0.2
+  to −0.8 gave 0 to +18 and cost Hard v Easy up to 57 points; `pass_power` 0.85 gave +15. On `7800dc3e`
+  (+24): ranking clear early lanes, or whole-arc lanes, on every Hard 7v7 read gave +21 to +30; the early-lane one left
+  Hard's picks at 13, because the flat defender breaks on the ball after the release.
 - **7v7 Slants against Cover 3 (#755).** A timing-only advance cut picks but still missed most crossing
   receivers. A faster throw reaches the other side of the wide formation sooner. At the same 0.75 s
   advance and 0.95 power, ranking clear lanes raised Normal completions from 8 to 11 and cut picks
@@ -323,7 +352,8 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 - `tools/bot_stats.gd`, `tools/play_stats.gd` — all-bot outcome stats. `bot_stats.gd -- --minutes=12 --size=5 --level=hard
   --jam=1 --release=0` sets the field, the level and the press knobs (#35), `--reach=0` turns bot reach off (#823), and it prints a `RAW` line of counts to sum across runs
   (blocks, sacks and pancakes too; the `events` line has the contact-read mix as `read_TIE`, `read_BEAT`…, #840).
-- Tests: `tests/test_bot_difficulty.gd` (profiles, Normal bit-identical, win-rate ordering),
+- Tests: `tests/test_bot_difficulty.gd` (profiles, Normal bit-identical, win-rate ordering; Hard wins at least twice as often as Normal, #951),
+  `tests/test_7v7_curls.gd` (Hard's `curls_read` against Cover 2; Easy and Normal samples pinned, #951),
   `tests/flow/segments/bot_difficulty.gd` (menu pick → launch → Hard bots in a real match), `tests/visual/bot_difficulty_test.gd`
   (`bots-difficulty-hard`, `host-difficulty-hard`), `tests/test_bots.gd` (incl. a full all-bot game; `test_bot_jumps_to_contest_a_high_pass`,
   `test_bot_skips_jumps_it_does_not_need`), `tests/visual/bot_jump_contest_test.gd` (`bot-jump-contest`), `tests/test_bot_reach.gd` (when bots reach, reach on/off comparisons, an all-bot game), `tests/visual/bot_reach_contest_test.gd` (`bot-reach-contest`), `tests/test_defensive_playbook.gd`, `tests/test_run_game.gd`,
@@ -336,3 +366,4 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 ## Open issues
 - #772 Hard Deep Shot against 7v7 Cover 1
 - #14 C32 Co-op vs bots playlist + bot difficulty
+- #988 7v7 Curls against Cover 2: Easy and Normal QBs never complete a curl
