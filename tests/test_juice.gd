@@ -75,12 +75,13 @@ func test_big_hit_holds_the_views_then_lets_go() -> void:
 	while j.holding() and frames < 60:
 		ctx.views[0].position += Vector3(0.1, 0.0, 0.0)   # main interpolating it toward the sim spot
 		ctx.ball_view.position.y += 0.1
-		j.on_frame(1.0 / 60.0)
+		j.on_frame(Tick.DT)
 		assert_eq(ctx.views[0].position, at, "the view stays where the hit was (frame %d)" % frames)
 		assert_eq(ctx.ball_view.position, Vector3.ZERO, "so does the ball")
-		j._process(1.0 / 60.0)
+		j._process(Tick.DT)
 		frames += 1
-	assert_true(frames >= 5 and frames <= 7, "the hold lasts about 0.1 s (%d frames)" % frames)
+	var want := roundi(Juice.KICKS["big_hit"][0] / Tick.DT)
+	assert_true(absi(frames - want) <= 1, "the hold lasts about 0.1 s (%d frames, want %d)" % [frames, want])
 	for n in ctx.views + [ctx.ball_view]:
 		assert_eq(n.process_mode, Node.PROCESS_MODE_INHERIT, "%s runs again" % n)
 	_free(j)
@@ -114,9 +115,9 @@ func test_touchdown_and_turnovers_kick_and_the_shake_leaves_the_camera_where_it_
 		assert_eq(j.kicks.get(n, 0), 1, "%s kicks" % n)
 	assert_eq(j.stop_left, Juice.KICKS["touchdown"][0], "kicks in a row hold for the longest one")
 	var moved := 0.0
-	for i in 90:   # 1.5 s at 60 fps; nobody re-places the camera, so each offset replaces the last
-		j.on_frame(1.0 / 60.0)
-		j._process(1.0 / 60.0)
+	for i in 90:   # 1.5 s of ticks; nobody re-places the camera, so each offset replaces the last
+		j.on_frame(Tick.DT)
+		j._process(Tick.DT)
 		moved = maxf(moved, cam.position.distance_to(Vector3(1.0, 8.0, 12.0)))
 	assert_true(moved > 0.05 and moved < 0.2, "the camera shook, within the kick (%.3f yd)" % moved)
 	assert_eq(j.shake, 0.0, "the shake settled")
