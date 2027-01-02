@@ -11,6 +11,7 @@ const DEFAULT_QUARTER_MINUTES := 2.5
 const MatchConfig := preload("res://src/sim/match_config.gd")
 const Roster := preload("res://src/sim/roster.gd")
 const LobbySeats := preload("res://src/net/lobby_seats.gd")   # private seat picks (#856)
+const Spectators := preload("res://src/net/spectators.gd")   # viewer places (#867)
 const ANY_ROLE := "Any"
 ## The host's [M] cycles these. "duel" is 1v1 Catching (#698, src/sim/catch_duel.gd): two players.
 const MODES := ["classic", "chaosball", "duel"]
@@ -23,6 +24,7 @@ var settings := {"size": 7, "mode": "classic", "quarters": true, "quarter_minute
 	"pass_marker": true, "opponent_names": true, "mercy": false}
 var players := {}   # id -> {"name": String, "ready": bool, "role_preference": String, "seat": int (#856)}
 var expected := 0   # queue matches: auto-start only once this many players are present
+var watchers := 0   # #898: viewer places taken (the host's Spectators keeps it); -1 = this lobby takes no viewers
 var notice := ""    # host-facing: why the last settings change was refused ("" = none)
 
 ## Seats in a match of `size` (both teams' slots) and `mode`; default to the current settings.
@@ -160,7 +162,8 @@ func start() -> bool:
 	return true
 
 func to_dict() -> Dictionary:
-	return {"phase": phase, "host": host_id, "code": code, "settings": settings.duplicate(), "players": players.duplicate(true)}
+	return {"phase": phase, "host": host_id, "code": code, "settings": settings.duplicate(), "players": players.duplicate(true),
+		"watchers": -1 if expected > 0 else watchers}
 
 func from_dict(d: Dictionary) -> void:
 	phase = int(d.get("phase", 0))
@@ -180,6 +183,8 @@ func from_dict(d: Dictionary) -> void:
 			"opponent_names": opp_names if opp_names is bool else true, "mercy": mercy if mercy is bool else false}
 	var p = d.get("players", {})
 	players = p.duplicate(true) if p is Dictionary else {}
+	var w = d.get("watchers", -1)
+	watchers = clampi(w, -1, Spectators.CAPACITY) if w is int else -1
 	_clear_unavailable_roles()
 
 func summary(show_roles := false) -> String:
@@ -188,7 +193,7 @@ func summary(show_roles := false) -> String:
 		var role := " (%s)" % role_preference(id) if show_roles and has_position_roles() else ""
 		names.append("%s%s%s" % [players[id]["name"], role, " ✓" if players[id]["ready"] else ""])
 	if settings["mode"] == "duel":
-		return "1v1 Catching, first to 15 catches | %d/%d players | %s" % [players.size(), capacity(), ", ".join(names)]
+		return "1v1 Catching, first to 15 catches | %d/%d players%s | %s" % [players.size(), capacity(), watching(), ", ".join(names)]
 	var roster := " | " + ", ".join(names)
 	if show_roles and not names.is_empty():
 		var rows := PackedStringArray()
@@ -196,10 +201,14 @@ func summary(show_roles := false) -> String:
 			rows.append(", ".join(names.slice(start, start + 4)))
 		roster = "\n" + "\n".join(rows)
 	var mode_txt: String = MODE_NAMES[settings["mode"]]
-	return "%s%dv%d, %s-min quarters | Pass marker %s | Opponent names %s | Mercy rule %s | %d/%d players%s" % [mode_txt, settings["size"],
+	return "%s%dv%d, %s-min quarters | Pass marker %s | Opponent names %s | Mercy rule %s | %d/%d players%s%s" % [mode_txt, settings["size"],
 		settings["size"], String.num(settings["quarter_minutes"]), "on" if settings["pass_marker"] else "off",
 		"on" if settings["opponent_names"] else "off", "on" if settings["mercy"] else "off",
-		players.size(), capacity(), roster]
+		players.size(), capacity(), watching(), roster]
+
+## #898: " | Watching: 1/4" (viewer places taken) where viewers can join; "" in a queue match.
+func watching() -> String:
+	return "" if expected > 0 or watchers < 0 else " | Watching: %d/%d" % [watchers, Spectators.CAPACITY]
 
 ## A supported quarter length in minutes (int or float: 2 and 2.0 both count).
 static func valid_quarter_minutes(value) -> bool:
