@@ -117,9 +117,14 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   shows the ball on its tee before the kick. The empty tee stays where the ball left it, including
   in instant replays that start at the kick. Both states follow the playback position after a seek.
 - Moves that no frame shows are stored beside the frames as `moves` (#558): the frame each starts on, the event name,
-  the athlete and the direction. Throws and touchdown celebrations are recorded. `Replay.active_moves` gives the time since the move
+  the athlete and the direction. Throws, kicks and touchdown celebrations are recorded. `Replay.active_moves` gives the time since the move
   started, on the replay's clock. The passer plays the live release animation from that point and turns to face the
   throw. A pause holds the pose, slow motion slows it, and a seek shows the right part.
+- A kick (`kick`, with its kind as a fifth entry, #477) is stamped on the tick the sim kicked, which can fall between two
+  frames, for kickoffs, punts, field goals and PATs. The replayed kicker plays the live leg swing (#424) from it on the
+  replay's clock (`replay_anim.gd` sets `kick_t`), so it meets the ball on the same tick as live, holds on pause and slows
+  with slow motion. The run-up before it (`kicking.md`) is drawn live only: replays show the kicker on his spot until the
+  swing.
 - A celebration (`celebrate`, with its kind as a fifth entry, #561) is recorded when it starts, not on the touchdown: a
   scorer who is down gets up first. It starts on its exact tick, which can fall between two frames, and ends with its
   dead ball. `src/game/art/celebration_pose.gd` has the clips and body motion that live and replayed views share; a
@@ -195,7 +200,9 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   row records the first frame where the scorebug state changed, and playback uses the most recent row at or before
   the current frame. Version 10 adds `falls`, the `celebrate` and `get_up` moves, and a play's `whistle`: its `end`
   can be past the whistle. `load_file` drops any fall it can't play (`FallTrack.is_valid`) and keeps the rest of the
-  file. Version 11 adds the held reach bit (23, #822). The athlete and ball frame layout stays the same. Older files default missing flags and timers
+  file. Version 11 adds the held reach bit (23, #822). `kick` moves (#477) came without a bump: a move is already
+  `[frame, name, id, dir, kind]`, and a build that doesn't know a name skips it, so an older build plays those files
+  without the swing. The athlete and ball frame layout stays the same. Older files default missing flags and timers
   to zero. Before v5 the ball is drawn at its recorded spot, before v7 throws and jumps have no pose, before v8
   kickoffs play without tee metadata and spin and dash poses are absent, and before v10 nobody falls or celebrates
   and clips end at the whistle. Version-1 files still load. Their plays have no tags, so they have no highlights.
@@ -283,6 +290,10 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - `tests/test_replay.gd`: capture rate, bracketing, interpolation/seek/speed, save/load size, summaries/yards/context,
     highlight tags, slow-mo + reel, frame-step/progress, old files, the block / catch / fair-catch flag bits, v2 files,
     the version check (newer refused with a reason, current / older / unstamped load, save stamps `VERSION`)
+  - `tests/test_kick_runup.gd` (#477): kickoff, punt and field goal `kick` moves land on their tick (between frames
+    too), survive save/load, are absent from a v10 file, and drive a replayed view's swing. `tests/visual/kick_runup_test.gd`
+    captures the V replay of a kickoff paused at contact (`kick-replay-contact`); the `kick_runup` flow segment checks the
+    replayed swing against live on each recorded tick after a real field goal
   - `tests/test_replay_sides.gd` checks play, period and missing-data handling, and pre-snap frames (#991).
     `tests/visual/replay_sides_test.gd` captures the recorded and live ends after a turnover.
   - `tests/visual/replay_newer_version_test.gd`: the list shows each file's version with the newer one greyed and tagged

@@ -418,7 +418,7 @@ func _process(delta: float) -> void:
 	_hit_t = maxf(0.0, _hit_t - delta)
 	emote_t = maxf(0.0, emote_t - delta)
 	if kick_t >= 0.0:
-		kick_t = kick_t + delta if kick_t + delta < KICK_TIME else -1.0
+		kick_t = kick_t + delta * replay_rate if kick_t + delta * replay_rate < KICK_TIME else -1.0   # a replay's clock (#477)
 	if pose:
 		pose.kick_phase = kick_t / KICK_TIME if kick_t >= 0.0 else -1.0
 	if bubble:
