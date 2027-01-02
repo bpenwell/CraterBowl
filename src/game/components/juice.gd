@@ -1,7 +1,8 @@
 extends "res://src/game/component.gd"
-## Impact juice (#38): a big hit (a tackle at sfx.gd BIG_HIT_SPEED, #876), a touchdown, an
-## interception or a fumble holds the picture for a beat (hit-stop) and kicks the camera (shake). An
-## ordinary tackle gets neither: the carrier's own contact freeze (tackle_fall.gd HIT_STOP) is his alone.
+## Impact juice (#38): a big hit (a tackle at sfx.gd BIG_HIT_SPEED, #876) or a strip holds the picture
+## for a beat (hit-stop) and kicks the camera (shake); a touchdown or an interception only kicks it (no
+## impact to hold on). An ordinary tackle gets neither: the carrier's own contact freeze (tackle_fall.gd
+## HIT_STOP) is his alone.
 ##
 ## View-only, so online play, replays and determinism are untouched:
 ## - The hit-stop holds the drawn athletes and ball where they were: each view stops processing (clips,
@@ -12,8 +13,12 @@ extends "res://src/game/component.gd"
 ##   makes on a view each tick (sync, the celebration clock). When the hold lets go, the views pick
 ##   the sim up where it is now: a dead ball has stopped everyone, so only a live turnover catches
 ##   up, under a yard.
-##   A view whose ragdoll is simulating keeps running: holding a physics body would pull it out of the
-##   physics space.
+##   A falling view (the tackled carrier) is never held, and one that goes down during a hold is let go
+##   at once: tackle_fall.gd freezes his contact frame itself, replay_fall.gd records his fall from the
+##   drawn skeleton (a held one draws nothing, so the replay's fall would start late and jump), and
+##   its ragdoll aims the hit from where he is (moving him back made the impulse NaN, #1026).
+##   A held view's clips resume where they stopped, a hold's length behind the sim: only locomotion
+##   and tackler dives, whose replays come from the sim frames.
 ## - The shake is an offset in the camera's own plane on top of wherever main put the camera, decaying
 ##   by 1 - exp(-k*dt), a fixed wobble in its own clock (so a capture repeats).
 ## World events drive both, so online clients get the same. Nothing under an instant replay (#567).
@@ -23,9 +28,9 @@ extends "res://src/game/component.gd"
 ## What each moment kicks: [hit-stop (s), shake (yd)]. A tackle is "big_hit" only at BIG_HIT_SPEED.
 const KICKS := {
 	"big_hit": [0.10, 0.15],
-	"touchdown": [0.12, 0.10],
-	"interception": [0.07, 0.08],   # live: short, so the catch-up stays small
-	"fumble": [0.07, 0.08],
+	"touchdown": [0.0, 0.10],      # no hold: the scorer's celebration clip is replayed on the sim clock
+	"interception": [0.0, 0.08],
+	"fumble": [0.07, 0.08],        # live: short, so the catch-up stays small
 }
 const SHAKE_K := 8.0                  # 1/s: 6% of the kick is left after 0.35 s
 const SHAKE_HZ := Vector2(17.0, 13.0) # sideways / vertical wobble
@@ -75,21 +80,23 @@ func on_world_event(n: String, d: Dictionary) -> void:
 	kicks[m] = kicks.get(m, 0) + 1
 	shake = maxf(shake, k[1])
 	shake_t = 0.0
+	if k[0] <= 0.0:
+		return
 	if _held.is_empty():
 		_hold()
 	stop_left = maxf(stop_left, k[0])
 
 func _hold() -> void:
-	var nodes: Array = ctx.views.filter(func(v): return not ragdolling(v))
+	var nodes: Array = ctx.views.filter(func(v): return not falling(v))
 	if ctx.ball_view != null:
 		nodes.append(ctx.ball_view)
 	for n in nodes:
 		_held.append([n, n.transform, n.process_mode])
 		n.process_mode = Node.PROCESS_MODE_DISABLED
 
-## True while a physics ragdoll (tackle_fall.gd, stumble_ragdoll.gd) simulates part of view `v`.
-static func ragdolling(v: Node) -> bool:
-	return v.find_children("*", "PhysicalBoneSimulator3D", true, false).any(func(s): return s.is_simulating_physics())
+## True while view `v` goes down (tackle_fall.gd, its ragdoll included).
+static func falling(v: Node) -> bool:
+	return v.has_method("is_falling") and v.is_falling()
 
 ## Let go of the hold: everything held runs again.
 func release() -> void:
@@ -103,11 +110,15 @@ func release() -> void:
 func holding() -> bool:
 	return not _held.is_empty()
 
-## A falling view (tackle_fall.gd) is left where it is: main doesn't move it either, and its fall is
-## aimed from where it was when the tackle came (a test can move it between the kick and the next frame).
+## Puts the held views back; one that went down since the hold began runs again, where it is.
 func _put_back() -> void:
-	for h in _held:
-		if is_instance_valid(h[0]) and not (h[0].has_method("is_falling") and h[0].is_falling()):
+	for h in _held.duplicate():
+		if not is_instance_valid(h[0]):
+			continue
+		if falling(h[0]):
+			h[0].process_mode = h[2]
+			_held.erase(h)
+		else:
 			h[0].transform = h[1]
 
 ## Per frame, right after main interpolated the views (this component registers first).

@@ -1,11 +1,12 @@
 extends "res://tests/flow/segment.gd"
 ## #38: hit-stop and screenshake in the real game (components/juice.gd). A QB running (through the
-## input path) into a linebacker's head-on dive is a big hit: the picture holds about 0.1 s (every
-## view stops processing and stays put) while the sim runs on (the whistle clock keeps counting), then
-## lets go, and the camera shake it kicked settles to zero. The crowd swells on it. A dive at a standing
+## input path) into a linebacker's head-on dive is a big hit: the picture holds about 0.1 s (the
+## tackler stops processing and stays put; the carrier goes down on his own contact freeze, never held,
+## so the replay records his fall as drawn) while the sim runs on (the whistle clock keeps counting),
+## then lets go, and the camera shake it kicked settles to zero. The crowd swells on it. A dive at a standing
 ## carrier is an ordinary tackle: no hold, no shake. With Screen shake off the same big hit (its sound
-## still plays) holds and shakes nothing. A touchdown and a strip each kick; an event under an instant
-## replay doesn't. Math and the setting: tests/test_juice.gd.
+## still plays) holds and shakes nothing. A touchdown only shakes; a strip holds everyone but the carrier
+## going down and shakes; an event under an instant replay kicks nothing. Math and the setting: tests/test_juice.gd.
 
 const T := preload("res://src/sim/tuning.gd")
 
@@ -17,9 +18,10 @@ var sfx_base := {}
 var lb_id := -1
 var qb_id := -1
 var held := 0          # frames the hold was seen
-var held_at := []      # [lb view position, qb view position, whistle_t] on the second held frame
-var still := true      # the held views never moved
+var held_at := []      # [lb view position, whistle_t] on the second held frame
+var still := true      # the held tackler never moved
 var stopped := true    # and never processed
+var qb_free := true    # the carrier going down was never held, and froze on his own contact frame
 var whistle_moved := false
 var let_go := false    # seen running again after the hold
 
@@ -72,7 +74,8 @@ func _head_on(what: String) -> void:
 	main.input_override = Vector2(0, 1)   # the QB runs straight at him
 	_base()
 
-## Every frame around the big hit: while the hold is up, the two views stay put and don't process.
+## Every frame around the big hit: while the hold is up, the tackler stays put and doesn't process;
+## the carrier isn't held (tackle_fall.gd holds his contact frame, replay_fall.gd records his fall).
 ## From its second frame: on the first, the tick that kicked it has just synced the views to the sim
 ## (the hold puts them back where they were drawn when the next frame draws).
 func _watch() -> void:
@@ -81,11 +84,13 @@ func _watch() -> void:
 	if juice.holding():
 		held += 1
 		if held == 2:
-			held_at = [lb_v.position, qb_v.position, main.whistle_t]
+			held_at = [lb_v.position, main.whistle_t]
+			qb_free = qb_free and qb_v.fall.holding()
 		elif held > 2:
-			still = still and lb_v.position == held_at[0] and qb_v.position == held_at[1]
-			whistle_moved = main.whistle_t > held_at[2]
-		stopped = stopped and lb_v.process_mode == Node.PROCESS_MODE_DISABLED and qb_v.process_mode == Node.PROCESS_MODE_DISABLED
+			still = still and lb_v.position == held_at[0]
+			whistle_moved = main.whistle_t > held_at[1]
+		stopped = stopped and lb_v.process_mode == Node.PROCESS_MODE_DISABLED
+		qb_free = qb_free and qb_v.is_falling() and qb_v.process_mode == Node.PROCESS_MODE_INHERIT
 	elif held > 0:
 		let_go = lb_v.process_mode == Node.PROCESS_MODE_INHERIT and qb_v.process_mode == Node.PROCESS_MODE_INHERIT
 
@@ -106,8 +111,9 @@ func steps() -> Array:
 			check(main.sfx.played.get("big_hit", 0) == sfx_base.get("big_hit", 0) + 1, "it is a big hit (its sound played)")
 			check(_kicked("big_hit") == 1, "the big hit kicks the hit-stop and shake once (%s)" % juice.kicks)
 			check(held >= 5 and held <= 8, "the picture holds about 0.1 s (%d frames)" % held)
-			check(still and stopped, "the held views stay put and stop processing (%s, %s)" % [still, stopped])
-			check(whistle_moved, "the sim runs on under the hold (the whistle clock counts: %.3f at its 2nd frame)" % (held_at[2] if held_at.size() > 2 else -1.0))
+			check(still and stopped, "the held tackler stays put and stops processing (%s, %s)" % [still, stopped])
+			check(qb_free, "the carrier goes down unheld, on his own contact freeze")
+			check(whistle_moved, "the sim runs on under the hold (the whistle clock counts: %.3f at its 2nd frame)" % (held_at[1] if held_at.size() > 1 else -1.0))
 			check(let_go and not juice.holding(), "then it lets go and the views run again")
 			check(juice.shake > 0.0, "the shake is still settling (%.3f)" % juice.shake)
 			check(crowd.swells == swells + 1, "the crowd swells on the big hit (%d)" % (crowd.swells - swells))],
@@ -151,7 +157,7 @@ func steps() -> Array:
 				main.world.carrier().position.y = main.world.field.goal_line_b() + 2.0],   # scores on the next tick
 		[312, func():
 			check(main.last_whistle == "TOUCHDOWN", "touchdown (%s)" % main.last_whistle)
-			check(_kicked("touchdown") == 1 and juice.holding() and juice.shake > 0.0, "a touchdown holds and shakes (%s)" % juice.kicks)],
+			check(_kicked("touchdown") == 1 and not juice.holding() and juice.shake > 0.0, "a touchdown shakes, no hold (%s)" % juice.kicks)],
 		[314, func(): _fresh()],
 		[316, func(): check(main.world.snap(), "a fresh down snaps (fumble)")],
 		[354, func():
@@ -164,7 +170,9 @@ func steps() -> Array:
 			_base()
 			w._fumble(qb, lb)   # the strip a hard hit can roll (Tackling.fumble), without the dice
 			check(w.ball.state == w.Ball.State.LOOSE, "the ball comes loose")
-			check(_kicked("fumble") == 1 and juice.holding() and juice.shake > 0.0, "a strip holds and shakes (%s)" % juice.kicks)],
+			check(_kicked("fumble") == 1 and juice.holding() and juice.shake > 0.0, "a strip holds and shakes (%s)" % juice.kicks)
+			check(main.views[qb.id].is_falling() and main.views[qb.id].process_mode == Node.PROCESS_MODE_INHERIT
+				and main.views[lb.id].process_mode == Node.PROCESS_MODE_DISABLED, "all but the stripped carrier going down")],
 		[358, func():   # not on the hit's own frame: that logs engine errors (#918)
 			_fresh()
 			check(not juice.holding(), "a new match lets go of any hold")

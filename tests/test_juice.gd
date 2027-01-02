@@ -1,9 +1,9 @@
 extends "res://tests/test_case.gd"
-## #38: hit-stop and screenshake (components/juice.gd). A big hit, a touchdown, an interception and a
-## fumble kick both; an ordinary tackle and every other event kick neither, and nothing does with the
+## #38: hit-stop and screenshake (components/juice.gd). A big hit and a strip hold and shake, a touchdown
+## and an interception only shake; an ordinary tackle and every other event kick neither, and nothing does with the
 ## Screen shake setting off or under a replay. The shake decays to exactly zero at any frame rate and
 ## leaves the camera where main put it; the hold keeps the views and ball on their transforms, stops
-## their processing, lets go on time and puts their process mode back. The real game path:
+## their processing, lets go on time and puts their process mode back; a falling carrier is never held. The real game path:
 ## tests/flow/segments/hit_stop.gd; the capture: tests/visual/hit_stop_test.gd.
 
 const Juice := preload("res://src/game/components/juice.gd")
@@ -37,7 +37,9 @@ func test_big_moments_kick_and_ordinary_ones_dont() -> void:
 	assert_eq(Juice.moment("tackle", false), "", "any other tackle is ordinary")
 	for m in ["big_hit", "touchdown", "interception", "fumble"]:
 		var k: Array = Juice.kick_for(m, true)
-		assert_true(k[0] > 0.0 and k[0] <= 0.15 and k[1] > 0.0, "%s holds briefly and shakes (%s)" % [m, k])
+		var holds: bool = m in ["big_hit", "fumble"]
+		assert_true((k[0] > 0.0 if holds else k[0] == 0.0) and k[0] <= 0.15 and k[1] > 0.0,
+			"%s shakes%s (%s)" % [m, " and holds briefly" if holds else ", no hold", k])
 		assert_eq(Juice.kick_for(m, false), [0.0, 0.0], "%s does nothing with Screen shake off" % m)
 	for n in ["tackle", "catch", "whistle", "snap", "throw", "incomplete", "kick"]:
 		assert_eq(Juice.kick_for(Juice.moment(n, false), true), [0.0, 0.0], "%s kicks nothing" % n)
@@ -113,7 +115,10 @@ func test_touchdown_and_turnovers_kick_and_the_shake_leaves_the_camera_where_it_
 	for n in ["touchdown", "interception", "fumble"]:
 		j.on_world_event(n, {})
 		assert_eq(j.kicks.get(n, 0), 1, "%s kicks" % n)
-	assert_eq(j.stop_left, Juice.KICKS["touchdown"][0], "kicks in a row hold for the longest one")
+		assert_eq(j.holding(), n == "fumble", "%s: only a strip holds the picture (no impact to hold on otherwise)" % n)
+	ctx.sfx.big = true
+	j.on_world_event("tackle", {})
+	assert_eq(j.stop_left, Juice.KICKS["big_hit"][0], "kicks in a row hold for the longest one")
 	var moved := 0.0
 	for i in 90:   # 1.5 s of ticks; nobody re-places the camera, so each offset replaces the last
 		j.on_frame(Tick.DT)
@@ -143,19 +148,31 @@ func test_screen_shake_setting_saves_and_reaches_the_match() -> void:
 	m.free()
 
 class FallingView extends Node3D:
+	var down := true
 	func is_falling() -> bool:
-		return true
+		return down
 
-## A carrier who goes down during the hold owns where he lies (tackle_fall.gd aims the hit from there):
-## the hold stops his processing but never moves him back (a far-off impact point made the ragdoll NaN).
-func test_a_falling_view_is_held_but_not_moved() -> void:
+## The tackled carrier is never held (tackle_fall.gd freezes his contact frame, replay_fall.gd records
+## his fall from the drawn skeleton), and one who goes down during a hold runs again at the next frame,
+## where he is: tackle_fall.gd aims the hit from there (moving him back made the ragdoll NaN, #1026).
+func test_a_falling_view_is_never_held() -> void:
 	var j = _juice()
 	var ctx = j.ctx
 	var down := FallingView.new()
 	ctx.views.append(down)
-	j.on_world_event("touchdown", {})
-	assert_eq(down.process_mode, Node.PROCESS_MODE_DISABLED, "the falling view stops processing too")
-	down.position = Vector3(5.0, 0.0, 0.0)   # tackled where he was after the kick
+	j.on_world_event("fumble", {})
+	assert_true(j.holding() and ctx.views[0].process_mode == Node.PROCESS_MODE_DISABLED, "a strip holds the others")
+	assert_eq(down.process_mode, Node.PROCESS_MODE_INHERIT, "but not the carrier going down")
+	j.release()
+	var late := FallingView.new()
+	late.down = false
+	ctx.views.append(late)
+	j.on_world_event("fumble", {})
+	assert_eq(late.process_mode, Node.PROCESS_MODE_DISABLED, "standing when the hold began: held")
+	late.down = true   # then tackled during the hold
+	late.position = Vector3(5.0, 0.0, 0.0)
 	j.on_frame(Tick.DT)
-	assert_eq(down.position, Vector3(5.0, 0.0, 0.0), "but stays where his fall starts")
+	assert_eq(late.process_mode, Node.PROCESS_MODE_INHERIT, "he runs again at the next frame")
+	assert_eq(late.position, Vector3(5.0, 0.0, 0.0), "where his fall starts")
+	assert_true(j.holding() and ctx.views[0].process_mode == Node.PROCESS_MODE_DISABLED, "the others stay held")
 	_free(j)
