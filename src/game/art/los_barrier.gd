@@ -16,6 +16,7 @@ var drop_t := -1.0          # >= 0 while dissolving after the snap
 var ripples: Array = []     # [x, age]
 var _touching := {}         # athlete id -> at their edge last frame
 var _last_phase := -1
+var _recorded := false      # showing a replay's pre-snap wall (its shader params are set)
 
 func setup(field_width: float) -> void:
 	name = "LosBarrier"
@@ -30,8 +31,9 @@ func setup(field_width: float) -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	visible = false
 
-## Call each frame. focus_id = the local player's athlete (revealed strongest).
-func update(w, delta: float, focus_id: int, replay_active := false) -> void:
+## Call each frame. focus_id = the local player's athlete (revealed strongest). replay_los: a replay's
+## recorded pre-snap line (field_markers.gd presnap_los), INF when the frame has none.
+func update(w, delta: float, focus_id: int, replay_active := false, replay_los := INF) -> void:
 	var ph := int(w.phase)
 	var fresh := ph == 0 and _last_phase != 0
 	if ph == 0:
@@ -44,6 +46,10 @@ func update(w, delta: float, focus_id: int, replay_active := false) -> void:
 		if drop_t >= T.BARRIER_DROP_TIME:
 			drop_t = -1.0
 	visible = not replay_active and (ph == 0 or drop_t >= 0.0)
+	if replay_active:
+		_show_recorded(replay_los)
+		return
+	_recorded = false
 	if not visible:
 		return
 	position = Vector3(width / 2.0, T.BARRIER_HEIGHT / 2.0, -w.los_y)
@@ -57,6 +63,26 @@ func update(w, delta: float, focus_id: int, replay_active := false) -> void:
 	for i in MAX_RIPPLES:
 		rp.append(Vector4(ripples[i][0], ripples[i][1], 0, 0) if i < ripples.size() else Vector4(0, -1, 0, 0))
 	mat.set_shader_parameter("ripple", rp)
+
+## A replay's pre-snap frame (#570): the plain wall at the recorded line. The reveal and ripples follow
+## live athletes, so they're off; the snap's dissolve is live only.
+func _show_recorded(los: float) -> void:
+	visible = is_finite(los)
+	if not visible:
+		return
+	position = Vector3(width / 2.0, T.BARRIER_HEIGHT / 2.0, -los)
+	if _recorded:
+		return   # change-driven: the params stay set while the replay shows
+	_recorded = true
+	var reveal := []
+	reveal.resize(MAX_REVEAL)
+	reveal.fill(Vector4.ZERO)
+	var ripple := []
+	ripple.resize(MAX_RIPPLES)
+	ripple.fill(Vector4(0, -1, 0, 0))
+	mat.set_shader_parameter("drop", 0.0)
+	mat.set_shader_parameter("reveal", reveal)
+	mat.set_shader_parameter("ripple", ripple)
 
 func _track(w, fresh: bool, focus_id: int) -> void:
 	var near := []

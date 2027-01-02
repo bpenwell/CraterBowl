@@ -344,10 +344,10 @@ func phase() -> int:   # the recorded World.Phase at the current time (-1: nothi
 func athlete_count() -> int:
 	return 0 if frames.is_empty() else (frames[0].size() - HEADER) / PER_ATHLETE
 
-## {"ball": Vector3, "pos": Array[Vector2], "flags": Array[int], "phase": int,
-## "jump": Array[float] (s left in the air, 0 = on the ground), "landed": Array[Vector2] (see
-## _landed), "down": Array[Vector2] (see _down_since), "vel": Array[Vector2] (recorded yd/s,
-## whatever the playback speed), "moves": active_moves(), "evasions": athlete index -> move timers}.
+## {"ball": Vector3, "pos": Array[Vector2], "flags": Array[int], "phase": int, "stance": bool (a pre-snap frame
+## or the snap's own, where an instant replay opens: #570), "jump": Array[float] (s left in the air, 0 = on the
+## ground), "landed": Array[Vector2] (see _landed), "down": Array[Vector2] (see _down_since), "vel": Array[Vector2]
+## (recorded yd/s, whatever the playback speed), "moves": active_moves(), "evasions": athlete index -> move timers}.
 func sample() -> Dictionary:
 	if frames.is_empty():
 		return {}
@@ -376,7 +376,7 @@ func sample() -> Dictionary:
 		vel.append(v if v.length() < MAX_SPEED else Vector2.ZERO)
 	return {"ball": Vector3(lerpf(a[1], b[1], k), lerpf(a[2], b[2], k), lerpf(a[3], b[3], k)), "pos": pos, "flags": flags, "phase": int(a[0]) & PHASE_MASK,
 		"jump": jump, "landed": landed, "down": down, "vel": vel, "moves": active_moves(),
-		"evasions": ReplayMoves.sample_evasions(evasions.get(i, ReplayMoves.EMPTY), k / FPS)}
+		"stance": (int(a[0]) & PHASE_MASK) == 0 or (int(frames[maxi(i - 1, 0)][0]) & PHASE_MASK) == 0, "evasions": ReplayMoves.sample_evasions(evasions.get(i, ReplayMoves.EMPTY), k / FPS)}
 
 ## Athlete `n`'s dive or time on the turf as of frame `i`: (s since that state began, 1 when it is
 ## or follows a dive), or zero when he's up. Read from the frames, so a pause or a seek can't change it.

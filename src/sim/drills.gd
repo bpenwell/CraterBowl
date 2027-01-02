@@ -476,7 +476,7 @@ func card() -> Array:
 		"hub":
 			return ["PICK A STATION", "WALK INTO ITS PORTAL\nBACKSPACE FROM ANY STATION RETURNS HERE"]
 		"blocking":
-			return ["BLOCKING · LEVEL %d" % level, "KEEP THE QB CLEAN FOR %.1fs\nHOLD GRAB (RIGHT MOUSE), READ HIS MOVE AT CONTACT\nMATCH EVERY JUKE TO FILL THE BAR AND PANCAKE HIM%s" % [T.BLOCKING_POCKET_TIME[level - 1], coach.record_text()]]
+			return ["BLOCKING · LEVEL %d" % level, "KEEP THE QB CLEAN FOR %.1fs\nHOLD {grab}, READ HIS MOVE AT CONTACT\nMATCH EVERY JUKE TO FILL THE BAR AND PANCAKE HIM%s" % [T.BLOCKING_POCKET_TIME[level - 1], coach.record_text()]]   # {grab}: the HUD fills right mouse / LT (Controls.fill, #970)
 		"catching":
 			return ["CATCHING · LEVEL %d" % level, "YOUR ROUTE  %s\nRUN IT, THEN BEAT THE CORNER TO THE BALL\nRACE TO %d CATCHES%s" % [route, CATCH_RACE,
 				("  ·  BEST %s" % clock_text(float(bests["catch_race_time"]))) if bests.has("catch_race_time") else ""]]

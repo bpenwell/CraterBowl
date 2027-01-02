@@ -18,7 +18,9 @@ LOGS=".mm-server.log .mm-a.log .mm-b.log"
 # fail WHAT: stop everything, say which step never happened, and show the log tails.
 fail() { kill_tree ${A:-} ${B:-} ${MM:-}; wait ${A:-} ${B:-} ${MM:-} 2>/dev/null; echo "MM TEST FAIL ($MODE): $1"; show_logs $LOGS; exit 1; }
 rm -f $LOGS
-"$GODOT" --headless --path . --import >/dev/null 2>&1 || true
+# NO_IMPORT=1: GODOT is a release template (export_boot.sh, #949), which has no --import (it would boot the
+# game and never exit); import with the editor binary first.
+[ -n "${NO_IMPORT:-}" ] || "$GODOT" --headless --path . --import >/dev/null 2>&1 || true
 listen .mm-server.log "MM server on" timeout $((60 + WAIT_SECS)) "$GODOT" --headless --path . -- --matchmaker --port=@PORT@ ||
   fail "matchmaker never listened on $LISTEN_PORT after ${WAITED}s"
 MM=$LISTEN_PID MMPORT=$LISTEN_PORT

@@ -27,3 +27,16 @@ func test_missing_replay_context_falls_back_per_field() -> void:
 	replay.time = 3.0
 	sides.update(replay)
 	assert_eq([sides.offense, sides.field_end], [-1, -1], "old footage retains live styling defaults")
+
+## #991: a pre-snap frame belongs to the play lining up, so it takes the next play's offense and period,
+## before the first snap and after a change of possession alike. None to come: live defaults.
+func test_presnap_frames_take_the_next_play() -> void:
+	var replay := Replay.new()
+	for phase in [0, 0, 1, 1, 2, 0, 0, 1, 1, 2, 0]:   # World.Phase: 0 pre-snap, 1 live, 2 dead
+		replay.frames.append(PackedFloat32Array([phase, 0.0, 0.0, 0.0]))
+	replay.plays = [{"start": 2, "off": 0, "context": "Q1 5:00, 1st & 10"}, {"start": 7, "off": 1, "context": "Q2 4:30, 1st & 10"}]
+	var sides := ReplaySides.new()
+	for expected in [[0, 0, 0], [3, 0, 0], [4, 0, 0], [5, 1, 0], [6, 1, 0], [7, 1, 0], [10, -1, -1], [1, 0, 0]]:
+		replay.time = float(expected[0])
+		sides.update(replay)
+		assert_eq([sides.offense, sides.field_end], expected.slice(1), "frame %d" % expected[0])
