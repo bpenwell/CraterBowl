@@ -29,7 +29,7 @@ const ONLINE_CHECKS := [
 ## Settings → Camera switches, like ONLINE_CHECKS: POV aiming (#25), screen shake and hit-stop (#38).
 const CAMERA_CHECKS := [
 	["pov_aim", "POV passer aiming (the QB aims over the shoulder)", "PovAim"],
-	["screen_shake", "Screen shake and hit-stop on big hits, touchdowns and turnovers", "ScreenShake"],
+	["screen_shake", "Screen shake and hit-stop on big plays", "ScreenShake"],
 ]
 const VOLUMES := [
 	["master_volume", "Master", "Master volume"],
