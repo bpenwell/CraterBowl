@@ -2,13 +2,15 @@ extends Node3D
 ## #68 kick art: a stepped power meter beside your kicker while you line up a kick, and the
 ## kickoff tee the ball stands on until it's kicked. #469: the kicked ball's drawn launch
 ## starts where the kick meets it (the tee, or the kicker's foot) and blends onto the sim's
-## flight, which starts inside his body (`world.kick`). Presentation only: it reads
-## main.can_kick() / main.kick_power() and the world's kick state, and owns no rules.
+## flight, which starts inside his body (`world.kick`); #1018: replays too, on their own clock.
+## Presentation only: it reads main.can_kick() / main.kick_power() and the world's kick state,
+## and owns no rules.
 ## Change-driven: the meter's shader parameter is pushed only when the lit step count changes.
 
 const RC := preload("res://src/game/render_cache.gd")
 const Mats := preload("res://src/game/art/materials.gd")
 const Football := preload("res://src/game/art/football.gd")
+const Tick := preload("res://src/sim/tick.gd")
 
 const STEPS := 10
 const METER_SIZE := Vector2(0.75, 2.3)   # m: reads from the follow camera, a bit taller than an athlete
@@ -76,7 +78,11 @@ static func ball_on_tee(w) -> bool:
 func update(main, w, rec: Dictionary) -> void:
 	_update_meter(main)
 	_update_tee(main, w, rec)
-	_update_launch(main, w)
+	if main.replay_active:
+		launch_t = -1.0   # a live blend ends under a replay
+		_replay_launch(main, rec)
+	else:
+		_update_launch(main, w)
 
 ## The kick event (presentation.on_event): swing the kicker's leg (#424) and start the
 ## ball's drawn launch from where the kick meets it (#469): the ball on the tee as it was
@@ -97,11 +103,11 @@ static func foot_point(feet: Vector3, yaw: float) -> Vector3:
 
 ## Ease the drawn ball from the contact point onto the sim's flight (smoothstep, so it
 ## leaves the foot gently and joins the sim path without a kink). Only while it's in flight:
-## a block, catch or dead ball ends the blend, and so does a replay.
+## a block, catch or dead ball ends the blend.
 func _update_launch(main, w) -> void:
 	if launch_t < 0.0:
 		return
-	if main.replay_active or int(w.ball.state) != 1 or launch_t >= LAUNCH_BLEND:   # 1: in flight
+	if int(w.ball.state) != 1 or launch_t >= LAUNCH_BLEND:   # 1: in flight
 		launch_t = -1.0
 		return
 	var bv: Node3D = main.ball_view
@@ -111,6 +117,39 @@ func _update_launch(main, w) -> void:
 ## Where to draw the ball `launch_t` s into the blend, given where the sim has it.
 func launch_point(sim: Vector3) -> Vector3:
 	return launch_from.lerp(sim, smoothstep(0.0, LAUNCH_BLEND, launch_t))
+
+## #1018: a replayed kick leaves the same contact point, blended over LAUNCH_BLEND of recorded time
+## after the latest `kick` move (the swing's, #477): held on pause, slowed in slow motion, right
+## after a seek. The tee for a kickoff (placed at the recorded kick spot), else the right instep of
+## the kicker where the recording has him on the kick. Files with no kick moves (before v10) draw
+## the recorded ball.
+func _replay_launch(main, rec: Dictionary) -> void:
+	var r = main.replay
+	var t := drawn_frame(r)
+	var kick := []
+	for mv in r.moves:
+		if mv[1] == "kick":
+			if mv[0] > t:
+				break   # kicks are recorded in order
+			kick = mv
+	if kick.is_empty() or rec.state != 1 or kick[2] >= main.views.size():   # 1: in flight
+		return
+	var s: float = (t - kick[0]) / r.FPS
+	if s >= LAUNCH_BLEND:
+		return
+	var from: Vector3
+	if kick.size() > 4 and kick[4] == "kickoff":
+		from = ball_transform().origin
+	else:
+		var at: Vector2 = r.spot(kick[2], int(kick[0]))
+		from = foot_point(Vector3(at.x, 0.0, -at.y), main.views[kick[2]].rotation.y)
+	var bv = main.ball_view
+	bv.global_position = from.lerp(bv.global_position, smoothstep(0.0, LAUNCH_BLEND, s))
+
+## The replay time (frames) its views are drawn at this frame: interpolate() draws them between
+## the last two ticks' samples, (1 - f) of a tick's advance behind `time` (none while paused).
+static func drawn_frame(r) -> float:
+	return r.time - (1.0 - Engine.get_physics_interpolation_fraction()) * r.play_delta(Tick.DT) * r.FPS
 
 func _update_meter(main) -> void:
 	var show: bool = not main.replay_active and main.can_kick()
@@ -139,7 +178,8 @@ func _update_tee(main, w, rec: Dictionary) -> void:
 		var holder: int = rec.holder_id
 		var spot = rec.kickoff_spot
 		if rec.on_tee and holder >= 0 and holder < main.views.size():
-			_place_tee(main.views[holder].global_position)
+			var at: Vector2 = main.replay.spot(holder, int(main.replay.time))   # not his view: that runs up (#995)
+			_place_tee(Vector3(at.x, 0, -at.y))
 		elif spot is Vector2 and spot.is_finite():
 			_place_tee(Vector3(spot.x, 0, -spot.y))
 		else:

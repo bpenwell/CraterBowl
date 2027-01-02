@@ -2,13 +2,16 @@ extends "res://tests/visual/harness.gd"
 ## #477: the kicker's run-up and the replayed swing. The bots kick off to us: their kicker waits
 ## behind his spot, runs up over the last KICKOFF_TIME of the play clock and is on his spot on the
 ## kick tick (components/kick_runup.gd), where his right foot meets the ball on the tee (kick_art.gd) at
-## contact. V replays it, and the
-## replayed kicker swings on the recorded tick (the `kick` move). Before, he stood on his spot the
-## whole time, the tee 0.7 yd to the left of his right foot's swing, and the replay showed no swing.
+## contact. V replays it: the replayed kicker runs up as live did (#995) and swings on the recorded
+## tick (the `kick` move), and the replayed ball leaves the tee at contact (#1018). Before, he stood
+## on his spot the whole time, the tee 0.7 yd to the left of his right foot's swing, and the replay
+## showed no swing; until #995/#1018 the replayed kicker stood still, then swung at a ball already
+## launched from his own spot.
 ## Captures (side camera on his spot, no easing): `kick-runup-stride` (halfway through the
-## run-up), `kick-runup-plant` (the kick tick) and `kick-replay-contact` (the instant replay
-## paused at contact). The live ones start from the physics tick before the frame they draw, so
-## the checks after them read the frame in the PNG. The swing plants him on Idle (live_anim.gd).
+## run-up), `kick-runup-plant` (the kick tick), `kick-replay-runup` (the instant replay paused
+## halfway through the run-up) and `kick-replay-contact` (paused at contact). The live ones start
+## from the physics tick before the frame they draw, so the checks after them read the frame in the
+## PNG. The swing plants him on Idle (live_anim.gd).
 
 const Kicking := preload("res://src/sim/kicking.gd")
 const Replay := preload("res://src/sim/replay.gd")
@@ -98,8 +101,17 @@ func _run() -> void:
 	for mv in r.moves:
 		if mv[1] == "kick" and mv[2] == k.id:
 			kick_at = mv[0]
-	var contact := 0.05   # s into the swing: athlete_pose.gd KICK_CURVE meets the ball at phase 0.1 of 0.5 s
 	r.paused = true
+	r.time = kick_at - KICKOFF_TIME * 0.5 * Replay.FPS   # halfway through the run-up, as kick-runup-stride
+	game._render_replay()
+	await _frames(20)
+	await capture("kick-replay-runup")
+	var roff: Vector3 = view.global_position - spot
+	check(roff.z > 0.5 and roff.z < 1.8 and roff.x < -0.1, "replayed: behind his spot and to his left, coming in as live (%s yd)" % roff)
+	check(view._cur == "Jog_Fwd" or view._cur == "Sprint", "replayed: running, not sliding (%s)" % view._cur)
+	var tee_r: Vector3 = game.pres.kick_art.tee.global_position
+	check(Vector2(tee_r.x - tee.x, tee_r.z - tee.z).length() < 0.01, "replayed: the tee stands where it did live, not with him")
+	var contact := 0.05   # s into the swing: athlete_pose.gd KICK_CURVE meets the ball at phase 0.1 of 0.5 s
 	r.time = kick_at + contact * Replay.FPS
 	game._render_replay()
 	await _frames(20)
@@ -112,6 +124,13 @@ func _run() -> void:
 		var ahead: float = (got["foot_r"] - got["thigh_r"]).dot(fwd)
 		check(ahead > 0.25 and got["foot_r"].y > got["foot_l"].y + 0.25 and view._cur == "Idle",
 			"replayed contact: planted (%s), the right foot out in front and up (ahead %.2f, above the left foot %.2f)" % [view._cur, ahead, got["foot_r"].y - got["foot_l"].y])
+	# #1018: the ball leaves the tee (before: the sim's launch, at his chest). His foot is a little
+	# further off it than live's 0.33 yd: a replay has no recorded facing (#209), so paused he turns
+	# to the way the sim carries him after the kick, and he is drawn at the exact recorded time, a
+	# tick further on than the live view at the same swing phase. 0.44 yd on the first CI run.
+	var rmiss: float = got.get("foot_r", Vector3.INF).distance_to(game.ball_view.global_position)
+	var on_tee: float = game.ball_view.global_position.distance_to(game.pres.kick_art.ball_transform().origin)
+	check(rmiss < 0.5 and on_tee < 0.15, "replayed contact: the ball leaves the tee and his right foot meets it (%.2f yd from the foot, %.2f from the tee)" % [rmiss, on_tee])
 	view.pose.modification_processed.disconnect(grab)
 	finish()
 
