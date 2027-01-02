@@ -18,7 +18,6 @@ signal host_recovered()        # client: the host was heard from again before DR
 
 const P := preload("res://src/net/protocol.gd")
 const Spectators := preload("res://src/net/spectators.gd")
-const SnapshotCodec := preload("res://src/net/snapshot_codec.gd")   # snapshots go binary (#164)
 const DEFAULT_PORT := 24565
 const MAX_PEERS := 13
 const INPUT_BUFFER_LIMIT := 6  # 100 ms at the 60 Hz sim rate
@@ -78,6 +77,7 @@ var quick_chat := preload("res://src/net/quick_chat_net.gd").new(self)   # team 
 var quality := preload("res://src/net/net_quality.gd").new(self)   # ping and loss table (#885)
 var team_ping := preload("res://src/net/ping_net.gd").new(self)   # team pings (#862)
 var text_chat := preload("res://src/net/text_chat_net.gd").new(self)     # team / all text chat (#863)
+var deltas := preload("res://src/net/snapshot_delta.gd").new()   # binary snapshots (#164), deltas against the acked one (#793)
 var _routes := {"qc": quick_chat, "qc_line": quick_chat, "ping": team_ping, "ping_at": team_ping, "tc": text_chat, "tc_line": text_chat, "nq": quality}   # packet kind -> helper with receive(from, msg) (#901)
 
 func _ready() -> void:
@@ -196,7 +196,7 @@ func _send(target: int, msg: Dictionary, reliable: bool) -> void:
 		if not _peers().has(target) or peer.get_peer(target).get_state() != ENetPacketPeer.STATE_CONNECTED:
 			return
 	var m := MultiplayerPeer.TRANSFER_MODE_RELIABLE if reliable else MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED
-	var bytes := SnapshotCodec.encode(msg) if msg.get("k") == "snap" else var_to_bytes(msg)
+	var bytes := deltas.encode(target, msg) if msg.get("k") == "snap" else var_to_bytes(msg)
 	api.send_bytes(bytes, target, m, 0 if reliable else 1)
 
 ## Client: the first message on a new connection announces our protocol version (#165).
@@ -401,7 +401,7 @@ func take_actions() -> Array:
 # ---- client ----
 func send_input(dir: Vector2, sprint: bool, seq: int = 0, block := false, low := false, reach := false) -> void:
 	if mode == Mode.CLIENT and my_athlete >= 0:
-		_send(1, P.input_packet(dir, sprint, seq, block, low, reach), false)
+		_send(1, deltas.stamp(P.input_packet(dir, sprint, seq, block, low, reach), last_snapshot_tick), false)
 
 func send_action(action: Dictionary) -> void:
 	if mode == Mode.CLIENT and my_athlete >= 0:
@@ -425,9 +425,8 @@ func _host_version_ok(msg: Dictionary) -> bool:
 
 # ---- both ----
 func _on_packet(from: int, bytes: PackedByteArray) -> void:
-	# A binary snapshot starts with its format byte; everything else is a var_to_bytes Dictionary.
-	var msg = SnapshotCodec.decode(bytes) if not bytes.is_empty() and bytes[0] == SnapshotCodec.FORMAT \
-		else bytes_to_var(bytes)   # never decodes objects
+	# A binary snapshot (keyframe or delta) starts with its format byte; anything else is a var_to_bytes Dictionary.
+	var msg = deltas.decode(bytes) if deltas.is_snapshot(bytes) else bytes_to_var(bytes)   # never decodes objects
 	if not (msg is Dictionary):
 		return
 	if mode == Mode.CLIENT and refused_reason != "":
@@ -445,6 +444,7 @@ func _on_packet(from: int, bytes: PackedByteArray) -> void:
 		"in":
 			if mode == Mode.SERVER and peer_athlete.has(from):
 				_queue_input(peer_athlete[from], P.sanitize_input(msg))
+				deltas.ack(from, msg.get("sa"))
 		"act":
 			if (mode == Mode.SERVER and peer_athlete.has(from) and P.is_action(msg.get("act"))
 					and _action_rate.allow(from, _now())):
@@ -492,7 +492,7 @@ func _on_packet(from: int, bytes: PackedByteArray) -> void:
 			if (mode == Mode.CLIENT and from == 1 and (not _watch_requested or watching)
 					and tick is int and tick > last_snapshot_tick
 					and P.valid_snapshot(msg, host_athletes)):
-				last_snapshot_tick = tick
+				last_snapshot_tick = deltas.keep(tick)   # and its frame, a baseline for deltas
 				snapshot_received.emit(msg)
 		"ev":
 			if mode == Mode.CLIENT and from == 1 and (not _watch_requested or watching):
