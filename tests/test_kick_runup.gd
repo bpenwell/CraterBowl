@@ -8,6 +8,7 @@ extends "res://tests/test_case.gd"
 
 const World := preload("res://src/sim/world.gd")
 const Match := preload("res://src/sim/match.gd")
+const LiveAnim := preload("res://src/game/live_anim.gd")
 const Roster := preload("res://src/sim/roster.gd")
 const AI := preload("res://src/sim/ai.gd")
 const T := preload("res://src/sim/tuning.gd")
@@ -62,7 +63,8 @@ func test_the_tee_is_beside_his_plant_foot() -> void:
 func test_a_bot_kickoff_run_up_ends_on_the_kick_tick() -> void:
 	var h := _host()
 	var m: Match = h[1]
-	m.start_match(0, false)
+	m.start_match(0, true)
+	m.tick(Match.TOSS_REVEAL)   # #950: land the coin first; picks wait for it
 	assert_true(m.choose_toss(0, "receive"), "team 0 receives: the bots kick off")
 	var r := _run(h, func(w): return w.kicked)
 	assert_eq(r["kind"], "kickoff", "a kickoff run-up")
@@ -104,7 +106,8 @@ func test_a_human_kickoff_run_up_starts_with_the_play_clock() -> void:
 	var w: World = h[0]
 	var m: Match = h[1]
 	var c: Ctx = h[3]
-	m.start_match(0, false)
+	m.start_match(0, true)
+	m.tick(Match.TOSS_REVEAL)   # #950: land the coin first; picks wait for it
 	assert_true(m.choose_toss(0, "kick"), "team 0 kicks off")
 	c.human = [w.kicker().id]
 	var r := _run(h, func(_w): return m.clock.play_clock < Clock.PLAY_CLOCK - RunUp.KICKOFF_TIME - 0.5)
@@ -203,9 +206,15 @@ func test_a_replayed_view_swings_from_the_kick_move() -> void:
 		"moves": {0: {"name": "kick", "t": 0.1, "dir": Vector2.ZERO, "kind": "fg"}}, "evasions": {}}
 	v.place_replay(Vector3(5, 0, -6), 0, smp, 0)
 	assert_near(v.kick_t, 0.1, 0.0001, "0.1 s into the swing, as live 0.1 s after the kick event")
+	if v.anim != null:   # the swing plants him on Idle, though he comes in running (live and replayed share it)
+		LiveAnim.locomotion(v, 4.0, false, false, false)
+		assert_eq(v._cur, "Idle", "mid-swing at a run's speed: planted")
 	smp["moves"][0]["t"] = PlayerNode.KICK_TIME + 0.1
 	v.place_replay(Vector3(5, 0, -6), 0, smp, 0)
 	assert_eq(v.kick_t, -1.0, "over")
+	if v.anim != null:
+		LiveAnim.locomotion(v, 4.0, false, false, false)
+		assert_eq(v._cur, "Jog_Fwd", "after the swing he runs on")
 	v.kick_swing()   # a live kick event under the replay
 	smp["moves"] = {}
 	v.place_replay(Vector3(5, 0, -6), 0, smp, 0)

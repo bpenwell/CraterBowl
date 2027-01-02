@@ -7,7 +7,7 @@ extends "res://tests/visual/harness.gd"
 ## Captures (side camera on his spot, no easing): `kick-runup-stride` (halfway through the
 ## run-up), `kick-runup-plant` (the kick tick) and `kick-replay-contact` (the instant replay
 ## paused at contact). The live ones start from the physics tick before the frame they draw, so
-## the checks after them read the frame in the PNG.
+## the checks after them read the frame in the PNG. The swing plants him on Idle (live_anim.gd).
 
 const Kicking := preload("res://src/sim/kicking.gd")
 const Replay := preload("res://src/sim/replay.gd")
@@ -29,6 +29,7 @@ func _run() -> void:
 	var series = game.series
 	var mine: int = w.get_athlete(game.my_id).team
 	series.start_match(mine, true)   # seed = my team: we win the toss
+	series.tick(series.TOSS_REVEAL)   # #950: land the coin first; picks wait for it
 	check(series.choose_toss(mine, "receive"), "we receive: the bots kick off")
 	var k = w.kicker()
 	check(k != null and k.team != mine and w.ball.is_held_by(k.id), "their kicker has the ball on the tee")
@@ -76,6 +77,7 @@ func _run() -> void:
 	var side: float = tee.x - view.global_position.x
 	var level: float = tee.z - view.global_position.z
 	check(side > 0.15 and side < 0.5 and absf(level) < 0.3, "the tee is at his right foot (%.2f yd right, %.2f yd ahead)" % [side, -level])
+	check(view._cur == "Idle", "the swing plants him: off the run clip (%s)" % view._cur)
 
 	# The play out, then V: the instant replay of the kickoff, paused at contact.
 	await _frames(120)
@@ -100,8 +102,8 @@ func _run() -> void:
 	if not got.is_empty():
 		var fwd := Vector3(-sin(view.rotation.y), 0.0, -cos(view.rotation.y))
 		var ahead: float = (got["foot_r"] - got["thigh_r"]).dot(fwd)
-		check(ahead > 0.25 and got["foot_r"].y > got["foot_l"].y + 0.1,
-			"replayed contact: the right foot is out in front and up (ahead %.2f, above the left foot %.2f)" % [ahead, got["foot_r"].y - got["foot_l"].y])
+		check(ahead > 0.25 and got["foot_r"].y > got["foot_l"].y + 0.25 and view._cur == "Idle",
+			"replayed contact: planted (%s), the right foot out in front and up (ahead %.2f, above the left foot %.2f)" % [view._cur, ahead, got["foot_r"].y - got["foot_l"].y])
 	view.pose.modification_processed.disconnect(grab)
 	finish()
 

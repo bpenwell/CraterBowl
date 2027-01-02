@@ -68,9 +68,13 @@ static func choose(v, spd: float) -> void:
 static func waving_fair_catch(v, spd: float) -> bool:
 	return spd < 1.5 and (v.pose == null or v.pose.catch_weight < 0.05)
 
-## presnap: still, a lineman crouches in his stance, and so does a LB/CB/S who is `set_lock`ed (in the
-## huddle too). A replay passes its recorded phase (#570).
+## Mid-swing (#424) a kicker stands on his plant foot, live and replayed. presnap: still, a
+## lineman crouches in his stance, and so does a LB/CB/S who is `set_lock`ed (in the huddle too).
+## A replay passes its recorded phase (#570).
 static func locomotion(v, spd: float, presnap: bool, backward: bool, set_lock: bool) -> void:
+	if v.kick_t >= 0.0:
+		v._play("Idle", 0.05)   # the swing plants him: he comes off his run-up at speed (#477)
+		return
 	if spd < 0.5:
 		if presnap and (v._role in v.LINEMEN or (v._role in ["LB", "CB", "S"] and set_lock)):
 			v._play("Crouch_Idle")   # a set LB/CB/S crouches ready, a roamer stands (#427, was Idle_Shield)
