@@ -8,6 +8,28 @@ Machine for all entries so far: WSL2 Ubuntu 24.04, i7-11800H (16 threads), RTX 3
 
 ---
 
+## 2027-01-01 — delta snapshots against the client's last ack (#793)
+
+WSL2 Ubuntu 24.04 on a Ryzen 9 5950X, Godot 4.3 headless, load average ~9 (a dozen agents). Bytes, not
+time, so load doesn't move them. `tools/snapshot_bench.gd`: AI vs AI, classic, seed 1234, 2 simulated
+minutes per size, + 1 raw byte per packet. Before = `origin/main` 74a5de65 (protocol 59, phase 1's
+keyframes at the phase rate); after = this branch, one seated client acking each snapshot `--rtt_ms` after
+it went out.
+
+| 7v7 | before | after, RTT 50 ms | 100 ms | 200 ms |
+|---|---:|---:|---:|---:|
+| average LIVE snapshot | 407 B | 121 B | 134 B | 149 B |
+| average snapshot sent, all phases | 399 B | 99 B | 108 B | 120 B |
+| egress per client | 9.0 KB/s | 2.2 KB/s | 2.4 KB/s | 2.7 KB/s |
+
+5v5: 312 → 103 B LIVE, 6.9 → 1.9 KB/s; 3v3: 212 → 59 B, 4.4 → 1.0 KB/s (100 ms). Keyframes grew 1 B (the
+fair-catch byte is always there now). The host quantizes each snapshot once per tick and encodes one delta
+per peer; the client rebuilds one. Not measured as time: it replaces the keyframe encode it used to do per
+peer. Design and the numbers' table: `docs/design/netcode.md` "Delta snapshots".
+
+What didn't make it: per-athlete change masks (a flat bit per field is 21 B in 7v7 but smaller in LIVE, where
+everyone moves); position prediction from the baseline's velocity (skipped: 1-2 B a coordinate already).
+
 ## 2026-12-23 — replay falls: `falls_at` binary search (#888)
 
 WSL2 Ubuntu 24.04 on a Ryzen 9 5950X (not the i7 box above), Godot 4.3 headless, load average 10 to 13
