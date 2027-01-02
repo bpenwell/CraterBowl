@@ -12,6 +12,8 @@ extends SceneTree
 ## --watch (#868): join by the invite code as a spectator, the way the menu's WATCH button does:
 ## wait in the lobby without a seat (writes --lobby-file= so net_test.sh starts the player then),
 ## follow the 5v5 match from the broadcast camera, then leave through the Esc menu's Leave match.
+## #898: its lobby screen reads `Watching: 1/4`. The player's lobby screen counts that process, then
+## its own bare spectator joining (2/4) and hanging up (1/4) before it readies.
 
 const ScoreColumn := preload("res://src/sim/replay_scoreboard.gd").Column
 
@@ -60,6 +62,9 @@ var opponent_names_off_in_lobby := false   # #505
 var role_preference_seen := false
 var seat_seen := false        # #856: the client's F key took HOME QB/LB and the host echoed it
 var seat_returned := false    # then back to Auto, so kickoff seats it as before
+var watch_base := -1          # #898: viewer places in our first lobby state (net_test.sh's --watch process: 1)
+var watch_stage := 0          # 1: our lobby screen counted the bare spectator in; 2: then out again
+var ready_wait := 0           # frames the ready key has waited on that after the seat picks (-1: pressed)
 var mercy_in_lobby := false
 var lobby_code := ""
 var lead_samples := 0
@@ -201,6 +206,7 @@ func _on_lobby(st: Dictionary) -> void:
 		opponent_names_off_in_lobby = settings.get("opponent_names") == false
 		mercy_in_lobby = settings.get("mercy") == true
 		lobby_code = str(st.get("code", ""))
+		watch_base = st["watchers"] if st.get("watchers") is int else -1
 		_connect_spectator.call_deferred()
 		_key(KEY_V)
 	elif saw_lobby and not role_preference_seen and st.get("phase", 1) == 0:
@@ -216,8 +222,30 @@ func _on_lobby(st: Dictionary) -> void:
 			seat_seen = main.LobbySeats.text(main.lobby, me_id).contains("HOME seats | QB/LB: %s · WR/CB 1: open" % me["name"])
 			main.net.send_lobby_action({"a": "slot", "s": -1})
 		elif seat_seen and me.get("seat") == -1:
-			seat_returned = true
-			main.lobby_key(KEY_ENTER)
+			seat_returned = true   # _watch_count_step readies
+
+## #898: after the seat picks, when nothing else changes the lobby, our lobby screen counts the bare
+## spectator's viewer place in (base + 1), then, once it hangs up, out (base): only the host's
+## broadcast of that leave can bring the count down. It joins again for the live-viewer checks.
+## We ready after that, or 300 frames on anyway, so a broken count fails its own check, not the flow.
+func _watch_count_step() -> void:
+	if not seat_returned or ready_wait < 0:
+		return
+	ready_wait += 1
+	if watch_stage == 2 or ready_wait > 300:
+		ready_wait = -1
+		if watch_stage == 1:
+			_connect_spectator()   # the count never came down: a viewer still comes back for the live checks
+		main.lobby_key(KEY_ENTER)
+	elif watch_base < 0 or not main.in_lobby():
+		return
+	elif watch_stage == 0 and main.hud.text.contains("Watching: %d/4" % (watch_base + 1)):
+		watch_stage = 1
+		spectator.peer.close()   # leaves the lobby, as the Esc menu's Leave match does
+		spectator.queue_free()
+	elif watch_stage == 1 and main.hud.text.contains("Watching: %d/4" % watch_base):
+		watch_stage = 2
+		_connect_spectator()
 
 func _connect_spectator() -> void:
 	var address: Dictionary = main.InviteCode.decode(lobby_code)
@@ -328,6 +356,7 @@ func _physics_process(_dt: float) -> bool:
 		main.net.welcomed.connect(_on_welcome)
 		main.net.snapshot_received.connect(_on_snap)
 		main.net.event_received.connect(_on_event)
+	_watch_count_step()
 	if aid >= 0 and snaps > 3:
 		var x: float = main.world.get_athlete(aid).position.x
 		if start_x == INF:
@@ -418,6 +447,7 @@ func _physics_process(_dt: float) -> bool:
 			"host O hides opponents' names on the client; teammates' still show (#505)")
 		check(role_preference_seen, "the host echoed the client's QB preference before ready")
 		check(seat_seen and seat_returned, "the client's F key picked HOME QB/LB, its lobby listed it, and Auto gave it back (#856)")
+		check(watch_base == 1 and watch_stage == 2, "the lobby counted the --watch process (%d) and our viewer joining and leaving (stage %d of 2, #898)" % [watch_base, watch_stage])
 		check(mercy_in_lobby and main.series.mercy_enabled, "host R enables the mercy rule in the lobby and the live snapshot")
 		check(aid >= 0, "readied up -> match started -> welcomed with athlete %d" % aid)
 		check(first_team == 1, "joiner initially placed on the opponent team")
@@ -724,6 +754,7 @@ func _watch_step() -> bool:
 		check(main.spectating() and main.net.my_athlete == -1 and not main.net.watching, "Watch waits in the lobby without a seat")
 		check(main.hud.text.contains("Ann") and not main.hud.text.contains("ready. Starts"), "the lobby lists the players and offers the spectator no ready key: %s" % main.hud.text.c_escape())
 		check(not main.lobby.players.has(main.net.api.get_unique_id()), "the host's lobby gives the spectator no player place")
+		check(main.hud.text.contains("Watching: 1/4"), "the spectator's lobby counts its own viewer place (#898)")
 		_key(KEY_ENTER)   # a player's ready key: send_lobby_action drops it for a viewer
 		print("NET WATCH lobby")
 		for a in OS.get_cmdline_user_args():   # stdout is buffered: tell net_test.sh via a file
