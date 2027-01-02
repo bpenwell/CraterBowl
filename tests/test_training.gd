@@ -12,6 +12,7 @@ const R := Athlete.Role
 const LinePlay := preload("res://src/sim/line_play.gd")
 const BlockingCoach := preload("res://src/sim/blocking_coach.gd")
 const BlockingDriver := preload("res://tests/flow/blocking_station_driver.gd")
+const Controls := preload("res://src/ui/controls.gd")
 
 func _drill(kind: String) -> Array:
 	var w := World.new()
@@ -57,6 +58,17 @@ func test_blocking_build() -> void:
 		if a.team == 1 and absf(a.position.y - Drills.LOS) < 2.0:
 			active += 1
 	assert_eq(active, 1, "level 1: one rusher on the line, the rest benched")
+
+## #970: the blocking card names Grab per device through Controls.fill, and no station card names the mouse on a pad.
+func test_drill_cards_name_grab_per_device() -> void:
+	var card: String = _drill("blocking")[1].card()[1]
+	var keys := Controls.fill(card, {}, false)
+	var pad := Controls.fill(card, {}, true)
+	assert_true(keys.contains("\nHOLD RIGHT MOUSE, READ HIS MOVE"), "keyboard: right mouse (%s)" % keys)
+	assert_true(pad.contains("\nHOLD LT, READ HIS MOVE") and not pad.contains("MOUSE"), "pad: LT, never the mouse (%s)" % pad)
+	for kind in ["hub", "blocking", "catching", "field"]:
+		var text := Controls.fill(_drill(kind)[1].card()[1], {}, true)
+		assert_true(not text.contains("{") and not text.contains("MOUSE"), "%s card on a pad: no raw token or mouse (%s)" % [kind, text])
 
 func test_blocking_autosnap_and_sack_when_idle() -> void:
 	var r := _drill("blocking")
