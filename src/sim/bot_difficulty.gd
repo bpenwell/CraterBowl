@@ -7,7 +7,8 @@ extends RefCounted
 ##   per side who break on a thrown ball; was a fixed 2)
 ## - throw accuracy: `throw_miss` (yd a lead spot can miss by) and `pass_power` (velocity)
 ## - zone reads (#951): `curls_read` (s) = how much earlier the QB starts his 7v7 Curls read against
-##   the built-in Cover 2, before the flat defender settles under the curl (Hard only)
+##   the built-in Cover 2, before the flat defender settles under the curl (#988: net of `read_delay`,
+##   Hard earliest, Easy latest)
 ## - carrier moves (#208): `moves` scales how often a bot carrier answers a dive (ai_moves.gd)
 ## - line play (#838): `mirror_delay` (s) and `mirror_miss` (%) tune bot linemen's juke reactions;
 ##   `juke_rate` (%, #839) = share of beats an engaged bot rusher jukes on (ai_line_jukes.gd);
