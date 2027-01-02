@@ -1,5 +1,6 @@
 extends "res://tests/visual/harness.gd"
 ## #534: show the higher-level clocks and clean-pocket results from live Grab reps.
+## #970: the pocket-clock captures' coaching card names Grab on keyboard (HOLD RIGHT MOUSE).
 
 const Driver := preload("res://tests/flow/blocking_station_driver.gd")
 const Tick := preload("res://src/sim/tick.gd")
@@ -24,6 +25,8 @@ func _capture_rep(level: int) -> void:
 		await process_frame
 	check(game.pres.overlay.coaching_text.text.contains("KEEP THE QB CLEAN FOR 2.5s"),
 		"the level-%d coaching card shows the shorter pocket clock" % level)
+	check(game.pres.overlay.coaching_text.text.contains("HOLD RIGHT MOUSE, READ HIS MOVE"),
+		"the level-%d coaching card names Grab's key, filled from {grab} (#970)" % level)
 	await capture("blocking-level-%d-pocket-clock" % level)
 
 	var snap := InputEventKey.new()

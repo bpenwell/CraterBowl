@@ -83,6 +83,9 @@ The rusher lined up on you is scripted by the drill (`src/sim/blocking_coach.gd`
   `READ TIE · MIRRORED 3/4`, PANCAKE and SHED get their own banners, and the coaching card keeps the session record
   (`READS 2 WON · 5 EVEN · 1 LOST · MIRRORED 9/12`). Mirrors are counted from the bar's steps (+`MIRROR_GAIN` /
   -`JUKE_GAIN`), so the drill needs no extra sim state.
+- **The card names Grab per device** (#970): `HOLD RIGHT MOUSE, READ HIS MOVE AT CONTACT` on keyboard and mouse,
+  `HOLD LT, ...` after a pad press (`{grab}` in `Drills.card()`, filled by `Controls.fill`). Covered by
+  `tests/test_training.gd` and the `blocking-level-*-pocket-clock` captures (`tests/visual/blocking_station_clock_test.gd`).
 - Scripted numbers per level are in [line-play.md](line-play.md) "Playtest numbers"; levels 2-3 are too hard for a
   Grab blocker today (#534).
 - The station's bots don't make bot opening reads (#840): `Drills.override_inputs` strips their `bot_read` tag, so
