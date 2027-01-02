@@ -23,7 +23,6 @@ ROOT="$PWD"
 . scripts/tick_rate.sh   # TICK_RATE for --fixed-fps (#301)
 GODOT="${GODOT:-godot}"
 RES="${RES:-1280x720}"
-command -v xvfb-run >/dev/null || { echo "before_after.sh needs xvfb-run: sudo apt install xvfb"; exit 2; }
 
 BASE="origin/main"
 CARRY=()
@@ -52,7 +51,12 @@ done
 OUT="$(realpath -m "$OUT")"
 mkdir -p "$OUT/before" "$OUT/after" "$OUT/compare"
 
+# Under WSL a Git for Windows worktree needs scripts/git_env.sh; if git still can't read the checkout,
+# say so instead of blaming the base ref (#990).
+. scripts/git_env.sh
+git_env "BEFORE/AFTER FAIL" || exit 1
 SHA="$(git rev-parse --verify --quiet "$BASE^{commit}")" || { echo "unknown base ref: $BASE"; exit 2; }
+command -v xvfb-run >/dev/null || { echo "before_after.sh needs xvfb-run: sudo apt install xvfb"; exit 2; }
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/crater-ba.XXXXXX")"
 BASE_TREE="$WORK/base"
 cleanup() { git worktree remove --force "$BASE_TREE" >/dev/null 2>&1; rm -rf "$WORK"; }
@@ -113,14 +117,16 @@ case "$KIND" in
 esac
 for p in ${CARRY[@]+"${CARRY[@]}"}; do carry "$p"; done
 
+# git_env may have pointed GIT_DIR/GIT_WORK_TREE at this tree; the base tree must not inherit them (#990).
+run_base() { unset GIT_DIR GIT_WORK_TREE; run_side "$BASE_TREE" before "$@"; }
 # One side at a time by default: two llvmpipe renders at once load the CPU enough that
 # time-driven motion (camera smoothing) drifts, and an untouched frame then "changes" ~40%.
 if [[ -n "${PARALLEL:-}" ]]; then
-  run_side "$BASE_TREE" before "$@" & pb=$!
+  run_base "$@" & pb=$!
   run_side "$ROOT" after "$@" & pa=$!
   wait $pb; sb=$?; wait $pa; sa=$?
 else
-  run_side "$BASE_TREE" before "$@"; sb=$?
+  (run_base "$@"); sb=$?
   run_side "$ROOT" after "$@"; sa=$?
 fi
 [[ $sb -eq 0 && $sa -eq 0 ]] || { echo "BEFORE/AFTER FAIL"; exit 1; }

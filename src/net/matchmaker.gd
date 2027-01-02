@@ -1,5 +1,5 @@
 extends RefCounted
-## Queue rules (pure). Players: {id, mode, size, rating, since, v}. `v` is the client's protocol
+## Queue rules (pure). Players: {id, mode, size, rating, since, v, games}. `v` is the client's protocol
 ## version (#222): a match only ever holds one version, so builds that can't play together never meet.
 
 const CASUAL_WAIT := 8.0
@@ -12,13 +12,15 @@ const WINDOW_GROWTH := 25.0   # rating points per second waited
 const MAX_WINDOW := 600.0
 const MODES := ["casual", "competitive", "coop"]
 const GAMES := ["classic", "chaosball"]
+const NP := preload("res://src/sim/new_player.gd")   # #29: casual weighs games played (casual_skill)
 
 var queue: Array = []
 
 ## party: shared code among friends ("" = solo); party_size: members expected.
 ## seat: the client's random per-queue token; the host seats players by it, never by display
 ## name, because two players can share a name (#59). "" = an older client that sent none.
-func enqueue(id: int, mode: String, size: int, rating: float, now: float, name: String = "", party: String = "", party_size: int = 1, game: String = "classic", seat: String = "", v: int = 0) -> bool:
+## games: matches the player has finished (their profile), which casual matchmaking weighs (#29).
+func enqueue(id: int, mode: String, size: int, rating: float, now: float, name: String = "", party: String = "", party_size: int = 1, game: String = "classic", seat: String = "", v: int = 0, games: int = 0) -> bool:
 	if not GAMES.has(game):
 		return false
 	if game == "chaosball":
@@ -29,7 +31,7 @@ func enqueue(id: int, mode: String, size: int, rating: float, now: float, name: 
 		return false   # a party must fit on one team
 	dequeue(id)
 	queue.append({"id": id, "mode": mode, "size": size, "rating": rating, "since": now,
-		"name": name if name != "" else "P%d" % id, "party": party, "party_size": party_size if party != "" else 1, "game": game, "seat": seat, "v": v})
+		"name": name if name != "" else "P%d" % id, "party": party, "party_size": party_size if party != "" else 1, "game": game, "seat": seat, "v": v, "games": maxi(games, 0)})
 	return true
 
 func dequeue(id: int) -> void:
@@ -88,11 +90,13 @@ func _units(mode: String, size: int, game: String = "classic", v: int = 0) -> Ar
 		if members.size() < int(members[0]["party_size"]):
 			continue   # party still assembling
 		var r := 0.0
+		var skill := 0.0   # what casual matches and drafts by (#29); every other queue: the rating
 		var since := INF
 		for m in members:
 			r += m["rating"]
+			skill += NP.casual_skill(m["rating"], m.get("games", 0)) if mode == "casual" else m["rating"]
 			since = minf(since, m["since"])
-		units.append({"members": members, "rating": r / members.size(), "since": since})
+		units.append({"members": members, "rating": r / members.size(), "skill": skill / members.size(), "since": since})
 	units.sort_custom(func(a, b): return a["since"] < b["since"])
 	return units
 
@@ -109,6 +113,11 @@ func _try_form(mode: String, size: int, now: float, game: String = "classic", v:
 		var w := window_for(waited)
 		pool = units.filter(func(u): return absf(u["rating"] - oldest["rating"]) <= w)
 		pool.sort_custom(func(a, b): return absf(a["rating"] - oldest["rating"]) < absf(b["rating"] - oldest["rating"]))
+	elif mode == "casual":   # #29: no window (waits never grow), but the closest skill fills a match first
+		var rest := units.slice(1)
+		var gap := func(u): return absf(u["skill"] - oldest["skill"])
+		rest.sort_custom(func(a, b): return gap.call(a) < gap.call(b) or (gap.call(a) == gap.call(b) and a["since"] < b["since"]))
+		pool = [oldest] + rest
 	var picked := []
 	var count := 0
 	for u in pool:
@@ -180,10 +189,12 @@ static func coop_teams(units: Array) -> Dictionary:
 	return teams
 
 ## Team split that keeps parties together: biggest units first, each onto the team
-## with fewer players (tie: lower rating total), never over `size`.
+## with fewer players (tie: lower skill total), never over `size`. Skill is the rating, plus games
+## played in casual (#29).
 static func unit_teams(units: Array, size: int) -> Dictionary:
 	var order := units.duplicate()
-	order.sort_custom(func(a, b): return a["members"].size() > b["members"].size() or (a["members"].size() == b["members"].size() and a["rating"] > b["rating"]))
+	var skill := func(u): return u.get("skill", u["rating"])
+	order.sort_custom(func(a, b): return a["members"].size() > b["members"].size() or (a["members"].size() == b["members"].size() and skill.call(a) > skill.call(b)))
 	var n := [0, 0]
 	var sum := [0.0, 0.0]
 	var teams := {}
@@ -195,5 +206,5 @@ static func unit_teams(units: Array, size: int) -> Dictionary:
 		for m in u["members"]:
 			teams[m["id"]] = t
 		n[t] += k
-		sum[t] += u["rating"] * k
+		sum[t] += skill.call(u) * k
 	return teams
