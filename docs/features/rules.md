@@ -18,11 +18,14 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
 
 - Every athlete plays both ways; roles swap on change of possession. Formation x offsets scale with field width.
 - 3v3 has no center: the QB holds the ball pre-snap and Space goes straight to a live play.
-- **3v3 throw clock** (#956): 3v3 has no linemen, so against a zone nobody rushes. A QB still holding the ball
-  behind the line `THROW_CLOCK` (6 s) after the snap is sacked where he stands: a tackle with no tackler, spotted,
+- **Throw clock** (#956, #963): when nothing rushes, an idle QB would hold a live play (and the match) forever. 3v3
+  has no linemen, so against a zone nobody rushes; in 5v5/7v7 a custom defense with no rush job or an AFK human DL
+  sends nobody. A QB who has held the ball behind the line for `THROW_CLOCK` (3v3, 6 s) or `THROW_CLOCK_RUSH`
+  (5v5/7v7, 12 s, counted from when the snap reaches him) is sacked where he stands: a tackle with no tackler, spotted,
   timed and scored like any sack (the down is spent; in his own end zone it's a safety). In its last 3 s the
-  status pill counts it down (`THROW CLOCK 2.4`); a throw, a handoff or carrying it past the line stops it. 5v5 and 7v7
-  (with a pass rush), kick plays, Chaosball (its own pass clock) and free practice have none.
+  status pill counts it down (`THROW CLOCK 2.4`); a throw, a handoff or carrying it past the line stops it. 5v5/7v7's
+  limit sits well past any all-bot dropback (a bot QB throws by about 3.7 s and the rush gets there long before),
+  so all-bot play never sees it. Kick plays, Chaosball (its own pass clock) and free practice have none.
 - The first down (10 yd) and the try distances (3 and 10 yd) do **not** scale with field size.
 - Unknown sizes fall back to 7v7. Host picks 3/5/7 in the private lobby; offline via "Play vs bots".
 
