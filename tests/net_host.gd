@@ -48,7 +48,8 @@ func _physics_process(dt: float) -> bool:
 			print("NET host got install id %s" % main.peer_installs[peer])
 	if main.world.phase == main.World.Phase.LIVE:
 		if not saw_live:   # #862: the joiner is on the other team, so it must never get this (net_client.gd checks)
-			assert(main.team_ping.relay(main.my_id, -1, Vector2(10, 30)), "the host's own ping is accepted")
+			var pinged: bool = main.team_ping.relay(main.my_id, -1, Vector2(10, 30))   # outside assert(): release builds drop it (#985)
+			assert(pinged, "the host's own ping is accepted")
 		saw_live = true
 		if not threw_opening_pass and main.world.ball.is_held_by(main.my_id):
 			_throw_opening_pass()
@@ -148,7 +149,8 @@ func _offer_reach_catch() -> void:
 	me.position = Vector2(30.0, 40.0)
 	wr.position = Vector2(30.0, 25.0)   # behind the line (30): a legal forward pass
 	w.start_live_with(wr.id)
-	assert(w.throw(wr.id, me.position, main.T.PLAYER_PASS_POWER), "the WR throws to the joiner")
+	var thrown: bool = w.throw(wr.id, me.position, main.T.PLAYER_PASS_POWER)   # outside assert(): release builds drop it (#985)
+	assert(thrown, "the WR throws to the joiner")
 	main.ai.offense_enabled = false   # nobody else runs to the ball
 	reach_pressed = false
 	reach_gap = 2.4
@@ -183,7 +185,8 @@ func _send_contested_interception() -> void:
 	w.find_role(0, main.Athlete.Role.WR).position = Vector2(20.95, 40.0)
 	w.find_role(1, main.Athlete.Role.CB).position = Vector2(20.0, 40.0)
 	w.start_live_with(qb.id)
-	assert(w.throw(qb.id, Vector2(20.0, 40.0), main.T.PLAYER_PASS_POWER))
+	var thrown: bool = w.throw(qb.id, Vector2(20.0, 40.0), main.T.PLAYER_PASS_POWER)
+	assert(thrown)
 	for tick in 90:
 		if w.ball.state != w.Ball.State.IN_FLIGHT:
 			break
@@ -199,7 +202,8 @@ func _send_sideline_results() -> void:
 			a.position = Vector2(32.0, 26.0 + 2.0 * a.id)
 		qb.position = Vector2(5.0, 20.0)
 		w.start_live_with(qb.id)
-		assert(w.throw(qb.id, Vector2(-0.75, 38.0), 0.8))
+		var thrown: bool = w.throw(qb.id, Vector2(-0.75, 38.0), 0.8)
+		assert(thrown)
 		for tick in 100:
 			if w.ball.position.x < -0.2 or w.phase == w.Phase.DEAD:
 				break
@@ -218,7 +222,8 @@ func _show_dead_ball_drop() -> void:
 	qb.position = Vector2(12.0, 35.0)
 	w.find_role(1, main.Athlete.Role.CB).position = Vector2(13.0, 45.0)
 	w.start_live_with(qb.id)
-	assert(w.throw(qb.id, Vector2(12.0, 50.0), main.T.PLAYER_PASS_POWER))
+	var thrown: bool = w.throw(qb.id, Vector2(12.0, 50.0), main.T.PLAYER_PASS_POWER)
+	assert(thrown)
 	var saved_auto_next: bool = main.auto_next
 	main.auto_next = false
 	await create_timer(1.6 + fixture_delay).timeout
