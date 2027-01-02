@@ -80,7 +80,7 @@ var ruleset := "classic"
 var rules := {"gravity": 1.0, "anyone_throws": false, "self_catch": false, "max_bounces": 0, "walls": false}
 var bounces := 0
 var streak := 0          # Chaosball: completed teammate passes this possession
-var hold_t := 0.0        # Chaosball: how long the current holder has had the ball
+var hold_t := 0.0        # Chaosball: how long the current holder has had the ball; Classic: the throw clock
 # Kicking (B09/C02). Kicks always travel +y (the kicking team is the world offense).
 const KICK_CALLS := ["", "punt", "fg"]
 var kick_play := ""      # "", "punt", "fg" (field goal or PAT), "kickoff"
@@ -1122,7 +1122,7 @@ func step(inputs: Dictionary, dt: float) -> void:
 		Tackling.check_trips(self)
 	preload("res://src/sim/press.gd").step(self, inputs, dt)   # DB press / jam (#35)
 	if phase == Phase.LIVE:
-		BallFlight.step_pass_clock(self, dt)   # Chaosball's pass clock, 3v3's throw clock (#956)
+		BallFlight.step_pass_clock(self, dt)   # Chaosball's pass clock, the throw clock (#956, #963)
 	if phase == Phase.LIVE:
 		var rc := carrier()
 		if rc != null and rc.team == offense_team and rc.position.y > los_y:
