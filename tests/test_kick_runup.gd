@@ -51,11 +51,12 @@ func test_run_up_comes_in_to_his_spot_by_the_kick() -> void:
 
 ## A right-footed kicker plants his left foot beside the ball and swings his right through it:
 ## the tee stands at his right foot, level with his feet, and his run-up comes in from his left.
-func test_the_tee_is_beside_his_plant_foot() -> void:
+func test_the_tee_is_where_his_swing_meets_it() -> void:
 	var tee := Vector3(-KickArt.TEE_SIDE, 0.0, -KickArt.TEE_AHEAD)   # kicker on his spot at the origin, facing -z
-	assert_true(tee.x > 0.15 and tee.x < 0.5, "to his right, at his kicking foot (%.2f yd)" % tee.x)
-	assert_true(absf(tee.z) < 0.3, "level with his feet (%.2f yd ahead)" % -tee.z)
-	assert_true(absf(tee.x - KickArt.FOOT_SIDE) < 0.2, "on the line of his right foot's swing (%.2f yd off)" % (tee.x - KickArt.FOOT_SIDE))
+	assert_true(tee.x > KickArt.FOOT_SIDE and tee.x - KickArt.FOOT_SIDE < 0.25,
+		"just outside his right foot's line: seen beside his legs, still met (%.2f yd right)" % tee.x)
+	assert_true(-tee.z > KickArt.FOOT_AHEAD and -tee.z < KickArt.FOOT_AHEAD + 0.4,
+		"a stride ahead: his foot at contact, once the sim has carried him on (%.2f yd ahead)" % -tee.z)
 	assert_true(RunUp.START["kickoff"].x < 0.0, "in from his left, the ball on his right")
 
 ## A bot-run kickoff goes when the play clock runs out. The run-up waits at its start through

@@ -1,9 +1,10 @@
 extends "res://tests/visual/harness.gd"
 ## #477: the kicker's run-up and the replayed swing. The bots kick off to us: their kicker waits
-## behind his spot, runs up over the last KICKOFF_TIME of the play clock and is on his spot, plant
-## foot beside the tee, on the kick tick (components/kick_runup.gd). V replays it, and the
+## behind his spot, runs up over the last KICKOFF_TIME of the play clock and is on his spot on the
+## kick tick (components/kick_runup.gd), where his right foot meets the ball on the tee (kick_art.gd) at
+## contact. V replays it, and the
 ## replayed kicker swings on the recorded tick (the `kick` move). Before, he stood on his spot the
-## whole time, the tee 1 yd ahead and to his left, and the replay showed no swing.
+## whole time, the tee 0.7 yd to the left of his right foot's swing, and the replay showed no swing.
 ## Captures (side camera on his spot, no easing): `kick-runup-stride` (halfway through the
 ## run-up), `kick-runup-plant` (the kick tick) and `kick-replay-contact` (the instant replay
 ## paused at contact). The live ones start from the physics tick before the frame they draw, so
@@ -74,10 +75,17 @@ func _run() -> void:
 	off = view.global_position - spot
 	check(w.kicked and view.kick_t >= 0.0 and view.kick_t < 0.02, "the kick tick, and the swing starts (%.3f s in)" % view.kick_t)
 	check(Vector2(off.x, off.z).length() < 0.15, "on the kick tick he is on his spot (%.2f yd off)" % Vector2(off.x, off.z).length())
-	var side: float = tee.x - view.global_position.x
-	var level: float = tee.z - view.global_position.z
-	check(side > 0.15 and side < 0.5 and absf(level) < 0.3, "the tee is at his right foot (%.2f yd right, %.2f yd ahead)" % [side, -level])
+	var side: float = tee.x - spot.x
+	var stride: float = spot.z - tee.z
+	check(side > 0.15 and side < 0.5 and stride > 0.8 and stride < 1.4, "the tee is a stride ahead, on his right (%.2f yd right, %.2f yd ahead)" % [side, stride])
 	check(view._cur == "Idle", "the swing plants him: off the run clip (%s)" % view._cur)
+	for i in 10:   # on to contact (swing phase 0.1): his right foot meets the ball
+		got.clear()
+		await RenderingServer.frame_post_draw
+		if view.pose.kick_phase >= 0.1 and not got.is_empty():
+			break
+	var miss: float = got.get("foot_r", Vector3.INF).distance_to(game.ball_view.global_position)
+	check(miss < 0.4, "at contact his right foot meets the ball (%.2f yd apart, phase %.2f)" % [miss, view.pose.kick_phase])
 
 	# The play out, then V: the instant replay of the kickoff, paused at contact.
 	await _frames(120)

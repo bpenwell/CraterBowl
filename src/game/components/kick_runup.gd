@@ -2,8 +2,8 @@ extends "res://src/game/component.gd"
 ## #477: the kicker's run-up before a kickoff, a field goal or a PAT. View only, like
 ## body_spacing.gd: the sim still kicks from the kicker's own spot on the tick it always did.
 ## This draws him up to START behind that spot and brings him in, so on the kick tick he stands
-## on his own spot with the ball at his right foot (the tee, kick_art.gd, or his own hands on a
-## field goal), where the swing (#424) starts.
+## on his own spot, where the swing (#424) starts and meets the ball (the tee a stride ahead,
+## kick_art.gd, or his own hands on a field goal).
 ## When the kick comes is known for a bot: a bot-run kickoff goes when the play clock runs out,
 ## a field goal SNAP_TIME + AI_KICK_HOLD after the snap, and the run-up ends on that tick. A
 ## human kicks on the press, which nothing can foresee: his run-up starts with the kickoff's play
