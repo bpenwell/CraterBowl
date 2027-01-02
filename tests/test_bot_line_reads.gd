@@ -7,7 +7,8 @@ extends "res://tests/test_case.gd"
 ## a read you repeat more often than an Easy one. #952: Hard adds `read_lean` to the counters of a
 ## habit (a LOW, HIGH or side in more than half his memory), so he counters a read you keep bringing
 ## more often than Normal, mixed or straight reads get Normal's weights, and Easy and Normal weigh
-## every possible memory exactly as #840/#902 did (their games are unchanged).
+## every possible memory exactly as #840/#902 did (their games are unchanged). #940: the mix of outcomes bots get
+## in real play is counted over 40 snaps from one formation, not over one match any change can send elsewhere.
 
 const World := preload("res://src/sim/world.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
@@ -366,15 +367,39 @@ func test_hard_bot_blocker_beats_a_dipper_more_often_than_normal() -> void:
 
 func test_repeated_match_repeats_every_read() -> void:
 	var first := _match_reads()
+	assert_true(first.size() > 20, "the match has contact reads: %d" % first.size())
 	assert_eq(_match_reads(), first, "same match, same reads, tick for tick")
-	var kinds := {}
-	for r in first:
-		kinds[r[3]] = true
-	assert_true(kinds.size() >= 3, "%d reads, outcomes %s" % [first.size(), kinds.keys()])
 
-## [tick, blocker, defender, outcome] of every read in 180 s of an all-bot 7v7. It was 90 s until #914
-## moved the first bot punt 12 ticks later: the game diverged and its one CHOP read in 90 s (#940)
-## came after 120 s.
+## #940: the mix of reads bot linemen bring, over 40 snaps of a 7v7 from one formation, run and pass
+## calls in turn, AI.think driving both teams through World and read memory carried snap to snap as in
+## a match. Every snap starts over from the formation, so what a game does between snaps (the clock,
+## field position, kicks) can't move it, and the floors sit far under what it gets (TIE 61, SLIP 26,
+## CHOP 11 on main at #940). It used to count one match's outcomes, which had a single CHOP in 90 s.
+func test_bot_linemen_mix_their_reads_snap_after_snap() -> void:
+	var w := World.new()
+	Roster.new().build(w, 7)
+	var ai := AI.new()
+	var seen := {RUN: {}, PASS: {}}
+	var play := [RUN]
+	w.event.connect(func(n, d):
+		if n == "read":
+			var o: String = O.keys()[d["outcome"]]
+			seen[play[0]][o] = seen[play[0]].get(o, 0) + 1)
+	for snap in 40:
+		play[0] = RUN if snap % 2 == 0 else PASS
+		w.setup_formation(25.0)
+		assert_true(w.call_play(play[0]) and w.snap(), "snap %d: %s" % [snap, play[0]])
+		for i in Tick.RATE:
+			w.step(ai.think(w, []), Tick.DT)
+	print("    reads over 40 bot snaps: %s" % [seen])
+	var ties: int = seen[RUN].get("TIE", 0) + seen[PASS].get("TIE", 0)
+	var slips: int = seen[RUN].get("SLIP", 0) + seen[PASS].get("SLIP", 0)
+	assert_true(ties >= 20 and slips >= 8, "square hits tie, a side or a dip slips: %s" % [seen])
+	assert_true(seen[RUN].get("CHOP", 0) >= 4, "run blockers chop: %s" % [seen])
+	assert_true(not seen[PASS].has("CHOP"), "pass pro never chops: %s" % [seen])
+
+## [tick, blocker, defender, outcome] of every read in 90 s of an all-bot 7v7 (#914 had made it 180 s for
+## the variety check, which is its own test now, #940).
 func _match_reads() -> Array:
 	var w := World.new()
 	Roster.new().build(w, 7)
@@ -387,7 +412,7 @@ func _match_reads() -> Array:
 		if n == "read":
 			reads.append([tick[0], d["blocker"], d["defender"], d["outcome"]]))
 	var dead_t := 0.0
-	for i in int(180.0 * Tick.HZ):
+	for i in int(90.0 * Tick.HZ):
 		tick[0] = i
 		m.tick(Tick.DT)
 		ai.presnap_tick(w, [], Tick.DT, m.downs.down, m.downs.distance())

@@ -153,6 +153,12 @@ func link_badge(id: int) -> String:
 var net_hud: Node:   # components/net_quality_hud.gd, found by its node name (main.gd keeps no var for it)
 	get: return _main.get_node_or_null("NetQualityHud")
 
+## #885's link warning pill (top left) in viewport coordinates, or an empty rectangle (#983: the
+## hot-route prompt keeps clear of it).
+func link_warning_rect() -> Rect2:
+	var hud = net_hud
+	return hud.warn.get_global_rect() if hud != null and hud.warn.is_visible_in_tree() else Rect2()
+
 ## #26: a new match in this session, every human on the same athlete unless a Shuffle (#695)
 ## `moves` them, old athlete -> new (main.start_rematch).
 func start_rematch(moves: Dictionary = {}) -> void:
