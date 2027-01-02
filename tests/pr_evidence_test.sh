@@ -13,7 +13,7 @@ fail() { echo "PR EVIDENCE TEST FAIL: $*" >&2; exit 1; }
 # Clone stand-in with the script under test, a 1x1 PNG pair and a caption.
 work="$scratch/work"
 mkdir -p "$work/scripts" "$scratch/bin" "$scratch/out/before" "$scratch/out/after"
-cp scripts/pr_evidence.sh "$work/scripts/"
+cp scripts/pr_evidence.sh scripts/git_env.sh "$work/scripts/"
 printf '#!/bin/sh\nexit 1\n' > "$scratch/bin/gh"; chmod +x "$scratch/bin/gh"
 png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=='
 for side in before after; do base64 -d <<<"$png" > "$scratch/out/$side/pair.png"; done
