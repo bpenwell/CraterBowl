@@ -10,6 +10,7 @@ extends RefCounted
 ## - 3v3 crossing routes against Cover 1 (#761)
 ## - any forced throw into tight coverage checks the whole arc (#772)
 ## - 7v7 Deep Shot against Cover 1 skips a receiver a defender beats to the landing spot (#785)
+## - 7v7 Curls against Cover 2, at the profile's `curls_read` (Hard only, #951)
 ## - a human defender counts as reaching in every read (#899, `_reach`)
 
 const T := preload("res://src/sim/tuning.gd")
@@ -52,6 +53,9 @@ static func decide(world, qb, profile: Dictionary, lead: Callable, reachers: Arr
 		read_time -= T.AI_QB_COVER_2_CROSSING_ADVANCE
 	if small_cover_one and world.play_name == "Slants":
 		read_time += T.AI_QB_SLANTS_COVER_1_DELAY
+	if built_in_defense and world.athletes.size() == 14 and world.play_name == "Curls" \
+			and world.defensive_call == "cover_2" and world.custom_play.is_empty():
+		read_time -= profile["curls_read"]   # #951: Hard throws the curl before the flat defender sits under it
 	if built_in_defense and world.athletes.size() == 10 and world.play_name == "Slants" \
 			and world.defensive_call == "cover_2" and profile["level"] != "easy":
 		read_time -= T.AI_QB_SLANTS_COVER_2_ADVANCE
