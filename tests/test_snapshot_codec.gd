@@ -1,7 +1,7 @@
 extends "res://tests/test_case.gd"
 ## #164: the binary snapshot codec (src/net/snapshot_codec.gd). Round trip within the documented
 ## quantization for every field, safe rejection of malformed buffers (the client's trust boundary),
-## and a byte budget so a layout change that bloats the wire goes red.
+## and a byte budget so a layout change that bloats the wire goes red. #793: the same for deltas.
 
 const World := preload("res://src/sim/world.gd")
 const Match := preload("res://src/sim/match.gd")
@@ -17,6 +17,7 @@ const T := preload("res://src/sim/tuning.gd")
 ## docs/design/netcode.md "Snapshot wire format".
 const LIVE_7V7_BUDGET := 420
 const WORST_7V7_BUDGET := 480
+const LIVE_DELTA_7V7_BUDGET := 120   # #793: mid-play, against the snapshot 4 ticks (two sends) back
 const POS_TOLERANCE := 0.005   # m: int16 centimetres round to half a centimetre
 
 ## A 7v7 bot game a few seconds into a live play: everyone moving, the ball in play.
@@ -28,12 +29,26 @@ func _live_match() -> Match:
 	m.start_match(1234)
 	var ai := AI.new()
 	for i in Tick.HZ * 40:
-		m.tick(Tick.DT)
-		ai.presnap_tick(w, [], Tick.DT, m.downs.down, m.downs.distance(), T.AI_SNAP_DELAY)
-		w.step(ai.think(w, []), Tick.DT)
+		_step(m, ai)
 		if w.phase == World.Phase.LIVE and w.play_time > 1.5:
 			break
 	return m
+
+func _step(m: Match, ai: AI) -> void:
+	m.tick(Tick.DT)
+	ai.presnap_tick(m.world, [], Tick.DT, m.downs.down, m.downs.distance(), T.AI_SNAP_DELAY)
+	m.world.step(ai.think(m.world, []), Tick.DT)
+
+## #793: [baseline frame, delta bytes, frame] a few ticks into a live play: the delta of tick 104
+## against tick 100.
+func _live_delta() -> Array:
+	var m := _live_match()
+	var base := Codec.quantize(P.encode_snapshot(m, 100, {}))
+	var ai := AI.new()
+	for i in 4:
+		_step(m, ai)
+	var f := Codec.quantize(P.encode_snapshot(m, 104, {3: 77}))
+	return [base, Codec.write_delta(f, base, 104, 4, {3: 77}), f]
 
 ## Every bit field full, longest names, fair catch, the largest tick and ack (as test_protocol's
 ## worst case).
@@ -150,6 +165,45 @@ func test_malformed_input_is_rejected() -> void:
 		if not got.is_empty() and P.valid_snapshot(got, 14):
 			P.apply_snapshot(m, got)
 
+## #793: a delta rebuilds its exact frame on the baseline it names and nothing on any other; every
+## truncation, a trailing byte, a value past its field's width and random flips are rejected or harmless.
+func test_delta_round_trip_and_malformed_input() -> void:
+	var live := _live_delta()
+	var base: Array = live[0]
+	var bytes: PackedByteArray = live[1]
+	var f: Array = live[2]
+	assert_eq(Codec.base_tick(bytes), 100, "the delta names its baseline tick")
+	var got := Codec.read(bytes, base)
+	assert_eq(got[0], 104, "tick")
+	assert_eq(got[1], f, "the exact frame back")
+	assert_eq(got[2], {3: 77}, "acks")
+	var snap := Codec.to_dict(got)
+	assert_true(P.valid_snapshot(snap, 14), "a valid snapshot")
+	assert_eq(Codec.quantize(snap), f, "its snapshot quantizes to the same frame (what the ring compares)")
+	assert_eq(Codec.read(Codec.write_key(f, 104, {3: 77}))[1], f, "so does a keyframe")
+	assert_eq(Codec.read(bytes), [], "no baseline")
+	var short := (base[0] as PackedInt64Array).slice(0, (base[0] as PackedInt64Array).size() - Codec.ATHLETE.size())
+	assert_eq(Codec.read(bytes, [short, base[1]]), [], "a baseline with another athlete count")
+	assert_eq(Codec.decode(bytes), {}, "decode takes keyframes only")
+	for n in bytes.size():
+		assert_eq(Codec.read(bytes.slice(0, n), base), [], "delta truncated to %d bytes" % n)
+	var long := bytes.duplicate()
+	long.append(0)
+	assert_eq(Codec.read(long, base), [], "a trailing byte")
+	var wide: PackedInt64Array = (f[0] as PackedInt64Array).duplicate()
+	wide[2] = 300   # pf is one byte
+	assert_eq(Codec.read(Codec.write_delta([wide, f[1]], base, 104, 4, {}), base), [], "a value past its field's width")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 793
+	var m := _live_match()
+	for i in 300:   # fuzz: flip bytes after the header; whatever decodes must not crash the validator
+		var junk := bytes.duplicate()
+		for k in 4:
+			junk[rng.randi_range(1, junk.size() - 1)] = rng.randi_range(0, 255)
+		var fuzzed := Codec.read(junk, base)
+		if not fuzzed.is_empty() and P.valid_snapshot(Codec.to_dict(fuzzed), 14):
+			P.apply_snapshot(m, Codec.to_dict(fuzzed))
+
 ## Plant check: grow the layout (e.g. positions back to float32) and these go red.
 func test_snapshot_size_budget() -> void:
 	var m := _live_match()
@@ -158,3 +212,6 @@ func test_snapshot_size_budget() -> void:
 	print("    7v7 snapshot bytes: live %d (budget %d), worst %d (budget %d)" % [live, LIVE_7V7_BUDGET, worst, WORST_7V7_BUDGET])
 	assert_true(live <= LIVE_7V7_BUDGET, "live 7v7 snapshot %d B > budget %d" % [live, LIVE_7V7_BUDGET])
 	assert_true(worst <= WORST_7V7_BUDGET, "worst-case 7v7 snapshot %d B > budget %d" % [worst, WORST_7V7_BUDGET])
+	var delta: int = _live_delta()[1].size() + 1
+	print("    7v7 live delta bytes: %d (budget %d)" % [delta, LIVE_DELTA_7V7_BUDGET])
+	assert_true(delta <= LIVE_DELTA_7V7_BUDGET, "live 7v7 delta %d B > budget %d" % [delta, LIVE_DELTA_7V7_BUDGET])
