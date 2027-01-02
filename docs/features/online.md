@@ -149,7 +149,7 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 - **Your link:** while your own connection to the host is bad, a small amber pill shows in the top-left corner
   with what is wrong, e.g. `PING 176 ms · LOSS 4%`: `PING` (round trip over 150 ms), `JITTER` (round-trip
   variance over 40 ms), `LOSS` (over 2 % of packets lost). It stays small so all three fit beside the centered
-  hot-route pill. Each part clears once its value is back at 120 ms, 30 ms or 1 %, so a
+  hot-route pill; with the play picker open that pill sits right of this one (#983). Each part clears once its value is back at 120 ms, 30 ms or 1 %, so a
   link sitting on a line doesn't make it blink. It never shows offline, in the lobby or during a replay, and the
   host never sees one (the host has no link of its own); nor does a spectator (#868), whose lag hurts no play.
 - **Everyone's ping:** holding **Tab** online hangs a **PING** column under the scoreboard: one row per human,
