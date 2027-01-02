@@ -1,11 +1,13 @@
-# Sourced by scripts/lint.sh and scripts/size_check.sh, from the repo root (#960).
+# Sourced from the repo root by lint.sh, size_check.sh (#960), before_after.sh, pr_evidence.sh and
+# protocol_check.sh (#990): every script that reads git.
 # A worktree made by Git for Windows has a .git file saying `gitdir: D:/...`. Git under WSL can't
-# follow that, so every git call failed and the git lint rules passed without checking anything.
+# follow that, so every git call failed: lint's git rules passed without checking anything, and
+# before_after.sh blamed the base ref (`unknown base ref: origin/main`).
 # git_env points git at the wslpath translation through GIT_DIR/GIT_WORK_TREE instead. It never edits
 # the .git file: Windows git and other sessions share it. A checkout git can already read (CI) is
 # left alone.
 # git_env <prefix>: returns 0 once git can read the checkout; otherwise prints "<prefix>: ..." and
-# returns 1, so the caller fails instead of passing rules that never ran.
+# returns 1, so the caller fails on the real cause instead of passing or blaming something else.
 git_env() {
 	git rev-parse --git-dir >/dev/null 2>&1 && return 0
 	local dir=""
@@ -15,6 +17,6 @@ git_env() {
 		dir=$(wslpath -u "$dir" 2>/dev/null) && [ -d "$dir" ] && export GIT_DIR="$dir" GIT_WORK_TREE="$PWD" ;;
 	esac
 	git rev-parse --git-dir >/dev/null 2>&1 && return 0
-	echo "$1: git can't read this checkout, so the git rules did not run (#960): $(git rev-parse --git-dir 2>&1 | head -n1)"
+	echo "$1: git can't read this checkout (#960): $(git rev-parse --git-dir 2>&1 | head -n1)"
 	return 1
 }
