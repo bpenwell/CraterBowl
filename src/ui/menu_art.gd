@@ -14,17 +14,22 @@ static func bar_style(top_edge: bool) -> StyleBoxFlat:
 	s.content_margin_right = 28
 	return s
 
-## Tabs are flat text; the selected one is a filled cyan pill.
-static func style_tab(b: Button, selected: bool) -> void:
+## Tabs are flat text; the selected one is a filled cyan pill. `pad` is the text's side inset: the
+## top bar's is tight so its eight tabs, profile chip and gear fit 1280 px (#982).
+static func style_tab(b: Button, selected: bool, pad := 8) -> void:
 	var clear := UITheme.box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 6)
 	var pill := UITheme.box(UITheme.CYAN, UITheme.CYAN.lightened(0.3), 1, 6)
 	pill.shadow_color = Color(UITheme.CYAN, 0.35)
 	pill.shadow_size = 10
 	var hover := UITheme.box(Color(UITheme.CYAN, 0.12), Color(0, 0, 0, 0), 0, 6)
+	var focus := UITheme.box(Color(0, 0, 0, 0), Color(UITheme.CYAN, 0.8), 1, 6)
+	for s in [clear, pill, hover, focus]:
+		s.content_margin_left = pad
+		s.content_margin_right = pad
 	b.add_theme_stylebox_override("normal", pill if selected else clear)
 	b.add_theme_stylebox_override("hover", pill if selected else hover)
 	b.add_theme_stylebox_override("pressed", pill)
-	b.add_theme_stylebox_override("focus", UITheme.box(Color(0, 0, 0, 0), Color(UITheme.CYAN, 0.8), 1, 6))
+	b.add_theme_stylebox_override("focus", focus)
 	var fc := UITheme.SPACE if selected else Color(UITheme.CREAM, 0.88)
 	b.add_theme_color_override("font_color", fc)
 	b.add_theme_color_override("font_hover_color", UITheme.SPACE if selected else UITheme.CYAN)
