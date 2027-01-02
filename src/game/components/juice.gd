@@ -7,8 +7,11 @@ extends "res://src/game/component.gd"
 ## - The hit-stop holds the drawn athletes and ball where they were: each view stops processing (clips,
 ##   skeleton, pose layers) and is put back on its held transform every frame, after main interpolated
 ##   it and before anything follows it (camera, rings, name tags, body_spacing.gd leaves held views
-##   alone). The 60 Hz sim never waits. When the hold lets go, the views pick the sim up where it is
-##   now: a dead ball has stopped everyone, so only a live turnover catches up, under a yard.
+##   alone). Only main's frame loop pins them (on_frame): a test that places the views by hand with
+##   main's process off keeps its placement. The 60 Hz sim never waits, and neither do the calls main
+##   makes on a view each tick (sync, the celebration clock). When the hold lets go, the views pick
+##   the sim up where it is now: a dead ball has stopped everyone, so only a live turnover catches
+##   up, under a yard.
 ##   A view whose ragdoll is simulating keeps running: holding a physics body would pull it out of the
 ##   physics space.
 ## - The shake is an offset in the camera's own plane on top of wherever main put the camera, decaying
@@ -34,6 +37,7 @@ var shake_t := 0.0     # s since the last kick: the wobble's phase
 var kicks := {}        # moment -> times it kicked (tests read it)
 var frozen := false    # tests: the hold and the shake stay as they are (no clock) for a capture
 var _held := []        # [node, transform, process_mode] for this hold
+var _framed := false   # main ran on_frame this frame (so the ball gets pinned after presentation.gd too)
 var _applied := Vector3.ZERO   # the offset added to the camera last frame, and where that left it:
 var _cam_at := Vector3.INF     # if nobody moved the camera since, take it off before the next one
 
@@ -105,19 +109,20 @@ func _put_back() -> void:
 			h[0].transform = h[1]
 
 ## Per frame, right after main interpolated the views (this component registers first).
-func on_frame(delta: float) -> void:
-	if _held.is_empty():
-		return
-	if not frozen:
-		stop_left -= delta
-	if stop_left <= 0.0 or ctx.replay_active:
-		release()
-	else:
-		_put_back()
+func on_frame(_delta: float) -> void:
+	_put_back()
+	_framed = true
 
-## After main and presentation.gd placed the camera and the ball this frame.
+## After main and presentation.gd placed the camera and the ball this frame. The hold's clock runs
+## here, so it lets go on time even with main's process off.
 func _process(delta: float) -> void:
-	_put_back()   # presentation.gd turns a loose or flying ball; a hold keeps it still
+	if _framed:
+		_put_back()   # presentation.gd turns a loose or flying ball; a hold keeps it still
+		_framed = false
+	if not _held.is_empty():
+		stop_left -= 0.0 if frozen else delta
+		if stop_left <= 0.0 or ctx.replay_active:
+			release()
 	var cam: Camera3D = ctx.camera
 	if cam == null or (shake <= 0.0 and _applied == Vector3.ZERO):
 		return

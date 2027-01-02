@@ -76,9 +76,9 @@ func test_big_hit_holds_the_views_then_lets_go() -> void:
 		ctx.views[0].position += Vector3(0.1, 0.0, 0.0)   # main interpolating it toward the sim spot
 		ctx.ball_view.position.y += 0.1
 		j.on_frame(1.0 / 60.0)
-		if j.holding():
-			assert_eq(ctx.views[0].position, at, "the view stays where the hit was (frame %d)" % frames)
-			assert_eq(ctx.ball_view.position, Vector3.ZERO, "so does the ball")
+		assert_eq(ctx.views[0].position, at, "the view stays where the hit was (frame %d)" % frames)
+		assert_eq(ctx.ball_view.position, Vector3.ZERO, "so does the ball")
+		j._process(1.0 / 60.0)
 		frames += 1
 	assert_true(frames >= 5 and frames <= 7, "the hold lasts about 0.1 s (%d frames)" % frames)
 	for n in ctx.views + [ctx.ball_view]:
