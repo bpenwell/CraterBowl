@@ -301,7 +301,7 @@ func _send_initial_calls(id: int) -> void:
 
 func _on_peer_disconnected(id: int) -> void:
 	_awaiting_hello.erase(id)
-	spectators.remove(id)
+	if spectators.remove(id, lobby): lobby_changed.emit()   # #898: every lobby shows the freed viewer place
 	if lobby != null and lobby.players.has(id):
 		lobby.remove(id)
 		lobby_changed.emit()
