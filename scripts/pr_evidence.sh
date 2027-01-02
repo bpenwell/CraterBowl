@@ -20,6 +20,8 @@ cd "$(dirname "$0")/.."
 [[ $# -ge 2 ]] || { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 PR="$1"; OUT="$(realpath "$2")"; shift 2
 [[ -d "$OUT/after" ]] || { echo "no $OUT/after: run ./scripts/before_after.sh first"; exit 2; }
+. scripts/git_env.sh   # WSL in a Git for Windows worktree: not "no git remote" when git can't run (#990)
+git_env "EVIDENCE FAIL" || exit 2
 REMOTE="${EVIDENCE_REMOTE:-origin}"
 url="$(git config --get "remote.$REMOTE.url")" || { echo "no git remote '$REMOTE': set EVIDENCE_REMOTE to a remote you can push to"; exit 2; }
 [[ -z "${REPO:-}" && "${url%/}" =~ github\.com[:/]+([^/]+/[^/]+)$ ]] && REPO="${BASH_REMATCH[1]%.git}"

@@ -69,6 +69,9 @@ func _run() -> void:
 	check(_tag(host_aid) != null and _tag(host_aid).text == "Hal", "an opponent's tag never does")
 	check(_tag(me) != null and _tag(me).text == "Orion", "our own tag doesn't (the pill does)")
 	check(not hud.board.visible, "no ping table until Tab is held")
+	var hot: Rect2 = game.hot_route.pill.get_global_rect()
+	check(game.hot_route.pill.visible and not hot.intersects(game.ctx.play_picker_rect()) and not hot.intersects(pill),
+		"#983: the QB's hot-route prompt %s clears the play-call menu and the warning pill" % [hot])
 	await capture("net-quality-warning")
 
 	hud.tag_icons = false

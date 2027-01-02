@@ -617,8 +617,8 @@ a mistyped `enq.mode` or lobby `code`/`size` is refused. Test: `tests/test_mm_wi
 
 | `k` | Direction | Payload / effect |
 |---|---|---|
-| `enq` | C→MM | `mode` (casual/competitive/coop, #263), `size`, `rating`, `name`, `party`, `party_size`, `game`, `seat`, `v` (protocol version, #165) → `mm.enqueue` (queued with same-`v` players only, #222), or `refused` on a version the matchmaker doesn't accept |
-| `refused` | MM→C | `why`, `v`: the client's version isn't accepted (#165, #222); the client hangs up and shows `why` on the menu |
+| `enq` | C→MM | `mode` (casual/competitive/coop, #263), `size`, `rating`, `name`, `party`, `party_size`, `game`, `seat`, `v` (protocol version, #165), `games` and `level` (finished matches and level from the profile, #29; `Protocol.VERSION` 59) → `mm.enqueue` (queued with same-`v` players only, #222), or `refused` on a version the matchmaker doesn't accept or a `competitive` enqueue below the ranked gate |
+| `refused` | MM→C | `why`, `v`: the client's version isn't accepted (#165, #222), or ranked is still locked for it (#29, `why` = `NewPlayer.lock_reason`); the client hangs up and shows `why` on the menu |
 | `queued` | MM→C | `ok`, `n` (queue length) |
 | `match` | MM→C | `role:"host"` + `mode`, `size`, `expected`, `seats` (seat token → team), `teams` (name → team, legacy), `game`; `role:"join"` + `code`; or `role:"cancel"` to an elected host whose order expired (#308) |
 | `hosting` | C→MM | `code` from the elected host → MM sends `match/join` to the others when the code arrives before the order deadline; an empty or malformed `code` (not exactly `InviteCode.encode`'s `XXXXX-XXXXX`, #55) means the host failed |
@@ -627,7 +627,8 @@ a mistyped `enq.mode` or lobby `code`/`size` is refused. Test: `tests/test_mm_wi
 
 - `matchmaker.gd:tick` (called from `mm_server._process` every frame) forms matches per (protocol
   version, game, mode, size). Parties are one unit once all `party_size` members queued and must fit one team. Competitive
-  filters by rating window `min(100 + 25·waited, 600)`. A match forms when full, or after `CASUAL_WAIT`
+  filters by rating window `min(100 + 25·waited, 600)`; casual has no window but fills a match closest
+  `casual_skill` first (rating + games played, #29; [matchmaking.md](matchmaking.md#new-player-protection-29)). A match forms when full, or after `CASUAL_WAIT`
   8 s / `COMP_WAIT` 15 s with ≥ 2 players. Host = oldest unit's first member. Teams: `unit_teams`.
 - **Seat tokens (#59).** Display names aren't unique, so queue seating is keyed by a per-queue token:
   `main.gd:_queue_up` makes 8 random bytes (`seat_token`, hex) and sends it as `enq.seat`. The host's
