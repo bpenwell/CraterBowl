@@ -11,7 +11,7 @@ const Athlete := preload("res://src/sim/athlete.gd")
 const Ball := preload("res://src/sim/ball.gd")
 const Kicking := preload("res://src/sim/kicking.gd")
 
-const THROW_CLOCK_SHOWN := 3.0   # s: the HUD counts down the 3v3 throw clock's last seconds (#956)
+const THROW_CLOCK_SHOWN := 3.0   # s: the HUD counts down the throw clock's last seconds (#956)
 
 ## Keep the held ball on its carrier, or on the spot while they huddle.
 static func sync_held(w, waiting_at_spot: bool) -> void:
@@ -219,16 +219,17 @@ static func _try_catch_chaos(w) -> bool:
 	w.event.emit("interception" if swing else "catch", {"by": best.id, "at": bp, "team": best.team})
 	return true
 
-## The pass clocks. Chaosball: the ball explodes in a hogger's hands. 3v3 Classic (#956): with no
-## linemen nothing rushes, so an idle QB held a live play (and the match) forever; at THROW_CLOCK
-## he is sacked where he stands, a tackle with no tackler (as a kneel is). hold_t is on the wire.
+## The pass clocks. Chaosball: the ball explodes in a hogger's hands. Classic (#956, #963): when
+## nothing rushes (3v3 has no linemen; a 5v5/7v7 all-coverage call or an AFK human DL) an idle QB
+## held a live play (and the match) forever; at throw_clock(w) he is sacked where he stands, a
+## tackle with no tackler (as a kneel is). hold_t is on the wire.
 static func step_pass_clock(w, dt: float) -> void:
 	var c: Athlete = w.carrier()
 	if c == null or not (w.is_chaos() or throw_clock_runs(w)):
 		return
 	w.hold_t += dt
 	if not w.is_chaos():
-		if w.hold_t >= T.THROW_CLOCK:
+		if w.hold_t >= throw_clock(w):
 			w._whistle("tackle", {"by": -1, "carrier": c.id, "team": c.team, "throw_clock": true})
 		return
 	if w.hold_t >= T.PASS_CLOCK:
@@ -241,18 +242,22 @@ static func step_pass_clock(w, dt: float) -> void:
 		w.event.emit("explode", data)
 		w.event.emit("whistle", data)
 
-## 3v3 Classic scrimmage down: the offense's QB has the ball behind the line, before any pass or run.
+## Classic scrimmage down: the offense's QB has the ball behind the line, before any pass or run.
 static func throw_clock_runs(w) -> bool:
 	var c: Athlete = w.carrier()
-	return c != null and w.athletes.size() == 6 and c.role == Athlete.Role.QB and c.team == w.offense_team \
+	return c != null and c.role == Athlete.Role.QB and c.team == w.offense_team \
 		and c.position.y <= w.los_y and w.blocking_zone_active()
 
-## Seconds left on the HUD's pass clock (Chaosball) or throw clock (3v3, its last THROW_CLOCK_SHOWN s
+## The throw clock's limit: 3v3's short one (no linemen), or the longer backstop behind a pass rush.
+static func throw_clock(w) -> float:
+	return T.THROW_CLOCK if w.athletes.size() == 6 else T.THROW_CLOCK_RUSH
+
+## Seconds left on the HUD's pass clock (Chaosball) or throw clock (its last THROW_CLOCK_SHOWN s
 ## only: a warning, not clutter on every pass), -1 while it's hidden.
 static func pass_clock_left(w) -> float:
 	if w.is_chaos():
 		return maxf(0.0, T.PASS_CLOCK - w.hold_t)
-	var left: float = T.THROW_CLOCK - w.hold_t
+	var left: float = throw_clock(w) - w.hold_t
 	return maxf(0.0, left) if left <= THROW_CLOCK_SHOWN and throw_clock_runs(w) else -1.0
 
 static func step_loose(w, dt: float) -> void:
