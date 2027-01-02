@@ -1,8 +1,8 @@
 extends "res://tests/test_case.gd"
 ## #951: 7v7 Classic Curls against the built-in Cover 2 from 20 starting spots. The curl settles
-## where the flat defender sits, so a throw at the usual read time is picked or broken up. A Hard QB
-## starts this read `curls_read` (1.25 s) earlier and hits the receiver on his stem; Easy and Normal
-## keep their read (their samples are pinned so the knob can't leak into them).
+## where the flat defender sits, so a throw at the usual read time is picked or broken up. Each level
+## starts this read `curls_read` earlier and hits the receiver on his stem: Hard 1.25 s (#951), Normal
+## 1.1 s and Easy 1.5 s (#988; Easy's read_delay takes 0.5 s back, and its misses keep it the worst).
 
 const AI := preload("res://src/sim/ai.gd")
 const Match := preload("res://src/sim/match.gd")
@@ -16,11 +16,15 @@ func test_hard_curls_beat_cover_2() -> void:
 		"Hard completes most curls without the picks: %s" % totals)
 	print("    7v7 Hard Curls against Cover 2: %s" % totals)
 
-func test_easy_and_normal_curls_keep_their_read() -> void:
-	assert_eq(_sample("normal"), {"throw": 20, "catch": 0, "interception": 12},
-		"Normal keeps its sample (curls_read 0)")
-	assert_eq(_sample("easy"), {"throw": 20, "catch": 0, "interception": 1},
-		"Easy keeps its sample (curls_read 0)")
+## #988: at their usual read Normal threw 12 picks and no catch in the sample, Easy no catch.
+func test_normal_and_easy_complete_curls() -> void:
+	var hard := _sample("hard")
+	var normal := _sample("normal")
+	var easy := _sample("easy")
+	print("    7v7 Curls against Cover 2: Normal %s, Easy %s" % [normal, easy])
+	assert_true(normal.catch >= 6 and normal.interception <= 2, "Normal completes curls without the picks: %s" % normal)
+	assert_true(easy.catch >= 4 and easy.interception <= 3, "Easy completes some curls: %s" % easy)
+	assert_true(hard.catch > normal.catch and normal.catch > easy.catch, "Hard > Normal > Easy catches: %d, %d, %d" % [hard.catch, normal.catch, easy.catch])
 
 func _sample(level: String) -> Dictionary:
 	var totals := {"throw": 0, "catch": 0, "interception": 0}
