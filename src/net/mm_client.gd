@@ -19,7 +19,8 @@ var peer: ENetMultiplayerPeer
 var _req := {}
 var protocol_version := P.local_version()
 
-func queue_up(address: String, port: int, mode: String, size: int, rating: float, name: String = "", party: String = "", party_size: int = 1, game: String = "classic", seat: String = "") -> Error:
+## games / level: this player's finished matches and level, for the ranked gate and casual weighting (#29).
+func queue_up(address: String, port: int, mode: String, size: int, rating: float, name: String = "", party: String = "", party_size: int = 1, game: String = "classic", seat: String = "", games: int = 0, level: int = 0) -> Error:
 	api = SceneMultiplayer.new()
 	get_tree().set_multiplayer(api, get_path())
 	api.peer_packet.connect(_on_packet)
@@ -28,7 +29,7 @@ func queue_up(address: String, port: int, mode: String, size: int, rating: float
 	if err != OK:
 		return err
 	api.multiplayer_peer = peer
-	_req = {"k": "enq", "mode": mode, "size": size, "rating": rating, "name": name, "party": party, "party_size": party_size, "game": game, "seat": seat, "v": protocol_version}
+	_req = {"k": "enq", "mode": mode, "size": size, "rating": rating, "name": name, "party": party, "party_size": party_size, "game": game, "seat": seat, "v": protocol_version, "games": games, "level": level}
 	api.connected_to_server.connect(func(): _send(_req))
 	api.connection_failed.connect(func(): failed.emit())
 	return OK
