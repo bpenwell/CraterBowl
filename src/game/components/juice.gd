@@ -103,9 +103,11 @@ func release() -> void:
 func holding() -> bool:
 	return not _held.is_empty()
 
+## A falling view (tackle_fall.gd) is left where it is: main doesn't move it either, and its fall is
+## aimed from where it was when the tackle came (a test can move it between the kick and the next frame).
 func _put_back() -> void:
 	for h in _held:
-		if is_instance_valid(h[0]):
+		if is_instance_valid(h[0]) and not (h[0].has_method("is_falling") and h[0].is_falling()):
 			h[0].transform = h[1]
 
 ## Per frame, right after main interpolated the views (this component registers first).

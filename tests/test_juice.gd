@@ -141,3 +141,21 @@ func test_screen_shake_setting_saves_and_reaches_the_match() -> void:
 	t.apply_camera(m)
 	assert_true(not m.ctx.screen_shake, "apply_camera turns it off in the match")
 	m.free()
+
+class FallingView extends Node3D:
+	func is_falling() -> bool:
+		return true
+
+## A carrier who goes down during the hold owns where he lies (tackle_fall.gd aims the hit from there):
+## the hold stops his processing but never moves him back (a far-off impact point made the ragdoll NaN).
+func test_a_falling_view_is_held_but_not_moved() -> void:
+	var j = _juice()
+	var ctx = j.ctx
+	var down := FallingView.new()
+	ctx.views.append(down)
+	j.on_world_event("touchdown", {})
+	assert_eq(down.process_mode, Node.PROCESS_MODE_DISABLED, "the falling view stops processing too")
+	down.position = Vector3(5.0, 0.0, 0.0)   # tackled where he was after the kick
+	j.on_frame(Tick.DT)
+	assert_eq(down.position, Vector3(5.0, 0.0, 0.0), "but stays where his fall starts")
+	_free(j)
