@@ -21,6 +21,7 @@ const DifficultyPicker := preload("res://src/ui/difficulty_picker.gd")
 const PlaybookEditor := preload("res://src/ui/playbook_editor.gd")
 const PlaybookPickers := preload("res://src/ui/playbook_pickers.gd")
 const MenuArt := preload("res://src/ui/menu_art.gd")
+const ProfileChip := preload("res://src/ui/profile_chip.gd")
 const ReplayList := preload("res://src/ui/replay_list.gd")
 const QUEUE_HOST_PORT := 24566    # fixed so UPnP can map it before queueing
 const SIZES := [3, 5, 7]
@@ -142,7 +143,7 @@ func _build_top_bar() -> void:
 	_place(bar, [0, 0, 1, 0], [0, 0, 0, TOP_H])
 	add_child(bar)
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 6)
+	h.add_theme_constant_override("separation", 4)
 	bar.add_child(h)
 	var logo := TextureRect.new()
 	logo.texture = UITheme.svg_texture("res://assets/brand/icon.svg", 0.25)
@@ -151,11 +152,11 @@ func _build_top_bar() -> void:
 	logo.custom_minimum_size = Vector2(46, 46)
 	logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(logo)
-	h.add_child(_gap(18))
+	h.add_child(_gap(12))
 	for t in TABS:
 		var b := Button.new()
 		b.text = t[1].to_upper()
-		b.add_theme_font_size_override("font_size", 20)
+		b.add_theme_font_size_override("font_size", 18)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var id: String = t[0]
 		b.pressed.connect(func(): show_screen(id))
@@ -179,19 +180,10 @@ func _build_top_bar() -> void:
 		avatar.add_theme_stylebox_override(st, ring)
 	avatar.pressed.connect(func(): show_screen("profile"))
 	h.add_child(avatar)
-	var who := VBoxContainer.new()
-	who.add_theme_constant_override("separation", -4)
-	who.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(who)
-	profile_name = Label.new()
-	profile_name.add_theme_font_override("font", UITheme.font(700))
-	profile_name.add_theme_font_size_override("font_size", 21)
-	who.add_child(profile_name)
-	profile_sub = Label.new()
-	profile_sub.add_theme_font_size_override("font_size", 13)
-	profile_sub.add_theme_color_override("font_color", UITheme.REGOLITH)
-	who.add_child(profile_sub)
-	h.add_child(_gap(18))
+	var who := ProfileChip.build(h)   # elides rather than push the gear off a 1280 px bar (#982)
+	profile_name = who.get_child(0)
+	profile_sub = who.get_child(1)
+	h.add_child(_gap(12))
 	var gear := Button.new()
 	gear.name = "Settings"
 	gear.tooltip_text = "Settings"
@@ -372,7 +364,7 @@ func _build_footer() -> void:
 		var b := _button(str(l[0]), l[1], h)
 		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_font_size_override("font_size", 16)
-		MenuArt.style_tab(b, false)
+		MenuArt.style_tab(b, false, 14)
 	var spacer := Control.new()   # the status used to sit here, clipped at ~190 px (#221)
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -469,6 +461,7 @@ func _refresh_profile() -> void:
 	profile_name.text = (n if n != "" else "Rookie").to_upper()
 	avatar.text = (n.left(1) if n != "" else "?").to_upper()
 	profile_sub.text = "LV %d  ·  %s" % [profile.level(), _rating_line().to_upper()] if n != "" else "NEW PLAYER"
+	ProfileChip.fit(profile_sub.get_parent())
 	level_ring.level = profile.level()
 	level_ring.xp = profile.xp % Cosmetics.XP_PER_LEVEL
 	level_ring.need = Cosmetics.XP_PER_LEVEL
