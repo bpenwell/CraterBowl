@@ -325,3 +325,32 @@ func test_pad_chords_cover_the_missing_actions() -> void:
 	assert_eq([_row(pad, "Spike")["keys"], _row(pad, "Kneel")["keys"]], [["LB+D-Left"], ["LB+D-Right"]], "Gamepad tab: clock plays")
 	assert_eq(Controls.fill("{kick_call}", {}, true), "RB+D-RIGHT", "sim text fills the chord")
 	assert_eq(Controls.fill("{spike} SPIKE  ·  {kneel} KNEEL", {}, true), "LB+D-LEFT SPIKE  ·  LB+D-RIGHT KNEEL", "#91's prompt on a pad")
+
+## #1007: the main menu's shortcuts read keys and pad buttons alike, and its hints name whichever the
+## player last used.
+func test_menu_shortcuts_and_hints_keys_or_pad() -> void:
+	var t := "{menu_play}  PLAY  ·  {menu_mode}  CHANGE MODE  ·  {menu_back}"
+	assert_eq(Controls.fill(t, {}, false), "ENTER  PLAY  ·  TAB  CHANGE MODE  ·  ESC", "keyboard: the keys the menu reads")
+	assert_eq(Controls.fill(t, {}, true), "A  PLAY  ·  LB/RB  CHANGE MODE  ·  B", "pad: the buttons")
+	var got := {}
+	for code in [KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE, KEY_TAB, KEY_SPACE]:
+		var k := InputEventKey.new()
+		k.keycode = code
+		k.pressed = true
+		got[OS.get_keycode_string(code)] = Controls.menu_action(k)
+	var shift_tab := InputEventKey.new()
+	shift_tab.keycode = KEY_TAB
+	shift_tab.shift_pressed = true
+	shift_tab.pressed = true
+	got["Shift+Tab"] = Controls.menu_action(shift_tab)
+	for b in [JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_LEFT_SHOULDER, Controls.PAD_PAUSE]:
+		var e := InputEventJoypadButton.new()
+		e.button_index = b
+		e.pressed = true
+		got[Controls.PAD_NAMES.get(b, "Start")] = Controls.menu_action(e)
+	assert_eq(got, {"Enter": "play", "Kp Enter": "play", "Escape": "back", "Tab": "next", "Space": "", "Shift+Tab": "prev",
+		"A": "play", "B": "back", "RB": "next", "LB": "prev", "Start": ""}, "menu shortcuts (Start stays the match's pause)")
+	var up := InputEventJoypadButton.new()
+	up.button_index = JOY_BUTTON_A
+	assert_eq(Controls.menu_action(up), "", "a release is no shortcut")
+	assert_eq(Controls.MENU_PAD_UI, {"ui_accept": JOY_BUTTON_A, "ui_cancel": JOY_BUTTON_B}, "the hints' A / B are what Launch adds to the GUI")

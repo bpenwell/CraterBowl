@@ -41,6 +41,11 @@ var pad_last := false        # the player's last press came from a gamepad: hint
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	for action in Controls.MENU_PAD_UI:   # #1007: a pad's A / B press and back out of menus like Enter / Esc
+		var b := InputEventJoypadButton.new()
+		b.button_index = Controls.MENU_PAD_UI[action]
+		b.device = -1   # any pad
+		InputMap.action_add_event(action, b)
 	print("Crater Bowl v%s (%s)" % [version(), OS.get_name()])
 	var args := OS.get_cmdline_user_args()
 	for a in args:
@@ -163,7 +168,7 @@ func _advertise(game: Node) -> void:
 func _input(e: InputEvent) -> void:
 	if e.device == Controls.SYNTH_DEVICE:
 		return
-	_track_device(e)
+	track_device(e)
 	if e is InputEventJoypadMotion and (e.axis == JOY_AXIS_RIGHT_X or e.axis == JOY_AXIS_RIGHT_Y):
 		right_stick[e.axis - JOY_AXIS_RIGHT_X] = e.axis_value   # also out of a match: a release in a menu counts
 	if not in_game():
@@ -193,6 +198,8 @@ func _input(e: InputEvent) -> void:
 				_key_held[e.keycode] = _xlate[e.keycode]
 			synth_key(_xlate[e.keycode], e.pressed, e.echo)
 	elif e is InputEventJoypadButton and Controls.PAD_BUTTONS.has(e.button_index):
+		if not _menu_open() and Controls.MENU_PAD_UI.values().has(e.button_index):
+			get_viewport().set_input_as_handled()   # mid-play A / B are snap / tackle, not ui_accept / ui_cancel on a focused control (#1007)
 		_pad(Controls.default_key(_pad_action(e)), e.pressed, PadSource.BUTTON)
 	elif e is InputEventJoypadMotion:
 		if e.axis == JOY_AXIS_LEFT_X or e.axis == JOY_AXIS_LEFT_Y:
@@ -207,8 +214,9 @@ func _input(e: InputEvent) -> void:
 			_pad(Controls.default_key(Controls.PAD_TRIGGERS[e.axis]), e.axis_value > Controls.TRIGGER_ON, PadSource.TRIGGER)
 
 ## #309: a pad button or a stick/trigger pushed past the deadzone means pad; a key or mouse
-## click means keyboard. Releases, stick drift and mouse motion don't flip it.
-func _track_device(e: InputEvent) -> void:
+## click means keyboard. Releases, stick drift and mouse motion don't flip it. Autoloads get _input
+## last, so a node that handles an event in its own _input reports it here (Controls.note_device).
+func track_device(e: InputEvent) -> void:
 	if (e is InputEventJoypadButton and e.pressed) or (e is InputEventJoypadMotion and absf(e.axis_value) > Controls.STICK_DEADZONE):
 		pad_last = true
 	elif (e is InputEventKey or e is InputEventMouseButton) and e.pressed:
