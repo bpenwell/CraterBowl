@@ -1,7 +1,7 @@
 extends "res://src/game/component.gd"
 ## Stadium crowd (#875): a looping crowd bed on the Crowd bus (default_bus_layout.tres, so the Master
 ## and Crowd volume settings cover it) for as long as the main scene is up. Big plays swell it:
-## a touchdown, a turnover or a blocked kick the moment it happens, a made kick, and at the whistle
+## a touchdown, a turnover or a blocked kick the moment it happens, a big hit (sfx.gd, #38), a made kick, and at the whistle
 ## any play the replay calls a highlight (TD, turnover, sack, 20+ yd; PlaySummary.finish). The swell
 ## rises over about a quarter second and settles back to the bed over a few seconds (1 - exp(-k*dt)).
 ## World events drive it, so online clients hear the same swells. Live events under an instant
@@ -46,7 +46,7 @@ func on_world_event(n: String, d: Dictionary) -> void:
 		return
 	if SWELLS.has(n):
 		swell(SWELLS[n])
-	elif n == "field_goal" and d.get("good", false):
+	elif (n == "field_goal" and d.get("good", false)) or (ctx.sfx != null and ctx.sfx.is_big_hit(n, d)):
 		swell(BIG_PLAY)
 	elif n == "whistle":   # after the end event, so the replay has finished the play (sim emits both)
 		var plays: Array = ctx.replay.plays

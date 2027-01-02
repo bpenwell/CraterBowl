@@ -10,6 +10,7 @@ const World := preload("res://src/sim/world.gd")
 var _main
 var qb_election   # components/qb_election.gd (#857), set by main._ready (keeps main.gd under its size budget)
 var seat_names    # components/seat_names.gd (#916): the host's seat table, which main.owner_name reads on a client
+var screen_shake := true   # Settings → Camera "Screen shake and hit-stop" (#38), set by SettingsStore.apply_camera
 
 func _init(main) -> void:
 	_main = main
@@ -29,6 +30,10 @@ var controlled_id: int:
 	get: return -1 if _main.spectating() else _main.controlled_id
 var camera:
 	get: return _main.camera
+var ball_view: Node3D:
+	get: return _main.ball_view
+var sfx:   # components/sfx.gd: its big-hit test (#876) also drives the hit-stop and the crowd (#38)
+	get: return _main.sfx
 ## Line-play results that should remain readable when name tags share the screen.
 var contact_cues: Array:
 	get: return _main.line_hud.labels if _main.line_hud != null else []

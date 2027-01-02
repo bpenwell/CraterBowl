@@ -26,6 +26,11 @@ const ONLINE_CHECKS := [
 	["upnp", "Open my router port automatically when hosting (UPnP)", "Upnp"],
 	["net_tag_icons", "Show connection warnings on teammates' name tags", "NetTagIcons"],
 ]
+## Settings → Camera switches, like ONLINE_CHECKS: POV aiming (#25), screen shake and hit-stop (#38).
+const CAMERA_CHECKS := [
+	["pov_aim", "POV passer aiming (the QB aims over the shoulder)", "PovAim"],
+	["screen_shake", "Screen shake and hit-stop on big hits, touchdowns and turnovers", "ScreenShake"],
+]
 const VOLUMES := [
 	["master_volume", "Master", "Master volume"],
 	["sfx_volume", "SFX", "Effects volume"],
@@ -54,6 +59,7 @@ var camera_zoom := CameraZoom.DEFAULT   # mouse-wheel follow-camera zoom (#140),
 var camera_fov := DEFAULT_FOV    # #25: match camera vertical FOV (deg), FOV_MIN..FOV_MAX
 var mouse_sensitivity := 1.0     # #25: mouse-look multiplier (POV aim + follow-camera turn), SENS_MIN..SENS_MAX
 var pov_aim := true              # #25: the QB aims a pass from the over-the-shoulder POV (off = follow camera + reticle)
+var screen_shake := true         # #38: camera shake and hit-stop on big moments (off = a steady camera, no freeze)
 var playbook_pick := {}         # "offense7" -> custom playbook id (src/ui/playbook_store.gd); missing = Default
 
 func load_file(path: String = DEFAULT_PATH) -> void:
@@ -86,6 +92,7 @@ func load_file(path: String = DEFAULT_PATH) -> void:
 	camera_fov = clampf(float(cf.get_value("camera", "fov", camera_fov)), FOV_MIN, FOV_MAX)
 	mouse_sensitivity = clampf(float(cf.get_value("camera", "mouse_sensitivity", mouse_sensitivity)), SENS_MIN, SENS_MAX)
 	pov_aim = bool(cf.get_value("camera", "pov_aim", pov_aim))
+	screen_shake = bool(cf.get_value("camera", "shake", screen_shake))
 	var pick = cf.get_value("playbooks", "pick", {})
 	playbook_pick = {}
 	if pick is Dictionary:
@@ -117,6 +124,7 @@ func save(path: String = DEFAULT_PATH) -> bool:
 	cf.set_value("camera", "fov", camera_fov)
 	cf.set_value("camera", "mouse_sensitivity", mouse_sensitivity)
 	cf.set_value("camera", "pov_aim", pov_aim)
+	cf.set_value("camera", "shake", screen_shake)
 	cf.set_value("playbooks", "pick", playbook_pick)
 	cf.set_value("controls", "bindings", bindings)
 	cf.set_value("controls", "bindings_version", Controls.BINDINGS_VERSION)
@@ -148,6 +156,7 @@ func apply_camera(game) -> void:
 	game.camera_fov = clampf(camera_fov, FOV_MIN, FOV_MAX)
 	game.mouse_sens = clampf(mouse_sensitivity, SENS_MIN, SENS_MAX)
 	game.pov_enabled = pov_aim
+	game.ctx.screen_shake = screen_shake   # components/juice.gd and the coin toss read it (#38)
 
 func apply(window: Window) -> void:
 	if DisplayServer.get_name() != "headless" and window != null:

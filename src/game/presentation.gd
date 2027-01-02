@@ -1,7 +1,7 @@
 extends Node3D
 ## Runtime presentation for a match: football model + spiral + trail, landing
 ## marker, controlled-player ground ring, sideline chains, tackle dust,
-## touchdown fireworks, camera shake, crowd excitement, jumbotron, overlay.
+## touchdown fireworks, crowd excitement, jumbotron, overlay. Hit-stop and camera shake: components/juice.gd.
 ## Runs as a child of main (after main's _process). Reads state; owns no rules.
 
 const Mats := preload("res://src/game/art/materials.gd")
@@ -32,7 +32,6 @@ var _replay_trail := false   # trail_pts came from a replay
 var chains: Chains   # sideline sticks, crew and down box
 var impact_dust: ImpactDust
 var excite := 0.0
-var shake := 0.0
 var spin := 0.0
 var _dead_ball_start_y := -1.0
 var _dead_ball_fall_time := 0.0
@@ -49,6 +48,7 @@ var _period := 0         # #89: SWITCH ENDS banner on period change
 func _ready() -> void:
 	main = get_parent()
 	name = "Presentation"
+	main.add_component(preload("res://src/game/components/juice.gd").new())   # #38: first, so its hold is in before anything follows a view
 	impact_dust = ImpactDust.new()
 	add_child(impact_dust)
 	ring = _ground_quad("PlayerRing", 2.2, "res://src/game/art/ring.gdshader")
@@ -125,7 +125,6 @@ func on_event(n: String, d: Dictionary) -> void:
 			var id: int = d.get("carrier", d.get("by", -1))
 			var at := _athlete_pos(id)
 			impact_dust.spawn(at, 22, main.replay_active)
-			shake = maxf(shake, 0.35)
 			if id >= 0 and id < main.views.size():
 				if d.has("carrier"):
 					_tackle_fall(id, int(d.get("by", -1)))
@@ -133,11 +132,9 @@ func on_event(n: String, d: Dictionary) -> void:
 					main.views[id].hit()
 		"touchdown":
 			excite = 1.0
-			shake = maxf(shake, 0.25)
 			_fireworks()
 		"interception", "fumble":
 			excite = maxf(excite, 0.7)
-			shake = maxf(shake, 0.2)
 			var c := int(d.get("carrier", -1))
 			if n == "fumble" and c >= 0 and c < main.views.size():
 				_tackle_fall(c, int(d.get("by", -1)), true)   # stripped: down hard, then scrambles up
@@ -253,11 +250,6 @@ func _process(delta: float) -> void:
 			if _jumbotron_t <= 0.0:
 				_update_jumbotron(s)
 			_update_ends(s, w)
-	# Camera shake (main already placed the camera this frame).
-	if shake > 0.0 and main.camera:
-		shake = maxf(0.0, shake - delta)
-		var a := shake * shake * 1.2
-		main.camera.position += Vector3(randf_range(-a, a), randf_range(-a, a), 0)
 	overlay.refresh(main, delta)
 
 func _update_jumbotron(series) -> void:

@@ -51,7 +51,7 @@ func _run() -> void:
 		await process_frame   # emitted before _process: the second wait follows a drawn frame
 	check(world.phase == world.Phase.DEAD and game.last_whistle == "TOUCHDOWN", "the live touchdown is ruled under the replay")
 	check(game.replay_active and not game.pres.overlay.banner.visible, "no TOUCHDOWN banner over the replay")
-	check(game.pres.shake == 0.0 and _fireworks(game) == fireworks, "no shake or fireworks over the replay")
+	check(game.get_node("Juice").shake == 0.0 and _fireworks(game) == fireworks, "no shake or fireworks over the replay")
 	check(game.sfx.played.get("whistle", 0) == whistles, "no whistle over the replay")
 	var glow: Vector3 = game.pres.carrier_glow.position
 	var held: Vector3 = game.views[qb.id].global_position
