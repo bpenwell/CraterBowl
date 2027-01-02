@@ -138,7 +138,7 @@ func _replay_contact(game, id: int, kind: String) -> void:
 	if w.phase != w.Phase.DEAD:
 		Kicking.dead(w, "touchback", Vector2(w.field.width * 0.5, w.field.length), {})
 	await _frames(2)
-	check(game.toggle_replay(), "V opens the %s" % kind)
+	check(game.replay_active or game.toggle_replay(), "V opens the %s (or its auto highlight is up)" % kind)
 	var r = game.replay
 	var kick_at := -1.0
 	for mv in r.moves:
