@@ -317,7 +317,7 @@ static func _launch() -> Node:
 ## The key a hint names for an action (#215): the player's bound key, never a literal default.
 ## Every in-match hint goes through here. On a pad (#309) it names the pad input instead (A, RT,
 ## L-Stick Down, RB+D-Right / LB+D-Left for a chord, #207 #697); an action with no pad input keeps its key name.
-## Fixed keys that aren't actions (RESERVED_KEYS: Backspace, replay , . [ ] arrows) stay literal.
+## Fixed keys that aren't actions (RESERVED_KEYS: replay , . [ ] arrows) stay literal; Backspace is {hub} in fill().
 static func hint(action: String, bindings: Dictionary = bound(), pad: bool = using_pad()) -> String:
 	if pad:
 		var inputs := pad_inputs(action)
@@ -328,6 +328,8 @@ static func hint(action: String, bindings: Dictionary = bound(), pad: bool = usi
 ## Sim text can't see bindings (src/sim is pure), so it writes "{snap}" and the HUD fills in
 ## the bound key (or pad input), upper case like the HUD. Inputs that aren't one key (#24):
 ## {move} (the four bound move keys, or the left stick), {aim} and {grab} (mouse, or the pad's).
+## {hub}: back to the training ground (#989), Backspace on keys; no pad button does it, so on a pad
+## it names the pause menu (Start), whose TRAINING GROUND button does (Launch.open_overlay).
 static func fill(text: String, bindings: Dictionary = bound(), pad: bool = using_pad()) -> String:
 	if text.contains("{"):
 		for a in ACTIONS:
@@ -335,6 +337,7 @@ static func fill(text: String, bindings: Dictionary = bound(), pad: bool = using
 		var keys := " ".join(["move_up", "move_left", "move_down", "move_right"].map(func(a): return hint(a, bindings, false)))
 		text = text.replace("{move}", ("L-Stick" if pad else keys).to_upper()).replace("{aim}", "R-STICK" if pad else "MOUSE")
 		text = text.replace("{grab}", hint("grab", bindings, true) if pad else "RIGHT MOUSE")
+		text = text.replace("{hub}", "THE PAUSE MENU (START)" if pad else "BACKSPACE")
 	return text
 
 ## Gamepad inputs that act as an action (triggers first: RT throw reads better than nothing).

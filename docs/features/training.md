@@ -40,8 +40,9 @@ and never skips ahead. The card names every input with your bound key, or the pa
 - **First launch:** the welcome screen's Continue opens the offer in the same panel ("New to the crater?":
   Play the tutorial, focused, or Skip). Either answer saves `[player] tutorial_done` in `settings.cfg`, so it's
   asked once. Players who named themselves before #24 aren't asked. **Rerun** it any time from Training → Tutorial.
-- **Skip** at the offer, or leave mid-tutorial like any drill: Backspace for the training ground, the pause menu to
-  leave.
+- **Skip** at the offer, or leave mid-tutorial like any drill: Backspace or the pause menu's TRAINING GROUND for the
+  training ground, the pause menu's Leave match to leave. The TUTORIAL COMPLETE card names Backspace on keys and
+  `THE PAUSE MENU (START)` on a pad (#989).
 - Picked over one world with benched athletes (the blocking station's way): each step is its own practice kind
   (`tutorial`, `tutorial:1`…`tutorial:4`), so a won step sets `portal` and main rebuilds the field for the next one,
   the way a training-ground portal does. Your role changes every step (RB, WR, QB, LB, C, and a side switch for the
@@ -58,7 +59,12 @@ Three portals stand across midfield:
 | cyan | **Catching** | Jugs drill. A bot QB throws a new route each rep (slant, curl, out, in, post, corner, go), and a live corner covers you. Race to 15 catches (`CATCH_RACE`). |
 
 - Blocking and catching snap automatically after `SNAP_DELAY` (1.8 s); Space snaps sooner.
-- Leave a station with **Backspace** (offline only) or by walking into the small purple portal near the left sideline. Both return to the hub.
+- Leave a station with **Backspace** (offline only), the pause menu's **TRAINING GROUND** (offline only; a pad has no
+  button for Backspace, #989) or by walking into the small purple portal near the left sideline. All return to the hub.
+  The hub card says so per device (`{hub}` in `Drills.card()`, filled by `Controls.fill`): `FROM ANY STATION, BACKSPACE
+  BRINGS YOU BACK HERE` on keys, `... THE PAUSE MENU (START) ...` on a pad. Covered by `tests/test_training.gd`,
+  `tests/test_tutorial.gd` and `tests/visual/pad_training_ground_test.gd` (captures `tutorial-complete-pad`,
+  `pause-menu-training-ground`, `training-ground-card-pad`: a pad Start press, then TRAINING GROUND, lands on the hub).
 
 ### Blocking station: reads and mirrors (#523)
 Levels 2 and 3 use a 2.5 s pocket clock (`Tuning.BLOCKING_POCKET_TIME`, #534). The extra rushers

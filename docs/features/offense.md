@@ -33,7 +33,9 @@ defenders. Line play is in [line-play.md](line-play.md); scoring, tries and turn
   has no pitch button, so `main.gd` reads Y (spin right, which only acts live) as H outside live play, and the
   pill names the pad buttons (`L WR: IN · B route · Y next`). A pill at the top of the screen reads
   `HOT L WR: CURL` for the QB and `QB HOT ROUTE: CURL` for the receiver (other teammates see the slot too).
-  With the play picker open, the prompt sits beside it or below it if the side space is too narrow (#731).
+  With the play picker open, the prompt sits beside it or below it if the side space is too narrow (#731). The side
+  space starts right of the link warning pill when one shows ([online.md](online.md), #885), and the prompt is laid
+  out every display frame, not just on sim ticks, because the picker lays itself out on display frames (#983).
   The team's route art draws the hot route in red and wider. At FINAL the pill and all route art are hidden and H
   picks nobody (#788). There is one hot route per play: hot-routing
   another receiver puts the first back on their previous route. While hot-routed, a receiver can't override
@@ -222,7 +224,7 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
 - `src/sim/world.gd` — `call_play`, `set_route`, `hot_route`, `flip_play`, `recall_call`, `snap`, `throw`, `handoff`, `pitch`, `pitch_receiver`. `src/sim/ball_flight.gd` — `try_catch`, `step_snap`.
 - `src/sim/match.gd` — default call per formation. `src/sim/ai.gd` — bot QB reads, routes, play choice, handoffs.
 - `src/game/main.gd` — aim, reticle and arc, key handling. `src/game/play_call_menu.gd` — the play-call menu and route dropdown. `src/game/overlay.gd` — status. `src/game/components/route_art.gd` — route art.
-- `src/game/components/hot_route.gd` — the QB's H/F hot route and pill (#347). H picks the receiver pre-snap and pitches in live play. Pad Y / B (#662): `tests/flow/segments/pad_hot_route.gd`, capture `hot-route-qb-pad` in `tests/visual/qb_hot_route_test.gd`. Next down starts unpicked (#743): `tests/flow/segments/qb_hot_route.gd`, capture `hot-route-next-down`.
+- `src/game/components/hot_route.gd` — the QB's H/F hot route and pill (#347). H picks the receiver pre-snap and pitches in live play. Pad Y / B (#662): `tests/flow/segments/pad_hot_route.gd`, capture `hot-route-qb-pad` in `tests/visual/qb_hot_route_test.gd`. Next down starts unpicked (#743): `tests/flow/segments/qb_hot_route.gd`, capture `hot-route-next-down`. Clear of the play picker with no sim tick after it opens (#983): `tests/visual/hot_route_prompt_test.gd` (captures `hot-route-prompt-default`, `hot-route-prompt-selected`).
 - `src/sim/motion.gd` — pre-snap motion: the QB's `send` and `prompt` (#348) next to the playbook's drawn motion (#555).
 - `src/net/protocol.gd` — host-validated `play`, `route`, `hot`, `motion`, `flip_play`, `recall_call`, `throw`, `handoff`, `pitch` actions.
 - Tests: `tests/test_passing.gd`, `tests/test_catching.gd`, `tests/test_routes.gd`, `tests/test_hot_routes.gd`, `tests/test_run_game.gd`,
