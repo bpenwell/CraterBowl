@@ -302,6 +302,10 @@ func open_overlay() -> void:
 	var resume := _btn(box, "Resume", _close_overlay)
 	var controls_button := _btn(box, "Controls", func(): _show_controls(box))
 	controls_button.name = "ControlsButton"
+	if game != null and game.get("drill") != null and game.get("net") == null and game.drill.kind != "hub":
+		_btn(box, "Training ground", func():   # #989: the pad's way back (Backspace on keys, main.gd); the cards name it
+			_close_overlay()
+			game.start_practice("hub"))
 	_btn(box, "Leave match", func(): go_to_menu())
 	_btn(box, "Quit to desktop", func(): get_tree().quit())
 	panel.add_child(box)

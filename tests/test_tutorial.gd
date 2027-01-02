@@ -161,6 +161,13 @@ func test_prompts_name_your_bindings() -> void:
 	var block: String = _step(4)[1].card()[1]
 	assert_true(Controls.fill(block, {}, false).contains("HOLD RIGHT MOUSE") and Controls.fill(block, {}, true).contains("HOLD LT"), "Grab: right mouse / LT")
 	assert_true(Controls.fill(_step(3)[1].card()[1], {}, true).contains("B DIVES"), "pad tackle is B")
+	var last: Tutorial = _step(4)[1]
+	last.done = true
+	var keys := Controls.fill(last.card()[1], {}, false)
+	var pad := Controls.fill(last.card()[1], {}, true)
+	assert_true(keys.contains("\nBACKSPACE GOES TO THE TRAINING GROUND\n"), "keys: Backspace goes to the training ground (%s)" % keys)
+	assert_true(pad.contains("\nTHE PAUSE MENU (START) GOES TO THE TRAINING GROUND\n") and not pad.contains("BACKSPACE"),
+		"pad (#989): the pause menu, never Backspace, which no pad input is (%s)" % pad)
 
 func test_first_launch_flag_persists() -> void:
 	var path := "user://test_tutorial_settings.cfg"
