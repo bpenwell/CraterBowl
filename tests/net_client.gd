@@ -16,6 +16,7 @@ extends SceneTree
 ## its own bare spectator joining (2/4) and hanging up (1/4) before it readies.
 
 const ScoreColumn := preload("res://src/sim/replay_scoreboard.gd").Column
+const SnapshotRate := preload("res://src/net/snapshot_rate.gd")
 
 var main
 var f := 0
@@ -54,6 +55,9 @@ var spectator: NetSession
 var spectator_snapshots := 0
 var spectator_acks_empty := true
 var spectator_saw_snap := false
+var spectator_live := 0        # #891: LIVE snapshots the bare viewer got
+var spectator_off_slot := 0    # ... on a tick no 15 Hz slot holds, in the phase of the one before
+var spectator_phase := -1
 var lobby_size := 0
 var quarter_lobby_seen := false
 var quarter_clock_seen := false
@@ -253,7 +257,10 @@ func _connect_spectator() -> void:
 	root.add_child(spectator)
 	spectator.snapshot_received.connect(func(s):
 		spectator_snapshots += 1
-		spectator_acks_empty = spectator_acks_empty and s.get("ack", {}).is_empty())
+		spectator_acks_empty = spectator_acks_empty and s.get("ack", {}).is_empty()
+		spectator_live += int(s["ph"] == main.World.Phase.LIVE)
+		spectator_off_slot += int(s["t"] % SnapshotRate.EVERY_IDLE != 0 and s["ph"] == spectator_phase)
+		spectator_phase = s["ph"])
 	spectator.event_received.connect(func(event, _data):
 		spectator_saw_snap = spectator_saw_snap or event == "snap")
 	check(spectator.join(address["ip"], address["port"], true) == OK, "spectator connects by the same invite code")
@@ -524,6 +531,8 @@ func _physics_process(_dt: float) -> bool:
 			"the 5v5 host welcomes the viewer without an athlete")
 		check(spectator_snapshots > 0 and spectator_acks_empty and spectator_saw_snap,
 			"the viewer receives live snapshots with empty input acks and snap events")
+		check(spectator_live > 0 and spectator_off_slot == 0,
+			"the viewer gets 15 Hz in LIVE too: every snapshot on a slot or a phase change (%d of %d LIVE, %d off a slot, #891)" % [spectator_live, spectator_snapshots, spectator_off_slot])
 		print("NET FLOW " + ("PASS" if ok else "FAIL"))
 		_quit_quietly(0 if ok else 1)
 	return false

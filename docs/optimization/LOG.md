@@ -8,6 +8,28 @@ Machine for all entries so far: WSL2 Ubuntu 24.04, i7-11800H (16 threads), RTX 3
 
 ---
 
+## 2027-01-02 — spectators: one shared encode at 15 Hz (#891)
+
+WSL2 Ubuntu 24.04 on a Ryzen 9 5950X, Godot 4.3 headless, load average 10.5-10.7 (a dozen agents).
+`tools/snapshot_bench.gd --viewers=4` (new): AI vs AI, classic, seed 1234, 2 simulated minutes, two
+`NetSession` hosts with every other athlete seated (13 in 7v7) acking 100 ms late, the second with 4 live
+viewers too; sends count bytes instead of going to ENet. Before = `origin/main` 57315746's `src/net` files
+(viewers got the player stream, one keyframe encode per viewer), after = this branch; two interleaved
+runs each, which agreed within 4% on time and exactly on bytes.
+
+| 7v7, 13 seated + 4 viewers | before | after |
+|---|---:|---:|
+| viewer encodes per second | 89.7 | 15.2 |
+| host CPU the viewers add | 10.8 ms/s | 1.9 ms/s |
+| host µs per player snapshot (13 seated alone: 600) | 1082 | 686 |
+| egress per viewer | 8.98 KB/s | 6.06 KB/s |
+| viewers' share of the host's snapshot egress | 54% | 44% |
+
+5v5: 8.3 → 1.5 ms/s, 6.90 → 4.66 KB/s each; 3v3: 5.2 → 1.1 ms/s, 4.32 → 3.22 KB/s. Bytes only drop in
+LIVE (the idle phases were 15 Hz already), so egress falls a third while the encodes fall six-fold.
+What's left: viewers still get keyframes, about 3x a seated peer's deltas, so four of them are nearly half a
+full host's snapshot upload. Deltas for viewers need an ack channel and a shared baseline (#1027).
+
 ## 2027-01-01 — delta snapshots against the client's last ack (#793)
 
 WSL2 Ubuntu 24.04 on a Ryzen 9 5950X, Godot 4.3 headless, load average ~9 (a dozen agents). Bytes, not
