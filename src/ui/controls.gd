@@ -158,6 +158,11 @@ const PAD_ONLY_KEYS := {"grab": KEY_F13}
 const PAD_EXTRA := {"move_up": "L-Stick Up", "move_down": "L-Stick Down", "move_left": "L-Stick Left",
 	"move_right": "L-Stick Right", "pitch": "Y"}
 const PAD_PAUSE := JOY_BUTTON_START
+## The main menu's pad inputs (#1007). A and B join Godot's ui_accept / ui_cancel (Launch adds them),
+## so a pad presses the focused button and picks in or closes a list like Enter / Esc; MENU_PAD_UI lists them.
+const MENU_PAD_UI := {"ui_accept": JOY_BUTTON_A, "ui_cancel": JOY_BUTTON_B}
+## Menu hint placeholders for fill(): [keyboard name, pad name].
+const MENU_HINTS := {"{menu_play}": ["ENTER", "A"], "{menu_mode}": ["TAB", "LB/RB"], "{menu_back}": ["ESC", "B"]}
 ## Keys the match reads literally, outside ACTIONS (#649): key -> what it does. Launch would
 ## translate a key bound to an action before main.gd saw it, so rebind() refuses these.
 ## test_controls keeps this in sync with the KEY_ literals under src/game.
@@ -304,6 +309,13 @@ static func using_pad() -> bool:
 	var launch := _launch()
 	return launch != null and launch.pad_last
 
+## For a node that handles an input in its own _input (the menu's Tab, #1007): Launch's _input runs
+## after it and won't see the event, so tell Launch which device it came from.
+static func note_device(e: InputEvent) -> void:
+	var launch := _launch()
+	if launch != null:
+		launch.track_device(e)
+
 ## The right stick, raw (#33): Launch tracks it from any pad like the left stick. main.gd aims
 ## with it (src/game/stick_aim.gd). ZERO without Launch.
 static func right_stick() -> Vector2:
@@ -330,8 +342,11 @@ static func hint(action: String, bindings: Dictionary = bound(), pad: bool = usi
 ## {move} (the four bound move keys, or the left stick), {aim} and {grab} (mouse, or the pad's).
 ## {hub}: back to the training ground (#989), Backspace on keys; no pad button does it, so on a pad
 ## it names the pause menu (Start), whose TRAINING GROUND button does (Launch.open_overlay).
+## {menu_play} / {menu_mode} / {menu_back}: the main menu's fixed keys or their pad buttons (MENU_HINTS, #1007).
 static func fill(text: String, bindings: Dictionary = bound(), pad: bool = using_pad()) -> String:
 	if text.contains("{"):
+		for p in MENU_HINTS:
+			text = text.replace(p, MENU_HINTS[p][int(pad)])
 		for a in ACTIONS:
 			text = text.replace("{%s}" % a[0], hint(a[0], bindings, pad).to_upper())
 		var keys := " ".join(["move_up", "move_left", "move_down", "move_right"].map(func(a): return hint(a, bindings, false)))
@@ -339,6 +354,24 @@ static func fill(text: String, bindings: Dictionary = bound(), pad: bool = using
 		text = text.replace("{grab}", hint("grab", bindings, true) if pad else "RIGHT MOUSE")
 		text = text.replace("{hub}", "THE PAUSE MENU (START)" if pad else "BACKSPACE")
 	return text
+
+## The main menu's shortcut in a key or pad press (#1007): "play" (Enter / A), "back" (Esc / B),
+## "next" / "prev" home mode (Tab / Shift+Tab, RB / LB), else "". Releases and key repeats are "".
+static func menu_action(e: InputEvent) -> String:
+	if not e.is_pressed() or e.is_echo():
+		return ""
+	if e is InputEventKey:
+		match e.keycode:
+			KEY_ENTER, KEY_KP_ENTER: return "play"
+			KEY_ESCAPE: return "back"
+			KEY_TAB: return "prev" if e.shift_pressed else "next"
+	elif e is InputEventJoypadButton:
+		match e.button_index:
+			JOY_BUTTON_A: return "play"
+			JOY_BUTTON_B: return "back"
+			JOY_BUTTON_RIGHT_SHOULDER: return "next"
+			JOY_BUTTON_LEFT_SHOULDER: return "prev"
+	return ""
 
 ## Gamepad inputs that act as an action (triggers first: RT throw reads better than nothing).
 static func pad_inputs(action: String) -> Array:

@@ -22,6 +22,7 @@ const PlaybookEditor := preload("res://src/ui/playbook_editor.gd")
 const PlaybookPickers := preload("res://src/ui/playbook_pickers.gd")
 const MenuArt := preload("res://src/ui/menu_art.gd")
 const ProfileChip := preload("res://src/ui/profile_chip.gd")
+const PadHint := preload("res://src/ui/pad_hint_label.gd")
 const ReplayList := preload("res://src/ui/replay_list.gd")
 const QUEUE_HOST_PORT := 24566    # fixed so UPnP can map it before queueing
 const SIZES := [3, 5, 7]
@@ -246,8 +247,7 @@ func _build_play_cluster() -> void:
 	v.alignment = BoxContainer.ALIGNMENT_END
 	_place(v, [0, 1, 0, 1], [36, -FOOT_H - 250, 36 + 390, -FOOT_H - 22])
 	add_child(v)
-	var hint := Label.new()
-	hint.text = "ENTER  PLAY  ·  TAB  CHANGE MODE"
+	var hint := PadHint.new("{menu_play}  PLAY  ·  {menu_mode}  CHANGE MODE")   # pad names on a pad (#1007)
 	hint.add_theme_font_size_override("font_size", 13)
 	hint.add_theme_color_override("font_color", Color(UITheme.CREAM, 0.6))
 	v.add_child(hint)
@@ -309,12 +309,11 @@ func _build_level_ring() -> void:
 	keys.alignment = BoxContainer.ALIGNMENT_CENTER
 	keys.add_theme_constant_override("separation", 10)
 	hud_right.add_child(keys)
-	for k in [["ENTER", "Play"], ["TAB", "Mode"], ["ESC", "Back"]]:
+	for k in [["{menu_play}", "Play"], ["{menu_mode}", "Mode"], ["{menu_back}", "Back"]]:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		keys.add_child(row)
-		var cap := Label.new()
-		cap.text = k[0]
+		var cap := PadHint.new(k[0])
 		cap.custom_minimum_size = Vector2(64, 0)
 		cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cap.add_theme_font_size_override("font_size", 13)
@@ -756,25 +755,26 @@ func _screen_settings() -> void:
 	content.add_child(UITheme.heading("Font credits", 22, UITheme.CYAN))
 	_text("Graduate, Teko and Barlow Semi Condensed, from Google Fonts. SIL Open Font License 1.1.").add_theme_font_size_override("font_size", 14)
 
-func _unhandled_key_input(e: InputEvent) -> void:
-	if not (e is InputEventKey and e.pressed):
-		return
-	if _capture_action == "":
-		if e.keycode == KEY_ESCAPE and current not in ["home", "welcome"]:
-			get_viewport().set_input_as_handled()
-			show_screen("home")
-		elif current == "home" and e.keycode == KEY_TAB:
-			get_viewport().set_input_as_handled()
-			cycle_mode(-1 if e.shift_pressed else 1)
-		elif current == "home" and e.keycode in [KEY_ENTER, KEY_KP_ENTER]:
-			get_viewport().set_input_as_handled()
-			play_selected()
-		return
-	get_viewport().set_input_as_handled()
-	if e.keycode != KEY_ESCAPE:
-		capture_binding(_capture_action, e.keycode)
-	_capture_action = ""
-	_label_binds()
+func _input(e: InputEvent) -> void:   # steps the home mode before GUI focus stepping takes Tab (#1007)
+	var act := Controls.menu_action(e)
+	if current == "home" and act in ["next", "prev"]:
+		Controls.note_device(e)   # handled here, so Launch (whose _input runs last) won't see it
+		get_viewport().set_input_as_handled()
+		cycle_mode(1 if act == "next" else -1)
+
+func _unhandled_input(e: InputEvent) -> void:   # Esc / B home, Enter / A plays from home (#1007), or a rebind's key
+	var act := Controls.menu_action(e) if _capture_action == "" else ""
+	if act == "back" and current not in ["home", "welcome"]:
+		get_viewport().set_input_as_handled()
+		show_screen("home")
+	elif act == "play" and current == "home" and not (get_viewport().gui_get_focus_owner() is BaseButton):
+		get_viewport().set_input_as_handled()   # a focused button takes Enter / A itself (it doesn't mark it handled)
+		play_selected()
+	elif _capture_action != "" and (e is InputEventKey or e is InputEventJoypadButton) and e.pressed:
+		get_viewport().set_input_as_handled()
+		if e is InputEventKey and e.keycode != KEY_ESCAPE:   # a pad button cancels a rebind, never binds
+			capture_binding(_capture_action, e.keycode)
+		_capture_action = ""; _label_binds()
 
 ## Relabel the rebind buttons in place. Rebuilding Settings would jump its scroll to the top (#646).
 func _label_binds() -> void:
