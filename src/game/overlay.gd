@@ -588,7 +588,7 @@ func _status_text(main) -> String:
 				return ""
 			return main.presnap_defense_prompt(w.get_athlete(main.my_id), main.roam_hint_key())
 		1:
-			if w.BallFlight.pass_clock_left(w) >= 0.0:   # Chaosball's pass clock, 3v3's throw clock (#956)
+			if w.BallFlight.pass_clock_left(w) >= 0.0:   # Chaosball's pass clock, the throw clock (#956, #963)
 				return ("PASS CLOCK %.1f" if w.is_chaos() else "THROW CLOCK %.1f") % w.BallFlight.pass_clock_left(w)
 			if w.kick_in_air():
 				return fair_catch_prompt(w, main.controlled_id)
