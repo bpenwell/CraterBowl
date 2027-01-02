@@ -7,6 +7,7 @@ const Wire := preload("res://src/net/wire_check.gd")   # typed reads of peer fie
 const Registry := preload("res://src/net/lobby_registry.gd")
 const P := preload("res://src/net/protocol.gd")
 const InviteCode := preload("res://src/net/invite_code.gd")
+const NP := preload("res://src/sim/new_player.gd")   # the ranked gate (#29)
 const DEFAULT_PORT := 24600
 ## #303: seconds the elected host has to answer `hosting` with its invite code. A healthy host
 ## answers in the frame it gets the order (`main.gd` builds the lobby synchronously), so the reply
@@ -101,11 +102,20 @@ func _on_packet(from: int, bytes: PackedByteArray) -> void:
 				_send(from, {"k": "refused", "why": why, "v": protocol_version})
 				print("MM refused %d: %s" % [from, why])
 				return
+			# #29: ranked unlocks at a level or a match count. The menu disables its Ranked button, but the
+			# gate is here; a client that sends neither (or too little) is refused with the reason.
+			var level := Wire.get_int(msg, "level", 0)
+			var games := Wire.get_int(msg, "games", 0)
+			if Wire.get_str(msg, "mode") == "competitive" and not NP.ranked_unlocked(level, games):
+				var locked := NP.lock_reason(level, games)
+				_send(from, {"k": "refused", "why": locked, "v": protocol_version})
+				print("MM refused %d: %s" % [from, locked])
+				return
 			# #696: a mistyped field falls back to its default instead of raising a script error.
 			var ok := mm.enqueue(from, Wire.get_str(msg, "mode"), Wire.get_int(msg, "size", 7),
 				Wire.get_num(msg, "rating", 1000.0), _now(), Wire.get_str(msg, "name").left(16),
 				Wire.get_str(msg, "party").left(12), Wire.get_int(msg, "party_size", 1),
-				"chaosball" if Wire.get_str(msg, "game") == "chaosball" else "classic", Wire.get_str(msg, "seat").left(32), v)
+				"chaosball" if Wire.get_str(msg, "game") == "chaosball" else "classic", Wire.get_str(msg, "seat").left(32), v, games)
 			_send(from, {"k": "queued", "ok": ok, "n": mm.queue.size()})
 			print("MM enqueue %d -> %s (queue %d)" % [from, ok, mm.queue.size()])
 		"hosting":

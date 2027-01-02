@@ -6,6 +6,7 @@ const START := 1000.0
 const K := 32.0
 const K_PROVISIONAL := 48.0
 const PROVISIONAL_GAMES := 10
+const NP := preload("res://src/sim/new_player.gd")   # placement games and their K (#29)
 const TIERS := [[1900.0, "Legend"], [1700.0, "Diamond"], [1500.0, "Platinum"], [1300.0, "Gold"], [1100.0, "Silver"], [-INF, "Bronze"]]
 
 var season := 0
@@ -83,7 +84,7 @@ func record_match(team_a: Array, team_b: Array, result_a: float, names: Dictiona
 	for side in [[team_a, result_a, exp_a], [team_b, 1.0 - result_a, 1.0 - exp_a]]:
 		for n in side[0]:
 			var p := get_player(n)
-			var k := K_PROVISIONAL if int(p["games"]) < PROVISIONAL_GAMES else K
+			var k := k_for(int(p["games"]))
 			var d: float = k * (side[1] - side[2])
 			p["rating"] = float(p["rating"]) + d
 			p["peak"] = maxf(float(p["peak"]), float(p["rating"]))
@@ -94,6 +95,12 @@ func record_match(team_a: Array, team_b: Array, result_a: float, names: Dictiona
 				p["name"] = str(names[n])
 			deltas[n] = d
 	return deltas
+
+## K for a player's next result by season games played: placement (#29), provisional, then K.
+static func k_for(games: int) -> float:
+	if games < NP.PLACEMENT_GAMES:
+		return K * NP.PLACEMENT_K_MULT
+	return K_PROVISIONAL if games < PROVISIONAL_GAMES else K
 
 func save(path: String = DEFAULT_PATH) -> bool:
 	var f := FileAccess.open(path, FileAccess.WRITE)
@@ -114,6 +121,9 @@ func load_file(path: String = DEFAULT_PATH) -> void:
 		players = d.get("players", {}) if d.get("players") is Dictionary else {}
 		rewards = d.get("rewards", {}) if d.get("rewards") is Dictionary else {}
 
+## `1024 Silver (1-0)`; during a season's placement games the tier is hidden: `1032 Placement 3/5 (2-1)` (#29).
 func label(name: String) -> String:
 	var p := get_player(name)
-	return "%d %s (%d-%d)" % [int(round(p["rating"])), tier(p["rating"]), int(p["wins"]), int(p["games"]) - int(p["wins"])]
+	var g := int(p["games"])
+	var rank: String = tier(p["rating"]) if g >= NP.PLACEMENT_GAMES else "Placement %d/%d" % [g, NP.PLACEMENT_GAMES]
+	return "%d %s (%d-%d)" % [int(round(p["rating"])), rank, int(p["wins"]), g - int(p["wins"])]
