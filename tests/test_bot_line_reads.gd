@@ -358,18 +358,22 @@ func test_bot_blocker_learns_a_human_dipper() -> void:
 
 ## #902 and #952 through World: the same reps against a human who keeps dipping, with only the bot
 ## blocker's tagged profile changed. Hard goes HIGH over the dip (a WIN) more often than Normal, and
-## Normal more often than Easy.
+## Normal more often than Easy. #1014: 8 runs of 60 dips per level, each run with its own hashed draws
+## (reps start at 100 * run) and a fresh memory, so the order holds by a margin over 480 reps (main: Easy 77,
+## Normal 115, Hard 273), not by one 60-rep sequence (it had Easy 9, Normal 12).
 func test_hard_bot_blocker_beats_a_dipper_more_often_than_normal() -> void:
 	var dip := {World.HUMAN: true, "dir": Vector2(0, -1), "low": true}
 	var wins := {}
 	for level in ["easy", "normal", "hard"]:
-		var mem := [[], 0, [], 0]
 		wins[level] = 0
-		for rep in 60:
-			if _contact(PASS, mem, dip, BotDifficulty.profile(level))[0] == O.WIN:
-				wins[level] += 1
-	print("    bot WINs over 60 human dips: %s" % [wins])
-	assert_true(wins["hard"] > wins["normal"] and wins["normal"] > wins["easy"] and wins["easy"] > 0, "60 dips each, bot WINs: %s" % [wins])
+		for run in 8:
+			var mem := [[], 100 * run, [], 100 * run]
+			for rep in 60:
+				if _contact(PASS, mem, dip, BotDifficulty.profile(level))[0] == O.WIN:
+					wins[level] += 1
+	print("    bot WINs over 8 x 60 human dips: %s" % [wins])
+	assert_true(wins["easy"] > 0 and wins["normal"] >= wins["easy"] + 15 and wins["hard"] >= wins["normal"] + 60,
+		"8 x 60 dips each, bot WINs: %s" % [wins])
 
 func test_repeated_match_repeats_every_read() -> void:
 	var first := _match_reads()
