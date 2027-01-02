@@ -17,7 +17,9 @@ watch_profile="$godot_profile_dir/watch.json"
 source scripts/engine_errors.sh   # the one ERROR: matcher (#280); every log is checked at the end
 # Every host, one-process cases included, starts through listen (wait_lib.sh): a free port, and a
 # port a parallel run holds ("NET host on N: Can't create") moves the host to another one (#925).
-"$GODOT" --headless --path . --import >/dev/null 2>&1 || true
+# NO_IMPORT=1: GODOT is a release template (export_boot.sh, #949), which has no --import (it would boot the
+# game and never exit); import with the editor binary first.
+[ -n "${NO_IMPORT:-}" ] || "$GODOT" --headless --path . --import >/dev/null 2>&1 || true
 if ! listen .net-host.log "NET host on" timeout $((115 + 2 * WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_host.gd -- --host --port=@PORT@ --playclock=4 --no-kickoff --size=5 --start-when-ready --advertise=127.0.0.1 --name=Ann --profile-file="$host_profile" --leaderboard-file=user://test_net_lb.json --ranked-file=user://test_net_ranked.json --replay-dir=user://test_net_replays; then
   echo "NET TEST FAIL: host never listened on $LISTEN_PORT after ${WAITED}s"; show_logs .net-host.log; exit 1
 fi

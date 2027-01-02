@@ -28,6 +28,7 @@ func test_normal_is_todays_constants() -> void:
 	assert_eq(n["pass_power"], T.AI_QB_PASS_POWER, "normal power")
 	assert_eq(n["read_memory"], 4, "normal line reads weigh the #840 memory (#902)")
 	assert_eq(n["read_lean"], 0, "normal linemen add no habit lean (#952)")
+	assert_eq(n["curls_read"], 0.0, "normal QB keeps his Curls v Cover 2 read time (#951)")
 	assert_eq(AI.new().profiles, [n, n], "a new AI is Normal on both teams")
 	assert_eq(BotDifficulty.miss(n, 25.0, 2.0), Vector2.ZERO, "normal never misses")
 
@@ -46,6 +47,7 @@ func test_easy_and_hard_move_every_knob() -> void:
 	assert_true(e["read_memory"] < n["read_memory"] and n["read_memory"] <= h["read_memory"],
 		"easy linemen weigh fewer of your last reads (#902)")
 	assert_true(h["read_lean"] > n["read_lean"] and n["read_lean"] == e["read_lean"], "hard linemen answer a habit (#952)")
+	assert_true(h["curls_read"] > n["curls_read"] and n["curls_read"] == e["curls_read"], "hard QB reads Cover 2 under the curl (#951)")
 	var m := BotDifficulty.miss(e, 25.0, 2.0)
 	assert_true(m.length() > 0.0 and m.length() <= e["throw_miss"], "easy miss within its range (%.2f)" % m.length())
 	assert_eq(BotDifficulty.miss(e, 25.0, 2.0), m, "misses are deterministic")
@@ -82,6 +84,10 @@ func test_win_rate_ordering() -> void:
 	# 8 spots while every win ordering held, and #208's carrier moves left Hard v Easy +6 against Normal v
 	# Easy +9 there. Keep the stable part: Hard does more to Easy than Normal does.
 	assert_true(hard_easy["margin"] > normal_easy["margin"], "Hard beats Easy by more than Normal does")
+	# #951: a clear edge over Normal, not a coin flip. #839's jukes took the early pressure that bailed
+	# bot QBs out of 7v7 Curls v Cover 2 picks and Hard v Normal fell to 10-8; Hard's `curls_read`
+	# gives it back (17-5 on 2026-12-30; every `curls_read` from 1.0 to 1.5 s won at least twice as often).
+	assert_true(hard_normal["wins"] >= 2 * hard_normal["losses"], "Hard wins at least twice as often as Normal %s" % str(hard_normal))
 
 ## Each side drives against the other's defense. The side that scores more wins.
 func _series(a: String, b: String) -> Dictionary:

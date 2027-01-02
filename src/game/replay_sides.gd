@@ -1,5 +1,6 @@
 extends RefCounted
-## The recorded play supplies its offense and the score clock's period token.
+## The recorded play supplies its offense and the score clock's period token. A pre-snap frame takes
+## them from the play lining up, the next one (#991).
 
 var offense := -1
 var field_end := -1
@@ -8,7 +9,10 @@ var _play := -2
 
 func update(replay) -> void:
 	var index: int = replay.current_play()
-	if index >= replay.plays.size() or replay.time < replay.plays[index]["start"]:
+	var presnap: bool = replay.phase() == 0
+	if presnap and index < replay.plays.size() and replay.time >= replay.plays[index]["start"]:
+		index += 1
+	if index >= replay.plays.size() or (replay.time < replay.plays[index]["start"]) != presnap:
 		index = -1
 	var recording: int = replay.get_instance_id()
 	if recording == _recording and index == _play:
