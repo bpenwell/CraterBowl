@@ -8,6 +8,7 @@ const Controls := preload("res://src/ui/controls.gd")
 const Cosmetics := preload("res://src/sim/cosmetics.gd")
 const Leaderboard := preload("res://src/sim/leaderboard.gd")
 const Ranked := preload("res://src/sim/ranked.gd")
+const RankedGate := preload("res://src/ui/ranked_gate.gd")   # #29: ranked unlocks at level 5 / 10 matches
 const Drills := preload("res://src/sim/drills.gd")
 const InviteCode := preload("res://src/net/invite_code.gd")
 const Browser := preload("res://src/ui/server_browser.gd")
@@ -547,7 +548,7 @@ func _screen_online() -> void:
 	q.add_theme_constant_override("separation", 10)
 	content.add_child(q)
 	for b in [["Quick match", "casual"], ["Ranked", "competitive"], ["Co-op vs bots", "coop"]]:   # coop: #263
-		_button(b[0], _queue.bind(b[1]), q)
+		RankedGate.lock(self, _button(b[0], _queue.bind(b[1]), q), b[1])
 	content.add_child(UITheme.heading("Private match", 22, UITheme.CYAN))
 	content.add_child(DifficultyPicker.new(settings(), launch.save_settings))
 	var host_row := HBoxContainer.new()
@@ -794,10 +795,11 @@ func capture_binding(action: String, key: int) -> void:   # rebind; tests call t
 
 ## ------------------------------------------------------------------ actions
 func _queue(mode: String) -> void:
-	_with_port(QUEUE_HOST_PORT, func(port_options):
-		var o := queue_options(mode)
-		o.merge(port_options)
-		launch.start_game(o))
+	if not RankedGate.refuse(self, mode):   # locked ranked: the footer says why (#29)
+		_with_port(QUEUE_HOST_PORT, func(port_options):
+			var o := queue_options(mode)
+			o.merge(port_options)
+			launch.start_game(o))
 
 ## Options for a queue launch (party: everyone enters the same code + size).
 func queue_options(mode: String) -> Dictionary:
@@ -908,9 +910,7 @@ func _set_name(t: String) -> void:
 		_status("Name saved")
 
 func _rating_line() -> String:
-	var rk := Ranked.new()
-	rk.load_file(ranked_path)
-	return rk.label(settings().player_name)
+	return RankedGate.rating_line(ranked_path, profile, settings().player_name)
 
 ## ------------------------------------------------------------------ widgets
 func _status(t: String) -> void:
