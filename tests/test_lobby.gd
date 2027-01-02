@@ -270,3 +270,38 @@ func test_role_preference_round_trips_and_clears_when_a_role_disappears() -> voi
 	assert_true(not host.has_position_roles() and not host.cycle_role_preference(1), "1v1 Catching has no position choice")
 	assert_true(not host.summary(true).contains("(QB)"), "the duel roster omits football preferences")
 	assert_eq(host.role_preference(1), "Any")
+
+## #898: the lobby text counts viewer places as they are taken and freed, mirrored through the wire state.
+func test_lobby_shows_spectator_count_as_viewers_join_and_leave() -> void:
+	const Spectators := preload("res://src/net/spectators.gd")
+	var host := Lobby.new()
+	host.add(1, "Host")
+	var viewers := Spectators.new()
+	assert_true(host.summary(true).contains("1/14 players | Watching: 0/4"), host.summary(true))
+	for id in [7, 8]:
+		assert_eq(viewers.admit(id, host), "")
+	var client := Lobby.new()
+	client.from_dict(bytes_to_var(var_to_bytes(host.to_dict())))
+	assert_true(host.summary(true).contains("Watching: 2/4") and client.summary(true).contains("Watching: 2/4"),
+		"two viewers show on the host and its mirror: %s" % client.summary(true))
+	viewers.start_waiting()   # the match starts: live viewers still hold their places
+	assert_true(viewers.remove(7, host) and not viewers.remove(42, host), "only a viewer's disconnect frees a place")
+	client.from_dict(host.to_dict())
+	assert_true(client.summary(true).contains("Watching: 1/4"), client.summary(true))
+	for id in [9, 10, 11]:
+		viewers.admit(id, host)
+	assert_eq(viewers.admit(12, host), "Spectator places are full")
+	assert_true(host.summary().contains("Watching: 4/4"), "the count stops at the cap: %s" % host.summary())
+	var state := host.to_dict()
+	state["watchers"] = 99
+	client.from_dict(state)
+	assert_true(client.summary().contains("Watching: 4/4"), "a mirror clamps an out-of-range count")
+	assert_true(host.set_setting(1, "mode", "duel") and host.summary().contains("1/2 players | Watching: 4/4"), host.summary())
+	state.erase("watchers")
+	client.from_dict(state)
+	assert_true(not client.summary().contains("Watching"), "a state without the count shows none")
+	var queue := Lobby.new()
+	queue.expected = 2
+	client.from_dict(queue.to_dict())
+	assert_true(not queue.summary().contains("Watching") and not client.summary().contains("Watching"),
+		"a queue lobby takes no viewers and shows no count")
