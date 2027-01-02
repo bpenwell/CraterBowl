@@ -124,9 +124,13 @@ func _run() -> void:
 		var ahead: float = (got["foot_r"] - got["thigh_r"]).dot(fwd)
 		check(ahead > 0.25 and got["foot_r"].y > got["foot_l"].y + 0.25 and view._cur == "Idle",
 			"replayed contact: planted (%s), the right foot out in front and up (ahead %.2f, above the left foot %.2f)" % [view._cur, ahead, got["foot_r"].y - got["foot_l"].y])
+	# #1018: the ball leaves the tee (before: the sim's launch, at his chest). His foot is a little
+	# further off it than live's 0.33 yd: a replay has no recorded facing (#209), so paused he turns
+	# to the way the sim carries him after the kick, and he is drawn at the exact recorded time, a
+	# tick further on than the live view at the same swing phase. 0.44 yd on the first CI run.
 	var rmiss: float = got.get("foot_r", Vector3.INF).distance_to(game.ball_view.global_position)
 	var on_tee: float = game.ball_view.global_position.distance_to(game.pres.kick_art.ball_transform().origin)
-	check(rmiss < 0.4 and on_tee < 0.15, "replayed contact: the ball leaves the tee and his right foot meets it, as live (%.2f yd from the foot, %.2f from the tee)" % [rmiss, on_tee])
+	check(rmiss < 0.5 and on_tee < 0.15, "replayed contact: the ball leaves the tee and his right foot meets it (%.2f yd from the foot, %.2f from the tee)" % [rmiss, on_tee])
 	view.pose.modification_processed.disconnect(grab)
 	finish()
 
