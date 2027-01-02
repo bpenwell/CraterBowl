@@ -4,7 +4,8 @@ extends "res://tests/test_case.gd"
 ## bot's play clock or hold decides, and the sim never reads it: these drive the real component
 ## from a host loop (main._step_authoritative's order) and check the sim kicks on the same tick
 ## with and without it. A recorded kickoff, field goal and punt carry a `kick` move on the kick's
-## exact tick, so a replayed view swings his leg on the replay's clock as live did.
+## exact tick, so a replayed view swings his leg on the replay's clock as live did. From that move
+## a replay draws the run-up where live did (#995) and the ball leaving the tee or instep (#1018).
 
 const World := preload("res://src/sim/world.gd")
 const Match := preload("res://src/sim/match.gd")
@@ -25,9 +26,14 @@ class Ctx:
 	var series
 	var views: Array = []
 	var replay_active := false
+	var replay = null
 	var human: Array = []
 	func humans() -> Array:
 		return human
+
+## A bare view: where the component draws him, and the recorded speed a replay gives him.
+class View extends Node3D:
+	var replay_vel := Vector3.ZERO
 
 func test_run_up_comes_in_to_his_spot_by_the_kick() -> void:
 	for k in ["kickoff", "fg"]:
@@ -137,6 +143,37 @@ func test_a_human_kickoff_run_up_starts_with_the_play_clock() -> void:
 ## A recorded kickoff, punt and field goal each carry a `kick` move stamped on the kick's tick,
 ## with its kind; it follows the replay clock, survives saving, and older files have none.
 func test_recorded_kicks_carry_the_swing_on_their_tick() -> void:
+	var rec := _record_kicks()
+	var r: Replay = rec[1]
+	var at: Dictionary = rec[2]
+	var kicks := r.moves.filter(func(mv): return mv[1] == "kick")
+	assert_eq(kicks.size(), 3, "one kick move per kick")
+	for mv in kicks:
+		var want: Array = at[mv[4]]
+		assert_near(mv[0], want[0], 0.0001, "%s: stamped on its tick" % mv[4])
+		assert_eq(mv[2], want[1], "%s: the kicker" % mv[4])
+		r.time = want[0]
+		assert_near(r.active_moves()[want[1]]["t"], 0.0, 0.0001, "%s: the swing starts on the kick tick" % mv[4])
+		assert_eq(r.active_moves()[want[1]]["kind"], mv[4], "%s: with its kind" % mv[4])
+		r.time = want[0] + 3.0
+		assert_near(r.sample()["moves"][want[1]]["t"], 3.0 / Replay.FPS, 0.0001, "%s: 3 frames later" % mv[4])
+	assert_true(fmod(at["punt"][0], 1.0) != 0.0 and fmod(at["fg"][0], 1.0) == 0.0, "one kick between two recorded frames, one on a frame (%.1f, %.1f)" % [at["punt"][0], at["fg"][0]])
+	var path := "user://test_kick_moves.replay"
+	assert_true(r.save(path))
+	var r2 := Replay.new()
+	assert_true(r2.load_file(path))
+	assert_eq(r2.moves, r.moves, "saved and loaded")
+	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	f.store_var({"version": 10, "meta": {}, "plays": r.plays, "frames": r.frames})
+	f.close()
+	assert_true(r2.load_file(path), "a v10 file still loads")
+	r2.time = at["kickoff"][0] + 1.0
+	assert_true(not r2.sample()["moves"].has(at["kickoff"][1]), "and swings no leg: it has no kick moves")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+## [world, replay, kind -> [the kick's tick in frames, kicker id]]: a kickoff, a punt and a field
+## goal recorded in turn (the punt between two recorded frames, the others on one).
+func _record_kicks() -> Array:
 	var w := World.new()
 	Roster.new().build(w, 7)
 	var m := Match.new(w)
@@ -171,30 +208,7 @@ func test_recorded_kicks_carry_the_swing_on_their_tick() -> void:
 			w.step({}, Tick.DT)
 			r.capture(w)
 			ticks += 1
-	var kicks := r.moves.filter(func(mv): return mv[1] == "kick")
-	assert_eq(kicks.size(), 3, "one kick move per kick")
-	for mv in kicks:
-		var want: Array = at[mv[4]]
-		assert_near(mv[0], want[0], 0.0001, "%s: stamped on its tick" % mv[4])
-		assert_eq(mv[2], want[1], "%s: the kicker" % mv[4])
-		r.time = want[0]
-		assert_near(r.active_moves()[want[1]]["t"], 0.0, 0.0001, "%s: the swing starts on the kick tick" % mv[4])
-		assert_eq(r.active_moves()[want[1]]["kind"], mv[4], "%s: with its kind" % mv[4])
-		r.time = want[0] + 3.0
-		assert_near(r.sample()["moves"][want[1]]["t"], 3.0 / Replay.FPS, 0.0001, "%s: 3 frames later" % mv[4])
-	assert_true(fmod(at["punt"][0], 1.0) != 0.0 and fmod(at["fg"][0], 1.0) == 0.0, "one kick between two recorded frames, one on a frame (%.1f, %.1f)" % [at["punt"][0], at["fg"][0]])
-	var path := "user://test_kick_moves.replay"
-	assert_true(r.save(path))
-	var r2 := Replay.new()
-	assert_true(r2.load_file(path))
-	assert_eq(r2.moves, r.moves, "saved and loaded")
-	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
-	f.store_var({"version": 10, "meta": {}, "plays": r.plays, "frames": r.frames})
-	f.close()
-	assert_true(r2.load_file(path), "a v10 file still loads")
-	r2.time = at["kickoff"][0] + 1.0
-	assert_true(not r2.sample()["moves"].has(at["kickoff"][1]), "and swings no leg: it has no kick moves")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	return [w, r, at]
 
 ## The replayed view takes the recorded swing from the move: as far into it as the replay is,
 ## on the replay's clock (a pause holds it), and nothing once it is over or for anyone else.
@@ -222,6 +236,171 @@ func test_a_replayed_view_swings_from_the_kick_move() -> void:
 	assert_eq(v.kick_t, -1.0, "no recorded kick: no swing on a replayed view")
 	v.free()
 
+## #995: a replay draws the run-up from the recorded kick move where live drew it. A bot kickoff and
+## a bot field goal are recorded from a host loop; on every tick of the run-up the replayed kicker
+## (his recorded spot plus the component's offset, drawn behind by the same interpolation fraction)
+## is where the live one was drawn, and he runs: his speed is the run-up's.
+func test_a_replayed_run_up_is_where_live_drew_it() -> void:
+	for kind in ["kickoff", "fg"]:
+		var h := _host()
+		var w: World = h[0]
+		var m: Match = h[1]
+		var c: Ctx = h[3]
+		var comp = h[5]
+		var r := Replay.new()
+		r.attach(w)
+		if kind == "kickoff":
+			m.start_match(0, true)
+			m.tick(Match.TOSS_REVEAL)
+			assert_true(m.choose_toss(0, "receive"), "the bots kick off")
+		else:
+			_fg_down(m)
+		var live := []   # [recorded frame of the tick, kicker id, his drawn offset]
+		var sample := func() -> void:
+			if comp.kicker < 0:
+				return
+			var k = w.get_athlete(comp.kicker)
+			var v: Node3D = c.views[k.id]
+			var spot := Vector3(k.position.x, 0.0, -k.position.y)
+			v.position = spot
+			comp.on_frame(Tick.DT)
+			live.append([float(r._tick) / Replay.FRAME_EVERY - 1.0, k.id, v.position - spot])
+		_run(h, func(ww): return ww.kicked, true, r, sample)
+		var kick_at: float = r.moves.filter(func(mv): return mv[1] == "kick")[0][0]
+		c.replay = r
+		c.replay_active = true
+		var moving := 0
+		for s in live:
+			if s[0] < kick_at - RunUp.run_time(kind) * Replay.FPS - 2.0:
+				continue   # the last run_time (and a bit of the wait at START) is enough
+			r.time = s[0]
+			var v: Node3D = c.views[s[1]]
+			var spot: Vector2 = r.sample()["pos"][s[1]]
+			v.position = Vector3(spot.x, 0.0, -spot.y)
+			v.replay_vel = Vector3.ZERO
+			comp.on_frame(Tick.DT)
+			var off: Vector3 = v.position - Vector3(spot.x, 0.0, -spot.y)
+			assert_true(off.distance_to(s[2]) < 0.001, "%s, replayed frame %.1f: drawn %s from his spot, as live (%s)" % [kind, s[0], off, s[2]])
+			var vel: Vector3 = v.replay_vel
+			if off.length() > 0.05 and off.length() < RunUp.START[kind].length() - 0.05:
+				moving += 1
+				assert_true(vel.length() > 0.5 and vel.normalized().dot(-off.normalized()) > 0.9, "%s, frame %.1f: running in toward his spot (%s, %s off)" % [kind, s[0], vel, off])
+		assert_true(moving >= 10, "%s: the run-up ran over %d replayed ticks" % [kind, moving])
+		r.time = kick_at
+		r.paused = true   # no interpolation lag: the kick tick itself
+		var v: Node3D = c.views[live[-1][1]]
+		v.position = Vector3.ZERO
+		comp.on_frame(Tick.DT)
+		assert_eq(v.position, Vector3.ZERO, "%s: on his spot on the kick's tick" % kind)
+		_free(h)
+
+## #995: on the replay's clock. Paused, a seek into the run-up draws him as far in as its time says
+## and holds him there; a seek back to a dead ball before the lineup draws none, nor does a file
+## with no kick moves (before v10).
+func test_a_replayed_run_up_seeks_and_holds() -> void:
+	var r := Replay.new()
+	for i in 40:   # athlete 0 on (10, 20): a dead ball, then from frame 10 the field goal's lineup
+		r.frames.append(PackedFloat32Array([2.0 if i < 10 else (0.0 if i < 20 else 1.0), 0.0, 0.0, 0.0, 10.0, 20.0, 0.0]))
+	r.moves = [[35.0, "kick", 0, Vector2.ZERO, "fg"]]
+	var c := Ctx.new()
+	c.replay = r
+	c.replay_active = true
+	var v := View.new()
+	c.views = [v]
+	var comp = RunUp.new()
+	comp.ctx = c
+	assert_eq(comp.replay_kicks(r), [[35.0, 0, "fg", 10]], "the kick and its lineup: back to the dead ball")
+	r.paused = true
+	var drawn := func(time: float) -> Vector3:
+		r.time = time
+		v.position = Vector3(10.0, 0.0, -20.0)
+		comp.on_frame(Tick.DT)
+		return v.position - Vector3(10.0, 0.0, -20.0)
+	var mid := 35.0 - RunUp.run_time("fg") * 0.5 * Replay.FPS
+	assert_true(drawn.call(mid).is_equal_approx(RunUp.offset_at("fg", RunUp.run_time("fg") * 0.5)), "a seek mid run-up: halfway in (%s)" % drawn.call(mid))
+	assert_true(drawn.call(mid).is_equal_approx(drawn.call(mid)), "paused: held")
+	assert_true(drawn.call(12.0).is_equal_approx(RunUp.START["fg"]), "lined up, before the run-up: waits at START")
+	assert_eq(drawn.call(5.0), Vector3.ZERO, "a dead ball before his lineup: none")
+	assert_eq(drawn.call(36.0), Vector3.ZERO, "kicked: none")
+	r.paused = false
+	r.speed = 0.5
+	var f := Engine.get_physics_interpolation_fraction()
+	assert_true(drawn.call(mid).is_equal_approx(RunUp.offset_at("fg", RunUp.run_time("fg") * 0.5 + (1.0 - f) * Tick.DT * 0.5)),
+		"slow motion: drawn (1 - f) of a half-speed tick behind, like the replayed views")
+	r.moves = []
+	assert_eq(drawn.call(mid), Vector3.ZERO, "a file with no kick moves: none")
+	v.free()
+	comp.free()
+
+## #1018: a replayed punt's or field goal's ball leaves where live's did, on the replay's clock: his
+## right instep (from where the recording has him on the kick), eased onto the recorded flight,
+## which it reaches LAUNCH_BLEND of recorded time after the kick move. Held on pause; a seek lands
+## on the same point. (A kickoff's leaves the tee: its node needs the scene, so
+## tests/visual/kick_runup_test.gd checks that one, and the replayed tee.)
+func test_a_replayed_kick_leaves_the_instep() -> void:
+	var rec := _record_kicks()
+	var w: World = rec[0]
+	var r: Replay = rec[1]
+	var main := FakeMain.new()
+	main.replay = r
+	for a in w.athletes:
+		main.views.append(Node3D.new())
+	var art := KickArt.new()
+	r.paused = true
+	for mv in r.moves.filter(func(m): return m[1] == "kick" and m[4] != "kickoff"):
+		var first := ceilf(mv[0])   # the first recorded frame with the ball in flight
+		var at: Vector2 = r.spot(mv[2], int(mv[0]))
+		var foot := KickArt.foot_point(Vector3(at.x, 0.0, -at.y), 0.0)
+		var seen := []
+		for n in range(0, int(KickArt.LAUNCH_BLEND * Replay.FPS) + 3):
+			r.time = first + n
+			var s: float = (r.time - mv[0]) / Replay.FPS
+			var sim := _recorded_ball(r)
+			main.ball_view.global_position = sim
+			art._replay_launch(main, r.ball_state())
+			var drawn: Vector3 = main.ball_view.global_position
+			var want := foot.lerp(sim, smoothstep(0.0, KickArt.LAUNCH_BLEND, s))
+			assert_true(drawn.distance_to(want) < 0.001, "%s, %.3f s after the kick: drawn %s, want %s" % [mv[4], s, drawn, want])
+			if s >= KickArt.LAUNCH_BLEND:
+				assert_true(drawn.is_equal_approx(sim), "%s: the blend is over by LAUNCH_BLEND: the recorded ball" % mv[4])
+			elif s <= 0.05:
+				assert_true(drawn.distance_to(foot) < 0.1 and sim.distance_to(foot) > 0.3,
+					"%s at contact (%.3f s): on his instep (%.2f yd), not the sim's launch (%.2f yd off)" % [mv[4], s, drawn.distance_to(foot), sim.distance_to(foot)])
+			seen.append(drawn.distance_to(sim))
+		assert_true(seen[0] > 0.3 and seen[-1] < 0.0001, "%s: from off the recorded ball onto it (%s)" % [mv[4], seen])
+		r.time = first + 1.5   # a seek between frames, then the next frame paused: the same point
+		var held := []
+		for i in 2:
+			main.ball_view.global_position = _recorded_ball(r)
+			art._replay_launch(main, r.ball_state())
+			held.append(main.ball_view.global_position)
+		assert_true(held[0].is_equal_approx(held[1]) and held[0].distance_to(_recorded_ball(r)) > 0.05, "%s: paused, held off the recorded ball (%s)" % [mv[4], held])
+	r.moves = []   # a file with no kick moves (before v10): the recorded ball
+	r.time = ceilf(rec[2]["punt"][0])
+	main.ball_view.global_position = _recorded_ball(r)
+	art._replay_launch(main, r.ball_state())
+	assert_true(main.ball_view.global_position.is_equal_approx(_recorded_ball(r)), "no kick moves: the recorded ball")
+	for v in main.views:
+		v.free()
+	var keep: Array = [art.meter.mesh, art.tee.mesh]   # test_kick_meter.gd _free: no freed-mesh error
+	art.free()
+	keep.clear()
+
+## The recorded ball at the replay's time, in view space (main._render_replay).
+func _recorded_ball(r: Replay) -> Vector3:
+	var b: Vector3 = r.sample()["ball"]
+	return Vector3(b.x, b.z, -b.y)
+
+## What kick_art.gd reads from main under a replay.
+class FakeMain:
+	var replay_active := true
+	var replay
+	var views: Array = []
+	var ball_view := FakeBall.new()
+
+class FakeBall:
+	var global_position := Vector3.ZERO
+
 ## [world, match, ai, ctx, -, component]: a 7v7 host with the run-up component on 14 bare views.
 func _host() -> Array:
 	var w := World.new()
@@ -233,7 +412,7 @@ func _host() -> Array:
 	c.world = w
 	c.series = m
 	for a in w.athletes:
-		c.views.append(Node3D.new())
+		c.views.append(View.new())
 	var comp = RunUp.new()
 	comp.ctx = c
 	return [w, m, ai, c, null, comp]
@@ -245,7 +424,8 @@ func _free(h: Array) -> void:
 
 ## Step the host as main does until `done(world)`, the run-up component after each tick (main._render).
 ## {"etas": its eta at the end of every tick of the run-up before, "kind", "bot_run", "snap_eta", "ticks"}.
-func _run(h: Array, done: Callable, with_view := true) -> Dictionary:
+## rec: a Replay recording each tick; each: called after the component's on_render.
+func _run(h: Array, done: Callable, with_view := true, rec = null, each := Callable()) -> Dictionary:
 	var w: World = h[0]
 	var m: Match = h[1]
 	var ai: AI = h[2]
@@ -260,10 +440,14 @@ func _run(h: Array, done: Callable, with_view := true) -> Dictionary:
 			m.huddle(AI.huddle_seconds(w, T.AI_SNAP_DELAY))
 		ai.presnap_tick(w, humans, Tick.DT, m.downs.down, m.downs.distance())
 		w.step(ai.think(w, humans), Tick.DT)
+		if rec != null:
+			rec.capture(w)
 		if done.call(w):
 			return out
 		if with_view:
 			comp.on_render()
+			if each.is_valid():
+				each.call()
 			if comp.kicker >= 0:
 				var e: float = comp.eta(comp.kind, comp.lead, comp._clock, comp.bot_run)
 				out["etas"].append(e)

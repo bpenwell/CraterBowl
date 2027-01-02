@@ -123,8 +123,10 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 - A kick (`kick`, with its kind as a fifth entry, #477) is stamped on the tick the sim kicked, which can fall between two
   frames, for kickoffs, punts, field goals and PATs. The replayed kicker plays the live leg swing (#424) from it on the
   replay's clock (`replay_anim.gd` sets `kick_t`), so it meets the ball on the same tick as live, holds on pause and slows
-  with slow motion. The run-up before it (`kicking.md`) is drawn live only: replays show the kicker on his spot until the
-  swing.
+  with slow motion. The run-up before a kickoff or field goal (`kicking.md`) is drawn from the same move (#995): from
+  the lineup he waits behind his spot, runs in over the last `run_time` and is on it on the kick tick, and the kicked
+  ball leaves the tee or his instep, easing onto the recorded flight over `LAUNCH_BLEND` of recorded time (#1018). Both
+  follow the replay's clock. A kickoff's clip opens on the kick, so it skips the run-up (#1022).
 - A celebration (`celebrate`, with its kind as a fifth entry, #561) is recorded when it starts, not on the touchdown: a
   scorer who is down gets up first. It starts on its exact tick, which can fall between two frames, and ends with its
   dead ball. `src/game/art/celebration_pose.gd` has the clips and body motion that live and replayed views share; a
@@ -291,8 +293,10 @@ post-game overview or the command line. Online skip votes, a free camera and cli
     highlight tags, slow-mo + reel, frame-step/progress, old files, the block / catch / fair-catch flag bits, v2 files,
     the version check (newer refused with a reason, current / older / unstamped load, save stamps `VERSION`)
   - `tests/test_kick_runup.gd` (#477): kickoff, punt and field goal `kick` moves land on their tick (between frames
-    too), survive save/load, are absent from a v10 file, and drive a replayed view's swing. `tests/visual/kick_runup_test.gd`
-    captures the V replay of a kickoff paused at contact (`kick-replay-contact`); the `kick_runup` flow segment checks the
+    too), survive save/load, are absent from a v10 file, and drive a replayed view's swing, the replayed run-up (where live
+    drew it, seeks, pause, slow motion, #995) and the replayed launch from the instep (#1018). `tests/visual/kick_runup_test.gd`
+    captures the V replay of a kickoff paused mid run-up (`kick-replay-runup`) and at contact (`kick-replay-contact`),
+    `tests/visual/punt_launch_test.gd` a punt's at contact (`punt-replay-contact`); the `kick_runup` flow segment checks the
     replayed swing against live on each recorded tick after a real field goal
   - `tests/test_replay_sides.gd` checks play, period and missing-data handling, and pre-snap frames (#991).
     `tests/visual/replay_sides_test.gd` captures the recorded and live ends after a turnover.
@@ -356,3 +360,4 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 ## Open issues
 - #36 B04 Instant replay + highlight clips (remaining after B04a: online skip vote, free-cam theater, clip export, Settings toggle)
 - #723 Headless replay scene reconfiguration can read a detached transform.
+- #1022 Kickoff instant replays open on the kick, so they skip the kicker's run-up.

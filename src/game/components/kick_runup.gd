@@ -9,7 +9,8 @@ extends "res://src/game/component.gd"
 ## human kicks on the press, which nothing can foresee: his run-up starts with the kickoff's play
 ## clock or the snap, as early as it can, and he waits set at the ball. A press before he gets
 ## there blends the rest out over a few frames (CUT_K).
-## Replays show the recorded swing (replay_anim.gd), not a run-up.
+## Replays (#995) draw a bot kick's run-up on the replay's clock, ending on the recorded `kick`
+## move's tick (replay_anim.gd plays the swing from it), so it needs no data of its own.
 
 const T := preload("res://src/sim/tuning.gd")
 const Tick := preload("res://src/sim/tick.gd")
@@ -30,6 +31,11 @@ var bot_run := false         # nobody human on the kicking team: the play clock 
 var offset := Vector3.ZERO   # the drawn offset from his sim spot this frame
 var _view := -1              # whose view `offset` moves (it outlives the kick while it blends out)
 var _clock := -INF           # the play clock last tick
+var _kicks := []             # replays: [kick frame, kicker id, kind, first frame of its lineup] per kickoff / field goal
+var _moves = null            # the replay's `moves` _kicks was read from, and how many of them
+var _read := 0
+var _vel_tick := -1          # replays: the physics tick whose recorded speed _rec_vel is
+var _rec_vel := Vector3.ZERO
 
 ## How long the run-up takes (s). A field goal's spans the snap to a bot's kick.
 static func run_time(k: String) -> float:
@@ -67,6 +73,7 @@ func on_configure() -> void:
 	kicker = -1
 	_view = -1
 	offset = Vector3.ZERO
+	_moves = null
 
 ## Per tick: whose kick is coming, and how long its lead-in has run.
 func on_render() -> void:
@@ -91,7 +98,10 @@ func on_render() -> void:
 		_view = kicker
 
 func on_frame(delta: float) -> void:
-	if ctx.replay_active or _view < 0 or _view >= ctx.views.size():
+	if ctx.replay_active:
+		_replay_frame()
+		return
+	if _view < 0 or _view >= ctx.views.size():
 		return
 	if kicker >= 0:
 		var f := Engine.get_physics_interpolation_fraction()   # views are drawn (1 - f) ticks behind the sim
@@ -103,3 +113,42 @@ func on_frame(delta: float) -> void:
 			_view = -1
 			return
 	ctx.views[_view].position += offset   # interpolate() set his sim spot this frame: it never piles up
+
+## Replays (#995): the run-up a bot's kick draws live, from the recorded `kick` move. From his
+## lineup on he stands at START; over the last run_time before the move he comes in, drawn
+## (1 - f) ticks behind like every replayed view. All on the replay's clock: held on pause, slowed
+## in slow motion, right after a seek. His recorded speed gets the run-up's, so he runs, not slides.
+func _replay_frame() -> void:
+	var r = ctx.replay
+	var t := KickArt.drawn_frame(r)
+	for kick in replay_kicks(r):
+		if kick[0] <= t:
+			continue
+		if kick[3] > t or kick[1] >= ctx.views.size():
+			return   # the next kick's lineup hasn't begun
+		var left: float = (kick[0] - t) / r.FPS
+		var off := offset_at(kick[2], left)
+		var v: Node3D = ctx.views[kick[1]]
+		v.position += off   # place_replay / interpolate() set his recorded spot this frame
+		if Engine.get_physics_frames() != _vel_tick:   # place_replay set his recorded speed this tick
+			_vel_tick = Engine.get_physics_frames()
+			_rec_vel = v.replay_vel
+		v.replay_vel = _rec_vel + (offset_at(kick[2], left - Tick.DT) - off) / Tick.DT
+		return
+
+## The replay's kickoffs and field goals: [kick frame, kicker id, kind, first frame of its lineup
+## (back from the kick to the last dead ball)]. Read once per move, as the recording grows.
+func replay_kicks(r) -> Array:
+	if not is_same(_moves, r.moves) or _read > r.moves.size():
+		_moves = r.moves
+		_read = 0
+		_kicks = []
+	for i in range(_read, r.moves.size()):
+		var mv: Array = r.moves[i]
+		if mv[1] == "kick" and mv.size() > 4 and START.has(mv[4]):
+			var f := clampi(int(mv[0]), 0, r.frames.size() - 1)
+			while f > 0 and int(r.frames[f - 1][0]) & r.PHASE_MASK != 2:   # 2: World.Phase.DEAD
+				f -= 1
+			_kicks.append([mv[0], mv[2], mv[4], f])
+	_read = r.moves.size()
+	return _kicks

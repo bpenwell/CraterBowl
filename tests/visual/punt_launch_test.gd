@@ -6,8 +6,11 @@ extends "res://tests/visual/harness.gd"
 ## Real main scene, real punt and field goal through main.kick_ball(); the drawn ball is
 ## measured against the kicker's torso and head bones as drawn, every frame of the launch.
 ## Captures `punt-launch-contact` (side view at contact) and `punt-launch-rise` (follow camera).
+## #1018: V then replays the punt paused at contact, and the replayed ball is on his instep too, not
+## half a yard above and ahead of it where the sim launched it: `punt-replay-contact`.
 
 const CLEAR := 0.45   # yd: ball centre ahead of a torso/head bone (body front + ball radius + margin)
+const Kicking := preload("res://src/sim/kicking.gd")
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -125,6 +128,47 @@ func _kick(game, team: int, kind: String, aim: float, shots: bool) -> void:
 	check(not shots or rise, "%s: the ball rose past his head" % kind)
 	check(worst >= CLEAR, "%s (aim %d yd): the ball stays in front of his torso and head (least %.2f yd ahead at %s; need %.2f)" % [kind, int(aim), worst, worst_at, CLEAR])
 	await _frames(240)   # let the kick land and the play end
+	if shots:
+		await _replay_contact(game, k.id, kind)
+
+## #1018: V replays the kick, paused at contact (0.05 s into the swing, as live): the replayed ball
+## is on his right instep, not where the sim launched it.
+func _replay_contact(game, id: int, kind: String) -> void:
+	var w = game.world
+	if w.phase != w.Phase.DEAD:
+		Kicking.dead(w, "touchback", Vector2(w.field.width * 0.5, w.field.length), {})
+	await _frames(2)
+	check(game.toggle_replay(), "V opens the %s" % kind)
+	var r = game.replay
+	var kick_at := -1.0
+	for mv in r.moves:
+		if mv[1] == "kick" and mv[2] == id:
+			kick_at = mv[0]
+	check(kick_at >= 0.0, "%s: the recording has its kick move" % kind)
+	r.paused = true
+	r.time = kick_at + 0.05 * r.FPS
+	game._render_replay()
+	await _frames(20)
+	var view = game.views[id]
+	var sk: Skeleton3D = view._skel
+	var got := {}
+	var grab := func() -> void:
+		got["foot_r"] = sk.global_transform * sk.get_bone_global_pose(sk.find_bone("foot_r")).origin
+	view.pose.modification_processed.connect(grab)
+	var cam := Camera3D.new()
+	cam.fov = 40.0
+	root.add_child(cam)
+	cam.global_position = view.global_position + Vector3(4.2, 1.2, 0.6)
+	cam.look_at(view.global_position + Vector3(0.0, 0.9, -0.6))
+	cam.make_current()
+	await capture("punt-replay-contact")
+	var off: float = got.get("foot_r", Vector3.INF).distance_to(game.ball_view.global_position)
+	check(absf(view.kick_t - 0.05) < 0.002 and off < 0.4, "%s replayed at contact (kick_t %.3f): the ball is on his foot (%.2f yd from the foot bone)" % [kind, view.kick_t, off])
+	view.pose.modification_processed.disconnect(grab)
+	cam.queue_free()
+	game.stop_replay()
+	game.camera.make_current()
+	await _frames(2)
 
 func _frames(n: int) -> void:
 	for i in n:
