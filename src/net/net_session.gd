@@ -196,7 +196,7 @@ func _send(target: int, msg: Dictionary, reliable: bool) -> void:
 		if not _peers().has(target) or peer.get_peer(target).get_state() != ENetPacketPeer.STATE_CONNECTED:
 			return
 	var m := MultiplayerPeer.TRANSFER_MODE_RELIABLE if reliable else MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED
-	var bytes := deltas.encode(target, msg) if msg.get("k") == "snap" else var_to_bytes(msg)
+	var bytes: PackedByteArray = msg["raw"] if msg.has("raw") else deltas.encode(target, msg) if msg.get("k") == "snap" else var_to_bytes(msg)   # raw: viewers' shared bytes (#891)
 	api.send_bytes(bytes, target, m, 0 if reliable else 1)
 
 ## Client: the first message on a new connection announces our protocol version (#165).
@@ -345,7 +345,7 @@ func acks() -> Dictionary:
 	return _input_acks.duplicate()
 
 ## Each seated peer gets the snapshot with only its own input ack: an ack for every client grew
-## the shared packet 16 bytes per client, past ENet's MTU in a full 7v7 (#645).
+## the shared packet 16 bytes per client, past ENet's MTU in a full 7v7 (#645). Viewers share one (#891).
 func broadcast_snapshot(snap: Dictionary) -> void:
 	if mode != Mode.SERVER:
 		return
@@ -353,10 +353,9 @@ func broadcast_snapshot(snap: Dictionary) -> void:
 		var aid: int = peer_athlete[id]
 		snap["ack"] = {aid: _input_acks[aid]} if _input_acks.has(aid) else {}
 		_send(id, snap, false)
-	if not spectators.viewing.is_empty():
-		snap["ack"] = {}
-		for id in spectators.viewing:
-			_send(id, snap, false)
+	var viewers := {"k": "snap", "raw": spectators.snapshot(snap, deltas)}   # 15 Hz, every phase change, one encode (#891)
+	for id in spectators.viewing if not viewers["raw"].is_empty() else {}:
+		_send(id, viewers, false)
 
 func broadcast_event(n: String, d: Dictionary) -> void:
 	if mode == Mode.SERVER and (not peer_athlete.is_empty() or not spectators.viewing.is_empty()):

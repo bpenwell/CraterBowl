@@ -19,6 +19,7 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
 - **Rates:** sim 60 Hz (physics tick); client input sent every tick (60 Hz); snapshots at 30 Hz in LIVE and
   15 Hz in PRESNAP and DEAD, plus always on the tick the phase changes (`src/net/snapshot_rate.gd`, #164); clients render others `INTERP_DELAY = 0.1` s
   in the past, so even the 15 Hz stream (67 ms apart) has a snapshot on each side of the drawn time.
+  Live viewers get 15 Hz in every phase, still on each phase change, one encode for all of them (#891).
 - Encoding: every message is a `Dictionary` → `var_to_bytes`; receivers use `bytes_to_var` (never
   decodes objects) and drop anything that isn't a Dictionary. Routing key is `msg.k`. The exception is
   the snapshot: since protocol 35 it travels in a binary format ([Snapshot wire format](#snapshot-wire-format-164)),
@@ -49,7 +50,8 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
   `peer_athlete`. They receive lobby state and heartbeats while waiting. On match start, or on
   admission during a match, the host sends a versioned `welcome` with `watch = true` and `aid = -1`,
   followed by the current custom calls. The client accepts that welcome only for a viewer request
-  and emits `spectator_started`. Live viewers receive the same snapshots with an empty `ack`.
+  and emits `spectator_started`. Live viewers receive the players' snapshots with an empty `ack`, at
+  15 Hz (below).
   The host gates gameplay input and actions on athlete assignment and lobby actions on player
   membership, so viewers take no seat or ready vote. Disconnecting releases the viewer place.
   The lobby state carries the count (#898): `Spectators` keeps `lobby.watchers` at the places taken
@@ -92,7 +94,7 @@ receiver checks below. A new family adds its kinds to that table and doesn't nee
 | `lact` | C→S | reliable, ch 0 | `act` = `{"a":"ready"}` / `{"a":"name","n":…}` / `{"a":"seat","s":…}` (queue matches, #59) / `{"a":"slot","s":…}` (private seat pick, int, #856) / `{"a":"id","i":…}` (install id, 16–32 hex chars, #102) | sender is in `lobby.players` and the lobby is open; `act` is a Dictionary; ≤ 30/s per peer with `act` (#55) |
 | `refused` | S→C | reliable, ch 0 | `why` (reason text), `v` (server protocol version, only on a version mismatch) | from peer 1; cut to 120 chars. Client stores `refused_reason` (and `version_refused` when `v` is present), emits `refused`, closes its peer and ignores later packets |
 | `welcome` | S→C | reliable, ch 0 | `aid`, `size`, `mode`, `v` (host's protocol version, #224), optional boolean `watch` | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host (see [Version handshake](#version-handshake-165)); `aid` is −1 for a matching spectator request, or must index an athlete (3 in a `duel`, `NetSession.DUEL_ATHLETES`; that count also sizes the snapshot check), `size` is 3, 5 or 7 (default 7), and `mode` is classic (default), chaosball or duel (1v1 Catching, #698). Invalid fields leave the current assignment intact |
-| `snap` | S→seated and live viewer peers (if connected, #280) | unreliable-ordered, ch 1, 30 Hz | see Snapshots; binary, a keyframe or a delta ([Delta snapshots](#delta-snapshots-793)) | from peer 1; a delta only on a baseline frame the client kept, else dropped; tick `t` > last seen |
+| `snap` | S→seated and live viewer peers (if connected, #280) | unreliable-ordered, ch 1, 30 Hz (viewers 15 Hz, #891) | see Snapshots; binary, a keyframe or a delta ([Delta snapshots](#delta-snapshots-793)) | from peer 1; a delta only on a baseline frame the client kept, else dropped; tick `t` > last seen |
 | `ev` | S→each admitted peer | reliable, ch 0 | `n` (event name), `d` | from peer 1; `d` forced to Dictionary |
 | `lobby` | S→each admitted peer | reliable, ch 0 | `s` = `lobby.to_dict()`, with host settings including booleans `pass_marker` (#108) and `opponent_names` (#505), and `watchers` (viewer places taken, −1 in a queue lobby, #898); `v` (host's protocol version, #317) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host as on `welcome`; `s` is a Dictionary; `watchers` clamped to −1–4 (not an int reads −1) |
 | `tc` | C→S | reliable, ch 0 | `t` (text), `all` (bool: everyone, else the sender's team) | sender has an athlete; `t` cleaned by `TextChatNet.clean` (control and direction-override characters out, trimmed, 1–120 chars, else dropped); `all` a bool; ≤ 2/s per peer (own cap). A `by` in the packet is never read. See [Text chat](#text-chat-863) |
@@ -105,7 +107,11 @@ receiver checks below. A new family adds its kinds to that table and doesn't nee
 A peer still in `_awaiting_hello` or being refused hears neither.
 `snap` goes to each seated peer with only its own `ack` entry (`NetSession.broadcast_snapshot`, #645),
 as a delta on the snapshot its client last acked, and to live viewers with an empty `ack`, as keyframes
-(they send no input, so they never ack; #793).
+(they send no input, so they never ack; #793). Viewers get every other LIVE snapshot (15 Hz in every phase)
+and always the tick of a phase change (#794's rule): `Spectators.snapshot` runs its own `SnapshotRate` at
+`EVERY_IDLE` on each player snapshot, so it sees every phase change, and encodes the tick once through
+`deltas.encode(Spectators.STREAM, …)` (peer id 0, which ENet never assigns); `broadcast_snapshot` sends those
+bytes to every viewer (#891). Host-only: a viewer client already handles 15 Hz, the rate of PRESNAP and DEAD.
 Live viewers receive the same match events through the admitted-peer path.
 The host re-broadcasts every world event from `main.gd:_on_world_event`, plus match-level `looks`,
 `ranked`, `awards`, `summary`, the rematch vote's `rematch_vote` / `rematch` (below) and the seat table `seats`
@@ -593,9 +599,10 @@ snapshot its client applied (#164 phase 2, protocol 64).
 - **Lost and reordered packets:** a lost delta costs only its own tick; the next one still names a baseline
   the client acked. A late one meets the `t > last_snapshot_tick` rule as before. Neither can meet the wrong
   baseline, because a delta names its baseline tick and a tick has one frame.
-- **Spectators (#891):** they get keyframes at the same rate as today. To give them deltas, a spectator needs
-  only an ack channel (e.g. a small unreliable `sa` packet at the snapshot rate calling `SnapshotDelta.ack`);
-  the host's ring, `encode` and the client's `decode`/`keep` already cover them.
+- **Spectators (#891):** one shared keyframe per viewer tick, 15 Hz (see [Messages](#messages--game-session-net_sessiongd_on_packet)).
+  Still 44% of a full 7v7 host's snapshot egress with four viewers (`tools/snapshot_bench.gd --viewers=4`).
+  Deltas would need an ack channel (e.g. a small unreliable `sa` packet per applied snapshot) and, to keep one
+  encode, a baseline every viewer applied: the oldest viewer ack isn't one if another viewer lost that packet (#1027).
 - Gone peers keep their ack entry (a few bytes each); a reused id self-heals through the keyframe request.
 
 Sizes (`tools/snapshot_bench.gd`, seed 1234, 2 simulated minutes per size, one seated client acking each
@@ -743,7 +750,7 @@ a mistyped `enq.mode` or lobby `code`/`size` is refused. Test: `tests/test_mm_wi
   with "Host disconnected" (#56). A client that leaves
   is replaced by a bot. See [Peer / athlete assignment](#peer--athlete-assignment).
 - Prediction covers the local athlete's free movement only (#45). Snapshots are deltas against the client's
-  last ack (#793); spectators still get keyframes (#891).
+  last ack (#793); spectators get one shared keyframe at 15 Hz (#891).
 - Message rates are capped per peer on both the game and matchmaker sockets (see [Rate limits](#rate-limits-55)).
 
 ## Open issues
