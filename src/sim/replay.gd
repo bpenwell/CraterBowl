@@ -70,7 +70,7 @@ var scoreboard := Scoreboard.new()
 var plays: Array = []
 ## One-shot moves that no frame shows, since v7 (#558; older files: none), oldest first:
 ## [frame it starts on, event name, athlete id, direction (Vector2, field; zero = none)]. Since v10
-## also "celebrate" (#561), with its kind as a fifth entry. It can start between two frames.
+## "celebrate" (#561) and "kick" (#477), with its kind as a fifth entry. They can start between frames.
 var moves: Array = []
 ## Tackle falls as they were drawn, since v10 (#561; older files: none), oldest first: fall_track.gd.
 var falls: Array = []
@@ -105,6 +105,7 @@ func record_event(n: String, d: Dictionary) -> void:
 			_record_move(n, d)
 		"kick":
 			p["kick"] = d.get("kind", "")
+			moves.append([float(_tick + 1) / FRAME_EVERY - 1.0, n, int(d.get("by", -1)), Vector2.ZERO, p["kick"]])   # its tick: the swing (#477)
 			if p["kick"] == "kickoff" and _world != null:
 				var kicker = _world.get_athlete(int(d.get("by", -1)))
 				if kicker != null:
