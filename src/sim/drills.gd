@@ -474,7 +474,7 @@ func label() -> String:
 func card() -> Array:
 	match kind:
 		"hub":
-			return ["PICK A STATION", "WALK INTO ITS PORTAL\nBACKSPACE FROM ANY STATION RETURNS HERE"]
+			return ["PICK A STATION", "WALK INTO ITS PORTAL\nFROM ANY STATION, {hub} BRINGS YOU BACK HERE"]   # {hub}: Backspace / the pause menu (Controls.fill, #989)
 		"blocking":
 			return ["BLOCKING · LEVEL %d" % level, "KEEP THE QB CLEAN FOR %.1fs\nHOLD {grab}, READ HIS MOVE AT CONTACT\nMATCH EVERY JUKE TO FILL THE BAR AND PANCAKE HIM%s" % [T.BLOCKING_POCKET_TIME[level - 1], coach.record_text()]]   # {grab}: the HUD fills right mouse / LT (Controls.fill, #970)
 		"catching":

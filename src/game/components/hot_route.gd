@@ -103,10 +103,11 @@ func pill_text() -> String:
 	return ""
 
 func on_frame(_delta: float) -> void:
-	if _was_replaying == ctx.replay_active:
-		return
-	_was_replaying = ctx.replay_active
-	on_render()  # Offline replay pauses the normal live-world render hook.
+	if _was_replaying != ctx.replay_active:
+		_was_replaying = ctx.replay_active
+		on_render()  # Offline replay pauses the normal live-world render hook.
+	if pill.visible:
+		_place_pill()   # #983: every display frame too, since the play-call menu lays out on display frames, not sim ticks
 
 func on_render() -> void:
 	var text := pill_text()
@@ -115,15 +116,19 @@ func on_render() -> void:
 		label.text = text
 		pill.visible = text != ""
 	if pill.visible:
-		_place_pill(ctx.play_picker_rect())
+		_place_pill()
 
-func _place_pill(picker: Rect2) -> void:
+## Top center; with the play-call menu open (#731), centered in the top strip left of it and right of
+## #885's link warning pill (#983), or under the menu when that strip is too narrow.
+func _place_pill() -> void:
+	var picker: Rect2 = ctx.play_picker_rect()
 	var pill_size := pill.get_combined_minimum_size()
 	var center_offset := 0.0
 	var top := TOP
 	if picker.has_area():
-		if picker.position.x >= pill_size.x + TOP * 2.0:
-			center_offset = (picker.position.x - get_viewport().get_visible_rect().size.x) * 0.5
+		var free_left: float = ctx.link_warning_rect().end.x   # 0 with no warning
+		if picker.position.x - free_left >= pill_size.x + TOP * 2.0:
+			center_offset = (free_left + picker.position.x - get_viewport().get_visible_rect().size.x) * 0.5
 		else:
 			top = picker.end.y + TOP
 	var left := center_offset - pill_size.x * 0.5
