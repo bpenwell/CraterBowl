@@ -32,8 +32,8 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
 - `host(port, assign, release)`: `main.gd:_host_game` passes `roster.auto_assign(peer)` / `roster.release(peer)`.
 - `_on_peer_connected` admits nobody yet: the peer waits in `_awaiting_hello` until its `hello` passes the
   [version handshake](#version-handshake-165). A peer that never says hello is refused after `HELLO_TIMEOUT` (5 s).
-- `_admit` (after a matching hello): if `lobby_mode` and the lobby is open, the peer joins `lobby.players` with **no
-  athlete**, unless `lobby.is_full()` (`players.size() >= capacity()`, capacity = 2 × the size's slots),
+- `_admit` (after a matching hello): if `lobby_mode` and the lobby is open, the peer joins `lobby.players` (named
+  from its hello, [Display names](#display-names-973)) with **no athlete**, unless `lobby.is_full()` (`players.size() >= capacity()`, capacity = 2 × the size's slots),
   which refuses it. Otherwise (`--no-lobby`, or a match already running) it is auto-assigned at once;
   `-1` (no free slot) refuses it. So every lobby player is guaranteed a seat at start (#54).
 - `refuse(id, reason)`: sends `refused` and drops the peer `REFUSE_GRACE` (1 s) later. The delay is
@@ -86,10 +86,10 @@ receiver checks below. A new family adds its kinds to that table and doesn't nee
 
 | `k` | Direction | Delivery | Payload | Receiver checks |
 |---|---|---|---|---|
-| `hello` | C→S | reliable, ch 0, first message | `v` (protocol version, int), `build` (VERSION file, informational), optional boolean `watch` | from a peer in `_awaiting_hello`, once; `P.version_refusal(v)` must be `""`, else `refuse(id, why, true)`. See [Version handshake](#version-handshake-165) |
+| `hello` | C→S | reliable, ch 0, first message | `v` (protocol version, int), `build` (VERSION file, informational), `n` (display name, #973), optional boolean `watch` | from a peer in `_awaiting_hello`, once; `P.version_refusal(v)` must be `""`, else `refuse(id, why, true)`; `n` through `Lobby.clean_name`, junk dropped ([Display names](#display-names-973)). See [Version handshake](#version-handshake-165) |
 | `in` | C→S | unreliable-ordered, ch 1, every tick | `dir`, `spr`, `seq`, `block` (Grab), `low` (Low, #517), `reach` (the held catch reach, #822; built by `P.input_packet`); `sa` (the newest snapshot tick the client applied, only when it changed; -1 asks for a keyframe; `SnapshotDelta.stamp`, protocol 64, #793) | sender has an athlete; `P.sanitize_input`; `seq` must exceed the last queued or consumed sequence; `sa` an int, kept as the peer's delta baseline if newer (`SnapshotDelta.ack`) |
 | `act` | C→S | reliable, ch 0 | `act` (action dict) | sender has an athlete; `P.is_action(act)` (Dictionary with a String `a`, else dropped); queued as `[peer, aid, act]`, fields validated when applied; ≤ 30/s per peer with `lact` (#55) |
-| `lact` | C→S | reliable, ch 0 | `act` = `{"a":"ready"}` / `{"a":"name","n":…}` / `{"a":"seat","s":…}` (queue matches, #59) / `{"a":"slot","s":…}` (private seat pick, int, #856) / `{"a":"id","i":…}` (install id, 16–32 hex chars, #102) | sender is in `lobby.players` and the lobby is open; `act` is a Dictionary; ≤ 30/s per peer with `act` (#55) |
+| `lact` | C→S | reliable, ch 0 | `act` = `{"a":"ready"}` / `{"a":"name","n":…}` (cleaned like `hello.n`; the game itself names itself in `hello` since #973) / `{"a":"seat","s":…}` (queue matches, #59) / `{"a":"slot","s":…}` (private seat pick, int, #856) / `{"a":"id","i":…}` (install id, 16–32 hex chars, #102) | sender is in `lobby.players` and the lobby is open; `act` is a Dictionary; ≤ 30/s per peer with `act` (#55) |
 | `refused` | S→C | reliable, ch 0 | `why` (reason text), `v` (server protocol version, only on a version mismatch) | from peer 1; cut to 120 chars. Client stores `refused_reason` (and `version_refused` when `v` is present), emits `refused`, closes its peer and ignores later packets |
 | `welcome` | S→C | reliable, ch 0 | `aid`, `size`, `mode`, `v` (host's protocol version, #224), optional boolean `watch` | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host (see [Version handshake](#version-handshake-165)); `aid` is −1 for a matching spectator request, or must index an athlete (3 in a `duel`, `NetSession.DUEL_ATHLETES`; that count also sizes the snapshot check), `size` is 3, 5 or 7 (default 7), and `mode` is classic (default), chaosball or duel (1v1 Catching, #698). Invalid fields leave the current assignment intact |
 | `snap` | S→seated and live viewer peers (if connected, #280) | unreliable-ordered, ch 1, 30 Hz | see Snapshots; binary, a keyframe or a delta ([Delta snapshots](#delta-snapshots-793)) | from peer 1; a delta only on a baseline frame the client kept, else dropped; tick `t` > last seen |
@@ -146,8 +146,8 @@ flight from the old match.
 A custom playbook call reaches clients once, as the world event `custom_call` (`{"o": play}` with the routes
 in effect, Flip play included, or `{"d": call}`), which `components/playbook_caller.gd` hands to
 `Protocol.receive_custom_call` (sanitized into `World.wire_calls`). Snapshots then only mark it (below).
-A peer seated mid-match missed those events: on `NetSession.peer_joined` the host sends that peer alone one
-`custom_call` with every call in effect (`World.custom_calls()`, `NetSession.send_event`; #513). Old clients
+A peer seated mid-match missed those events: `NetSession._admit` sends that peer alone one
+`custom_call` with every call in effect (`World.custom_calls()`, `NetSession._send_initial_calls`; #513). Old clients
 already take both keys in one event, so this needed no `Protocol.VERSION` bump.
 Why not in the snapshot: snapshots must fit one ENet packet (see [Snapshot size](#snapshot-size-645)), and the calls are up to ~940 bytes.
 
@@ -253,7 +253,7 @@ new actions rejected as unknown, a different lobby shape).
   `Protocol.local_version()` returns it, or the `--protocol-version=N` debug override (tests only).
   `Protocol.build()` is the `VERSION` file (`0.1.0`): a human label that is sent and logged but never
   compared, because two different releases can be wire-compatible.
-- **Game session.** `NetSession.join` hooks `connected_to_server` and sends `hello {v, build}` first.
+- **Game session.** `NetSession.join` hooks `connected_to_server` and sends `hello {v, build, n}` first.
   The host holds every new peer in `_awaiting_hello`: no lobby seat, no athlete, no welcome, and no
   `lobby` state or events (#667, #675). A matching hello goes on to `_admit` (lobby or seat, as
   before). A mismatch is refused through the existing `refuse()` path with `why` from `Protocol.version_refusal` and the extra field `v`, and the
@@ -418,6 +418,25 @@ spectator HUD show what the host shows. A seat missing from it is a bot. Why not
 is about 450 bytes and changes a few times a match ([Snapshot size](#snapshot-size-645)). Why not in `welcome`:
 the others need it too, and a QB swap or Shuffle moves seats without one. The new event advances
 `Protocol.VERSION` to 54: an older client would keep its own guess.
+
+### Display names (#973)
+
+A player seated at kickoff is named from the lobby; one seated after kickoff (or by a `--no-lobby` host) never
+enters `lobby.players`, and the `{"a":"name"}` lobby action is only accepted while the lobby is open, so the host
+named it `P<peer id>` everywhere it calls `main.owner_name` (name tags, chat, pings, the Tab table, stats and the
+leaderboard keys), and since #916 every client showed the same. Now the name rides in `hello.n`
+(`main._join_game` sets `net.names.mine`, the menu's name or `--name`). At the trust boundary the host cleans it
+with `Lobby.clean_name`: `TextChatNet.clean` (control, invisible and direction marks; over 120 characters is junk),
+then the menu's own rules, `Settings.clean_name` (no `|`, the leaderboard's separator; 2-16 characters; not You,
+Bot or Host, so "You", the unset default, drops out). `src/net/peer_names.gd` (`net.names`) keeps peer id -> name
+from `_on_hello` until `_on_peer_disconnected`. `_admit` seeds a lobby joiner's entry with it, so the game no
+longer sends the lobby `name` action (the host still accepts it, through the same `clean_name`, as does
+`Lobby.set_name`); `owner_name` falls back to it for a peer outside the lobby, and `P<peer id>` only when the
+hello carried nothing usable. The seat table ([Seat names](#seat-names-916)) then carries the name to every client
+unchanged. Why in `hello` and not a packet of its own: the name is there before `_admit` seats the peer, so the
+first `seats` table after a join already has it (`seat_names.gd` re-sends only on an owner change, not a rename).
+The new `hello` field advances `Protocol.VERSION` to 65 (after #793's 64; 62 is held by open work): an older
+client would still be named `P<peer id>`.
 
 ### When to bump `Protocol.VERSION`
 

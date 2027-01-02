@@ -597,7 +597,8 @@ func owner_name(aid: int) -> String:
 		return ctx.seat_names.name_of(aid) if is_client() else "Bot"
 	if lobby.players.has(owner):
 		return str(lobby.players[owner]["name"])
-	return player_name if owner == LOCAL_PLAYER else "P%d" % owner
+	var fallback := player_name if owner == LOCAL_PLAYER else "P%d" % owner
+	return net.names.name_of(owner, fallback) if net != null else fallback   # #973: seated outside the lobby
 
 func _print_leaderboards(pos: String) -> void:
 	var lb := Leaderboard.new()
@@ -842,6 +843,7 @@ func _host_game(port: int, opts: Dictionary) -> String:
 ## Join a match by invite code or address. opts: auto_ready, watch (#868: as a seatless spectator)
 func _join_game(target: String, port: int, opts: Dictionary) -> void:
 	_ensure_net()
+	net.names.mine = player_name   # our hello carries it: the host names us in its lobby or seated after kickoff (#973)
 	if InviteCode.looks_like_code(target):
 		var d := InviteCode.decode(target)
 		target = d["ip"]
@@ -862,8 +864,6 @@ func _join_game(target: String, port: int, opts: Dictionary) -> void:
 		lobby.from_dict(st)
 		if not readied[0] and lobby.phase == Lobby.Phase.LOBBY:
 			readied[0] = true
-			if player_name != "You":
-				net.send_lobby_action({"a": "name", "n": player_name})
 			net.send_lobby_action({"a": "id", "i": install_id()})
 			if seat_token != "":
 				net.send_lobby_action({"a": "seat", "s": seat_token})
