@@ -66,8 +66,13 @@ func on_configure() -> void:
 func on_world_event(n: String, d: Dictionary) -> void:
 	if not EVENT_CUES.has(n) or ctx.replay_active:
 		return
-	for cue in cues_for(cue_event(n, d), n == "tackle" and _closing_speed(d) >= BIG_HIT_SPEED):
+	for cue in cues_for(cue_event(n, d), is_big_hit(n, d)):
 		play(cue)
+
+## World event `n` is a tackle at BIG_HIT_SPEED or more. The hit-stop and shake (juice.gd) and the
+## crowd (crowd.gd) read it too (#38).
+func is_big_hit(n: String, d: Dictionary) -> bool:
+	return n == "tackle" and _closing_speed(d) >= BIG_HIT_SPEED
 
 ## The EVENT_CUES key for world event `n`: a tackle the sim flags as a sack (#911) plays `sack`.
 static func cue_event(n: String, d: Dictionary) -> String:

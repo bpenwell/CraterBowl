@@ -3,7 +3,7 @@ extends RefCounted
 ## sets it; tests/visual/harness.gd calls apply() before the case builds anything. Presentation
 ## only, and without the variable nothing here runs, so the game looks exactly as it does.
 ##   - seed(): randf()/randi() and the engine's Math::rand repeat run to run: the athletes' idle
-##     phase (player.gd), camera shake, CPUParticles3D seeds (tackle dust, fireworks, confetti),
+##     phase (player.gd), CPUParticles3D seeds (tackle dust, fireworks, confetti),
 ##     the coin toss, lobby codes, test ports.
 ##   - shader TIME stays under 0.1 ms: the GL renderer re-reads time_rollover_secs every frame and
 ##     wraps TIME at it (crowd, ribbon boards, ring, line marker, LOS barrier).

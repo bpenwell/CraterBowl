@@ -57,7 +57,7 @@ func steps() -> Array:
 				"the live touchdown is ruled under the replay (%s)" % main.last_whistle)
 			var pres = main.pres
 			check(main.replay_active and not pres.overlay.banner.visible, "no TOUCHDOWN banner over the replay")
-			check(pres.shake == 0.0 and pres.excite <= excite, "no shake or crowd roar over the replay (%.2f, %.2f)" % [pres.shake, pres.excite])
+			check(main.get_node("Juice").shake == 0.0 and pres.excite <= excite, "no shake or crowd roar over the replay (%.2f, %.2f)" % [main.get_node("Juice").shake, pres.excite])
 			check(_fireworks() == fireworks, "no fireworks over the replay")
 			check(main.sfx.played == sfx_base, "no whistle over the replay (%s -> %s)" % [sfx_base, main.sfx.played])
 			var glow: Vector3 = pres.carrier_glow.position
@@ -72,7 +72,7 @@ func steps() -> Array:
 			main._on_world_event("interception", {})],
 		[50, func():
 			var pres = main.pres
-			check(pres.overlay.banner.visible and pres.overlay.banner.text == "INTERCEPTION" and pres.shake > 0.0,
+			check(pres.overlay.banner.visible and pres.overlay.banner.text == "INTERCEPTION" and main.get_node("Juice").shake > 0.0,
 				"back live, the next event's banner and shake show (%s)" % pres.overlay.banner.text)
 			check(main.sfx.played.get("catch", 0) == sfx_base.get("catch", 0) + 1, "back live, its sound plays")
 			check(not pres.carrier_glow.visible, "back live, no glow on the dead ball")

@@ -456,9 +456,9 @@ func _pose_camera() -> void:
 		pos = w.position + Vector3(-4.8 + k * 0.6, 1.45, -side * 1.6)
 		look = w.position + Vector3(0.0, 1.0, -side * 2.3)   # winner high and to the side, clear of the cards
 		fov = 44.0
-	# Crowd roar: a short, decaying shake on the reveal (deterministic in t, so captures repeat).
+	# Crowd roar: a short, decaying shake on the reveal (deterministic in t, so captures repeat). Off with Screen shake (#38).
 	var since := t - LAND
-	if since >= 0.0 and since < 0.6:
+	if since >= 0.0 and since < 0.6 and main.ctx.screen_shake:
 		var a := (0.6 - since) * 0.05
 		pos += Vector3(0, sin(since * 71.0) * a, cos(since * 53.0) * a)
 	cam.fov = fov

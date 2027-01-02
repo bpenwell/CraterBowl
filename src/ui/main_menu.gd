@@ -727,7 +727,7 @@ func _screen_settings() -> void:
 	content.add_child(UITheme.heading("Camera", 22, UITheme.CYAN))   # #25; the game reads these when a match loads
 	_slider("Field of view", s.camera_fov, Settings.FOV_MIN, Settings.FOV_MAX, 1.0, func(v): s.camera_fov = v; launch.save_settings(), "deg").name = "CameraFov"
 	_slider("Mouse sensitivity", s.mouse_sensitivity, Settings.SENS_MIN, Settings.SENS_MAX, 0.05, func(v): s.mouse_sensitivity = v; launch.save_settings(), "x").name = "MouseSensitivity"
-	_check("POV passer aiming (the QB aims over the shoulder)", s.pov_aim, func(v): s.pov_aim = v; launch.save_settings()).name = "PovAim"
+	for c in Settings.CAMERA_CHECKS: _check(c[1], s.get(c[0]), func(v): s.set(c[0], v); launch.save_settings()).name = c[2]   # POV aim (#25), shake (#38)
 	content.add_child(UITheme.heading("Audio", 22, UITheme.CYAN))
 	for v in Settings.VOLUMES: _slider(v[2], s.get(v[0]), 0.0, 1.0, 0.05, func(x): s.set(v[0], x); launch.save_settings()).name = "Volume_" + v[1]   # #874: apply() sets the bus live
 	_slider("Menu music", s.music_volume, 0.0, 1.0, 0.05, func(v): s.music_volume = v; music.set_volume(v); launch.save_settings())
