@@ -52,6 +52,10 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
   and emits `spectator_started`. Live viewers receive the same snapshots with an empty `ack`.
   The host gates gameplay input and actions on athlete assignment and lobby actions on player
   membership, so viewers take no seat or ready vote. Disconnecting releases the viewer place.
+  The lobby state carries the count (#898): `Spectators` keeps `lobby.watchers` at the places taken
+  (waiting or live) on admission and disconnect, and both emit `lobby_changed`, so every player and
+  viewer gets a fresh `lobby` state and its screen reads `Watching: N/4`. A queue lobby (`expected > 0`)
+  takes no viewers and sends `watchers = -1`, which hides the count. Added in protocol 61.
   The game joins as a viewer from the menu's WATCH or `--join=CODE --watch` (#868): `main._join_game`
   passes the flag to `join()`, `in_lobby()` holds until `watching`, `spectator_started` runs
   `adopt_host_rules()` (the host's size and rules, as a seat's `welcome` does), and `main.spectating()`
@@ -90,7 +94,7 @@ receiver checks below. A new family adds its kinds to that table and doesn't nee
 | `welcome` | S→C | reliable, ch 0 | `aid`, `size`, `mode`, `v` (host's protocol version, #224), optional boolean `watch` | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host (see [Version handshake](#version-handshake-165)); `aid` is −1 for a matching spectator request, or must index an athlete (3 in a `duel`, `NetSession.DUEL_ATHLETES`; that count also sizes the snapshot check), `size` is 3, 5 or 7 (default 7), and `mode` is classic (default), chaosball or duel (1v1 Catching, #698). Invalid fields leave the current assignment intact |
 | `snap` | S→seated and live viewer peers (if connected, #280) | unreliable-ordered, ch 1, 30 Hz | see Snapshots; binary, a keyframe or a delta ([Delta snapshots](#delta-snapshots-793)) | from peer 1; a delta only on a baseline frame the client kept, else dropped; tick `t` > last seen |
 | `ev` | S→each admitted peer | reliable, ch 0 | `n` (event name), `d` | from peer 1; `d` forced to Dictionary |
-| `lobby` | S→each admitted peer | reliable, ch 0 | `s` = `lobby.to_dict()`, with host settings including booleans `pass_marker` (#108) and `opponent_names` (#505); `v` (host's protocol version, #317) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host as on `welcome`; `s` is a Dictionary |
+| `lobby` | S→each admitted peer | reliable, ch 0 | `s` = `lobby.to_dict()`, with host settings including booleans `pass_marker` (#108) and `opponent_names` (#505), and `watchers` (viewer places taken, −1 in a queue lobby, #898); `v` (host's protocol version, #317) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host as on `welcome`; `s` is a Dictionary; `watchers` clamped to −1–4 (not an int reads −1) |
 | `tc` | C→S | reliable, ch 0 | `t` (text), `all` (bool: everyone, else the sender's team) | sender has an athlete; `t` cleaned by `TextChatNet.clean` (control and direction-override characters out, trimmed, 1–120 chars, else dropped); `all` a bool; ≤ 2/s per peer (own cap). A `by` in the packet is never read. See [Text chat](#text-chat-863) |
 | `tc_line` | S→seated peers | reliable, ch 0 | `by` (sender athlete), `n` (sender's display name, from the host), `t`, `all` | from peer 1, while seated; `t` cleaned as for `tc`, `n` cleaned and cut to 16, `by` an int, `all` a bool |
 | `hb` | S→each admitted peer | reliable, ch 0, every `LOBBY_BEAT` (1 s) while the lobby is in `Phase.LOBBY` | none | from peer 1; arms the client's host-silence watchdog in the lobby (#175). Added in protocol 27 |
