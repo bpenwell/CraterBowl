@@ -70,6 +70,8 @@ The social features that do ship sit around a match: names, invite codes, partie
   `SPECTATING. The broadcast starts when every player is ready.` instead of a ready key. Spectators
   never count toward the ready check or the seats. Someone can also start watching a match that's
   already running.
+- Every lobby screen (host, players, spectators) shows the places taken after the seats, `Watching: 2/4`,
+  and it updates as viewers join and leave (#898). Names aren't listed, only the count.
 - In the match, the camera sits high on the near sideline and pans with the ball (the broadcast
   view; wider than the replay's Broadcast angle). The scorebug shows the game clock, score and down.
   A `SPECTATING · BROADCAST` tag sits top left over a line of camera keys, and the dead-ball line
@@ -99,7 +101,6 @@ The social features that do ship sit around a match: names, invite codes, partie
 ### What doesn't exist
 - In-match voice (#31). Text chat in the private lobby and for spectators, and a mute button on a
   player list (text chat mutes are typed commands today).
-- The lobby doesn't show who is watching (#898).
 - Friends lists, presence, or invites sent from inside the game. The home-screen "invite" pads just open the Online tab.
 - Moderation beyond the text chat mutes: no kick or report (#27).
 
@@ -151,6 +152,10 @@ The social features that do ship sit around a match: names, invite codes, partie
   `tests/flow/segments/spectator_cams.gd` (keys and pad through the real handlers; the view through a change of
   possession, a new play and a smaller match), `tests/visual/spectator_cams_test.gd` (`spectator-follow-athlete`,
   `spectator-qb-view`, keys pressed through Launch on a real spectator).
+  Lobby count (#898): `Lobby.watchers` / `Lobby.watching()`, kept by `src/net/spectators.gd`. Tests:
+  `tests/test_lobby.gd` (count, cap, join and leave, mirror, queue lobby), `net_test.sh` phase 1 (the player's
+  lobby counts the `--watch` process, then its own viewer in and out; the viewer reads `Watching: 1/4`),
+  `tests/visual/lobby_watchers_test.gd` (`lobby-host-watching`; back to 0/4 when the viewer leaves).
 - Name handling: `src/ui/settings_store.gd` (`clean_name`), `src/net/lobby.gd` (`set_name`).
 - Parties, lobby and browser code and tests: see [online.md](online.md#code-and-tests).
 
@@ -158,4 +163,3 @@ The social features that do ship sit around a match: names, invite codes, partie
 - #19 C13 Communication: quick-chat wheel, pings, text chat
 - #20 C14 Spectators
 - #31 Team voice chat (team-only, host-relayed)
-- #898 Private lobby: show who is watching
