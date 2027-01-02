@@ -322,19 +322,25 @@ func _contact(play: String, mem: Array, dl_in: Dictionary, ol_p: Dictionary = NO
 func _resolves_like_a_human(r: Array) -> bool:
 	return r[0] == LinePlay.read(r[1] / 3, r[1] % 3, r[2] / 3, r[2] % 3, r[3])
 
+## #1008: 8 runs of 48 reps, run and pass calls in turn, each run a pair with its own hashed draws (its reps
+## start at 100 * run) and a fresh memory. The outcome floors rest on 384 reads, far under what they get
+## (TIE 287, SLIP 62, CHOP 27 on main), not on one 48-rep sequence, which had a single CHOP.
 func test_bot_against_bot_reads_resolve_through_the_human_read() -> void:
-	var mem := [[], 0, [], 0]
 	var seen := {}
-	for rep in 48:
-		var r := _contact(RUN if rep % 2 == 0 else PASS, mem, {ReadAI.KEY: NORMAL, "dir": Vector2(0, -1)})
-		assert_true(_resolves_like_a_human(r), "rep %d: %s is LinePlay.read of the picks" % [rep, r])
-		if r[3] == ANCHOR:
-			assert_true(r[1] / 3 != H.LOW and r[0] != O.CHOP, "rep %d: no chop in pass pro (%s)" % [rep, r])
-		seen[r[0]] = seen.get(r[0], 0) + 1
+	for run in 8:
+		var mem := [[], 100 * run, [], 100 * run]
+		for rep in 48:
+			var r := _contact(RUN if rep % 2 == 0 else PASS, mem, {ReadAI.KEY: NORMAL, "dir": Vector2(0, -1)})
+			assert_true(_resolves_like_a_human(r), "run %d rep %d: %s is LinePlay.read of the picks" % [run, rep, r])
+			if r[3] == ANCHOR:
+				assert_true(r[1] / 3 != H.LOW and r[0] != O.CHOP, "run %d rep %d: no chop in pass pro (%s)" % [run, rep, r])
+			var o: String = O.keys()[r[0]]
+			seen[o] = seen.get(o, 0) + 1
 	assert_eq(_contact(RUN, [[], 0, [], 0], {ReadAI.KEY: NORMAL, "dir": Vector2(0, -1)})[0], O.TIE,
 		"two bots who have seen nothing meet square: a tie, as before #840")
-	assert_true(seen.size() >= 3, "bots that remember each other mix the outcomes: %s" % [seen])
-	assert_true(seen.has(O.CHOP), "run calls bring chops: %s" % [seen])
+	print("    reads over 8 x 48 bot pair reps: %s" % [seen])
+	assert_true(seen.get("TIE", 0) >= 100 and seen.get("SLIP", 0) >= 25, "bots that remember each other mix the outcomes: %s" % [seen])
+	assert_true(seen.get("CHOP", 0) >= 8, "run calls bring chops: %s" % [seen])
 
 func test_bot_blocker_learns_a_human_dipper() -> void:
 	var mem := [[], 0, [], 0]
