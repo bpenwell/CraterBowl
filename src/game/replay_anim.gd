@@ -50,6 +50,7 @@ func place(v, p: Vector3, flags: int, smp: Dictionary, i: int) -> void:
 	v._release_t = 0.0
 	if move.get("name") == "throw":
 		ThrowPose.start(v, move["t"], move["dir"])
+	v.kick_t = move["t"] if move.get("name") == "kick" and move["t"] < v.KICK_TIME else -1.0   # the recorded swing (#477)
 	v.place(p, v._throw_yaw if v._aiming_throw() else v.rotation.y)
 
 func choose(v, spd: float) -> void:
