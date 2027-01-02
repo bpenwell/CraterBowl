@@ -13,6 +13,24 @@ const BlockingCoach := preload("res://src/sim/blocking_coach.gd")
 
 const TMP := "user://test_controls_settings.cfg"
 
+class MatchLaunch extends "res://src/ui/launch.gd":
+	func in_game() -> bool:
+		return true
+
+func test_keyboard_and_pad_hold_sources_release_independently() -> void:
+	var launch := MatchLaunch.new()
+	launch._key_held[KEY_P] = KEY_SHIFT
+	launch._pad_held[KEY_SHIFT] = launch.PadSource.BUTTON
+	assert_true(launch.match_key_held(KEY_SHIFT), "both sources hold Sprint")
+	launch._key_held.erase(KEY_P)
+	assert_true(launch.match_key_held(KEY_SHIFT), "keyboard release keeps pad Sprint held")
+	launch._key_held[KEY_P] = KEY_SHIFT
+	launch._pad_held.erase(KEY_SHIFT)
+	assert_true(launch.match_key_held(KEY_SHIFT), "pad release keeps keyboard Sprint held")
+	launch.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	assert_true(not launch.match_key_held(KEY_SHIFT), "focus loss clears held inputs")
+	launch.free()
+
 func test_default_keys_match_gridiron() -> void:
 	var want := {
 		"move_up": KEY_W, "move_down": KEY_S, "move_left": KEY_A, "move_right": KEY_D,
