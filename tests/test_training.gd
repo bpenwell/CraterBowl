@@ -69,6 +69,13 @@ func test_drill_cards_name_grab_per_device() -> void:
 	for kind in ["hub", "blocking", "catching", "field"]:
 		var text := Controls.fill(_drill(kind)[1].card()[1], {}, true)
 		assert_true(not text.contains("{") and not text.contains("MOUSE"), "%s card on a pad: no raw token or mouse (%s)" % [kind, text])
+		assert_true(not text.contains("BACKSPACE"), "%s card on a pad: no Backspace, no pad input is it (#989: %s)" % [kind, text])
+
+## #989: the hub card says how to come back with Backspace on keys and the pause menu (Start) on a pad.
+func test_hub_card_names_the_way_back_per_device() -> void:
+	var card: String = _drill("hub")[1].card()[1]
+	assert_true(Controls.fill(card, {}, false).contains("\nFROM ANY STATION, BACKSPACE BRINGS YOU BACK HERE"), "keys: Backspace (%s)" % Controls.fill(card, {}, false))
+	assert_true(Controls.fill(card, {}, true).contains("\nFROM ANY STATION, THE PAUSE MENU (START) BRINGS YOU BACK HERE"), "pad: the pause menu (%s)" % Controls.fill(card, {}, true))
 
 func test_blocking_autosnap_and_sack_when_idle() -> void:
 	var r := _drill("blocking")

@@ -167,7 +167,7 @@ func label() -> String:
 
 func card() -> Array:
 	if done:
-		return ["TUTORIAL COMPLETE", "MOVE · CATCH · THROW · TACKLE · BLOCK: YOU'VE GOT THE BASICS\nBACKSPACE GOES TO THE TRAINING GROUND\nTHE PAUSE MENU TAKES YOU BACK TO PLAY A MATCH"]
+		return ["TUTORIAL COMPLETE", "MOVE · CATCH · THROW · TACKLE · BLOCK: YOU'VE GOT THE BASICS\n{hub} GOES TO THE TRAINING GROUND\nTHE PAUSE MENU TAKES YOU BACK TO PLAY A MATCH"]
 	var t := "STEP %d OF %d · %s" % [step + 1, STEPS.size(), NAMES[step_name()]]
 	match step_name():
 		"move":

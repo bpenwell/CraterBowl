@@ -14,6 +14,8 @@ set -euo pipefail
 base_ref="${1:?usage: protocol_check.sh BASE [HEAD]}"
 head="${2:-HEAD}"
 watched=(src/sim src/net/protocol.gd src/net/wire_check.gd src/net/net_session.gd 'src/net/mm_*.gd')
+. "$(dirname "$0")/git_env.sh"   # WSL in a Git for Windows worktree (#990); reads .git in the cwd
+git_env "PROTOCOL CHECK FAIL" >&2 || exit 1
 
 base="$(git merge-base "$base_ref" "$head")"
 changed="$(git diff --name-only "$base" "$head" -- "${watched[@]}")"
