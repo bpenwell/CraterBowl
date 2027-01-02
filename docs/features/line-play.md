@@ -513,7 +513,7 @@ pipeline (#388).
   `tests/visual/bot_blocker_mirror_flight_test.gd` `bot-mirror-in-flight`), `tests/test_bot_line_reads.gd` (bot read weights,
   counters, the pass-pro rule, repeatable picks, the AI tag, outcomes through `LinePlay.read` in a World (#1008: their mix over 8 runs of 48 bot pair reps), a repeated
   match repeats every read; #940: the outcome mix over 40 bot snaps, run and pass calls in turn; #902: per-level memory; #952: Hard counters a habit more often than Normal and Normal than Easy, also in a
-  World, Hard weighs mixed and straight reads as Normal, Easy and Normal weigh every 4-read memory as #840 did), `tests/flow/segments/bot_line_read.gd` and `tests/visual/bot_line_read_test.gd` (`bot-read-win`: a bot center
+  World (#1014: by a margin over 8 runs of 60 dips per level), Hard weighs mixed and straight reads as Normal, Easy and Normal weigh every 4-read memory as #840 did), `tests/flow/segments/bot_line_read.gd` and `tests/visual/bot_line_read_test.gd` (`bot-read-win`: a bot center
   that has seen you dip goes HIGH over a real dip; #840), `tests/test_bot_line_jukes.gd` (beat cadence, difficulty
   rates, side changes, repeatable rhythms, the straight first contact, a real rep's juke on the bar),
   `tests/flow/segments/bot_rusher_juke.gd` and `tests/visual/bot_rusher_juke_test.gd` (`bot-juke-open`,
