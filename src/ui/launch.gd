@@ -198,7 +198,7 @@ func _input(e: InputEvent) -> void:
 				_key_held[e.keycode] = _xlate[e.keycode]
 			synth_key(_xlate[e.keycode], e.pressed, e.echo)
 	elif e is InputEventJoypadButton and Controls.PAD_BUTTONS.has(e.button_index):
-		if not _menu_open() and Controls.MENU_PAD_UI.values().has(e.button_index):
+		if is_inside_tree() and not _menu_open() and Controls.MENU_PAD_UI.values().has(e.button_index):
 			get_viewport().set_input_as_handled()   # mid-play A / B are snap / tackle, not ui_accept / ui_cancel on a focused control (#1007)
 		_pad(Controls.default_key(_pad_action(e)), e.pressed, PadSource.BUTTON)
 	elif e is InputEventJoypadMotion:
