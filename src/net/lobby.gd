@@ -21,7 +21,7 @@ var phase: Phase = Phase.LOBBY
 var host_id := 1
 var code := ""
 var settings := {"size": 7, "mode": "classic", "quarters": true, "quarter_minutes": DEFAULT_QUARTER_MINUTES,
-	"pass_marker": true, "opponent_names": true, "mercy": false}
+	"pass_marker": true, "opponent_names": true, "mercy": false, "hurry_up": false}
 var players := {}   # id -> {"name": String, "ready": bool, "role_preference": String, "seat": int (#856)}
 var expected := 0   # queue matches: auto-start only once this many players are present
 var watchers := 0   # #898: viewer places taken (the host's Spectators keeps it); -1 = this lobby takes no viewers
@@ -123,6 +123,9 @@ func set_setting(by: int, key: String, value) -> bool:
 		"mercy":
 			if not value is bool or expected > 0 or new_mode == "duel":
 				return false
+		"hurry_up":   # #152: private Classic only
+			if not value is bool or expected > 0 or new_mode != "classic":
+				return false
 		"mode":
 			if not (value is String and value in MODES):
 				return false
@@ -176,11 +179,13 @@ func from_dict(d: Dictionary) -> void:
 		var marker = s.get("pass_marker", true)
 		var opp_names = s.get("opponent_names", true)
 		var mercy = s.get("mercy", false)
+		var hurry = s.get("hurry_up", false)
 		settings = {"size": int(s.get("size", 7)),
 			"mode": s["mode"] if s.get("mode") is String and s["mode"] in MODES else "classic", "quarters": true,
 			"quarter_minutes": float(qmin) if valid_quarter_minutes(qmin) else DEFAULT_QUARTER_MINUTES,
 			"pass_marker": marker if marker is bool else true,
-			"opponent_names": opp_names if opp_names is bool else true, "mercy": mercy if mercy is bool else false}
+			"opponent_names": opp_names if opp_names is bool else true, "mercy": mercy if mercy is bool else false,
+			"hurry_up": hurry if hurry is bool else false}
 	var p = d.get("players", {})
 	players = p.duplicate(true) if p is Dictionary else {}
 	var w = d.get("watchers", -1)
@@ -201,9 +206,10 @@ func summary(show_roles := false) -> String:
 			rows.append(", ".join(names.slice(start, start + 4)))
 		roster = "\n" + "\n".join(rows)
 	var mode_txt: String = MODE_NAMES[settings["mode"]]
-	return "%s%dv%d, %s-min quarters | Pass marker %s | Opponent names %s | Mercy rule %s | %d/%d players%s%s" % [mode_txt, settings["size"],
+	var hurry := (" | Hurry-up " + ("on" if settings["hurry_up"] else "off")) if settings["mode"] == "classic" else ""
+	return "%s%dv%d, %s-min quarters | Pass marker %s | Opponent names %s | Mercy rule %s%s | %d/%d players%s%s" % [mode_txt, settings["size"],
 		settings["size"], String.num(settings["quarter_minutes"]), "on" if settings["pass_marker"] else "off",
-		"on" if settings["opponent_names"] else "off", "on" if settings["mercy"] else "off",
+		"on" if settings["opponent_names"] else "off", "on" if settings["mercy"] else "off", hurry,
 		players.size(), capacity(), watching(), roster]
 
 ## #898: " | Watching: 1/4" (viewer places taken) where viewers can join; "" in a queue match.

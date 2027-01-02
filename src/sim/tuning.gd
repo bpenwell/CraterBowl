@@ -2,6 +2,10 @@ extends RefCounted
 ## All gameplay feel numbers. Units: yards, seconds.
 
 const MERCY_MARGIN := 28    # lead required to end a match with the private-host setting
+const NEXT_PLAY_DELAY := 2.0   # s from the whistle to the next down's lineup (main.gd; Enter skips the wait)
+# Hurry-up (#152): a private Classic host preset. After an ordinary in-bounds dead ball (Match.hurry_up_next)
+const HURRY_UP_NEXT_PLAY_DELAY := 1.0   # s from the whistle to the lineup
+const HURRY_UP_PLAY_CLOCK := 12.0       # s on the play clock for that down
 
 # Movement
 const RUN_SPEED := 7.0

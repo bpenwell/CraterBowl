@@ -58,6 +58,17 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
   balls, the coin toss (its own `TOSS_WINDOW`) and its cutscene's fade back (`TOSS_OUTRO`, #129), FINAL. A timeout or the one-minute warning restarts it (a fresh huddle
   for bots). Clients show the same value: it is computed by `Match.play_clock_shown()` from snapshot state only.
 - Next play starts `NEXT_PLAY_DELAY` (2.0 s) after the whistle; Enter skips the wait (offline or host only; it was R before #138).
+- **Hurry-up preset** (#152, `src/sim/hurry_up.gd`): a private Classic host can press **U** in the lobby
+  ([online](online.md#private-lobby-in-the-match-scene-text-hud)). Off by default. With it on, an **ordinary
+  in-bounds dead ball** lines the next down up after `HURRY_UP_NEXT_PLAY_DELAY` (1.0 s) with a
+  `HURRY_UP_PLAY_CLOCK` (12 s) play clock, so the scorebug reads `PLAY :12`. An ordinary dead ball is the offense's
+  own runner tackled in bounds on a scrimmage down (a kneel counts). Everything else keeps the 2.0 s wait and the
+  full play clock: an incompletion, out of bounds, a score or try, a change of possession (takeaway, turnover on downs,
+  kick), an accepted flag, a period end, and a timeout or the one-minute warning at the dead ball. A timeout on a
+  hurried down restarts the full 20 s as usual. The huddle and the play-call menu are unchanged: the new down,
+  the menu and the 12 s come up together, and a pick plus the jog to the line takes about 4 s.
+  A bot offense keeps its 5 s huddle (`HUDDLE_SECONDS`), so only the wait shrinks for it. The clock still auto-snaps at 0.
+  The preset carries into a rematch.
 
 ### Penalties (`src/sim/penalties.gd`)
 - **Flag pipeline** (#253): a foul is recorded during the down as one record (`Penalties.make`: type, team, side,
@@ -206,6 +217,15 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
   while keeping enough control to move sideways and climb back toward the line. Host and client derive the scale from
   the same movement step and existing snapshot fields.
 - Fields scale with match size so 3v3 isn't played on a lonely 100-yard field.
+- **Hurry-up is a playtest preset, not a new clock (#152).** It is one host switch over the two timings that set
+  whistle-to-snap time: the dead-ball wait and the play clock. It only applies after an ordinary in-bounds dead ball
+  because that is the down where the offense is already set to go again. Scores, possession changes, timeouts and
+  the warning are the natural pauses, so they keep the normal timing. Incompletions and out of bounds also stop the
+  game clock, so they read as stoppages and keep it too. The rule is judged on the host at the whistle from state it already has
+  (last result, flags, kick, possession, timeouts). Clients get the clock in snapshots (#136), so the setting needs
+  no snapshot field, only the lobby key (`Protocol.VERSION` 67). Rejected: shortening `HUDDLE_SECONDS` or the
+  defense's `DEF_HUDDLE_TIME` (it would squeeze the play call, which the issue says to protect) and a separate
+  hurry-up clock state (one more state for every client). Whether it stays depends on the playtest in #152.
 - **The throw clock is a rule, not a bot blitz (#956).** An idle or griefing 3v3 QB held the first snap forever
   (the game clock sat at 0:00 and a period can't end during a live play), so no 3v3 match with an AFK QB finished.
   A rule ends the play whoever plays defense, idle humans included; having the bot LB blitz after a count would not,
@@ -264,6 +284,7 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
 - `src/sim/downs.gd` — downs, line to gain, spot clamping, down & distance label.
 - `src/sim/clock.gd` — game/play clock, quarters (Q1-Q4, then OT), one-minute warning, timeout counts.
 - `src/sim/clock_plays.gd` — spike and kneel (#91): who may call them, the snap that ends at once, the HUD prompt.
+- `src/sim/hurry_up.gd` — the hurry-up preset (#152): which dead balls hurry the next down, and its wait.
 - `src/sim/world.gd` — whistles (`_whistle`), `_end_incomplete`; `tackling.gd` — tackles, fumbles, forward progress; `ball_flight.gd` — catches/interceptions and loose balls;
   the blocking zone (`blocking_zone_active`, `_check_blocking_zone`, `throw_flag`).
 - `src/sim/penalties.gd` — flag records, `enforce` (the one enforcement path), the defense's option, ruling text.
@@ -283,6 +304,10 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
 - Overtime (#16): `tests/test_overtime.gd` (tie -> OT at every size and ruleset, sudden-death TD/FG/safety/defensive
   TD, scoreless OT ends tied, no OT when not tied, snapshot), the `overtime` flow segment and
   `tests/visual/overtime_test.gd` (OVERTIME banner, `OT 2:00` and `FINAL/OT` scorebug).
+- Hurry-up (#152): `tests/test_hurry_up.gd` (12 s and the short wait after an in-bounds tackle; normal after out of
+  bounds, incompletions, scores, takeaways, turnover on downs, timeouts, the warning, flags and period ends; the lobby
+  setting), the `hurry_up` flow segment (Space, F dive, pick a card, Space with time left), the `net_hurry_up_*`
+  two-process case in `scripts/net_test.sh` and `tests/visual/hurry_up_test.gd` (`hurry-up-host-lobby`, `hurry-up-play-clock`).
 - Spike and kneel (#91): `tests/test_clock_plays.gd` (down, spot, clock and who may call them, over the wire), the
   `spike_kneel` flow segment (L / N through the key handler) and `tests/visual/spike_kneel_test.gd` (the late-half
   prompt and the `SPIKE` dead-ball line).

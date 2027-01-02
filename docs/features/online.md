@@ -37,6 +37,11 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
   pass marker (`Lobby.settings["opponent_names"]`, `Protocol.VERSION` 28 → 29), and a host without it reads as on.
   The on-field tags (#504) read it through `GameContext.shows_name(id)`. Streamer mode (#25) will hide
   opponents' names locally in the same function.
+- The host can press **U** for the **hurry-up** preset in a private Classic lobby (#152). Off by default; the lobby shows
+  `Hurry-up on/off` (Classic only, not in queue matches). With it on, the next down after an ordinary in-bounds
+  tackle lines up after 1 s instead of 2 s with a 12 s play clock; the rule is in [rules](rules.md#downs-and-spotting-srcsimdownsgd-srcsimmatchgd).
+  It travels in the lobby state like the mercy rule (`Lobby.settings["hurry_up"]`, `Protocol.VERSION` 67), and a
+  host without it reads as off. The host runs the timing; clients see it through the play clock in snapshots.
 - Starts automatically when **every player is ready and at least 2 are present**. A host alone can't start a private match.
 - **Seats are capped at the match size** (both teams' slots: 3v3 = 6, 5v5 = 10, 7v7 = 14 players, host included; #54). A joiner beyond that is turned away and their screen shows `COULDN'T JOIN THE MATCH` with the reason (`Lobby full: 3v3 seats 6 players`). Nobody waits in a lobby they can never play from. Spectators (**WATCH**, #868) take no seat: up to four watch a direct-hosted lobby on top of the full match size.
   The lobby screen (host, players and spectators) shows the places taken after the seats, `Watching: 1/4`,
