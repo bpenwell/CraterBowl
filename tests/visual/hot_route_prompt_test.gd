@@ -3,8 +3,10 @@ extends "res://tests/visual/harness.gd"
 ## the menu lays out or reopens. Physics stays off and nothing calls `_render()` while the menu
 ## changes, so only display frames run (what net_quality_test's capture did when it caught the prompt
 ## under the menu). Default prompt first, then H's receiver prompt with the menu closed (back to top
-## center) and reopened by Q (clear again, same text). Captures `hot-route-prompt-default` and
-## `hot-route-prompt-selected`.
+## center) and reopened by Q (clear again, same text). Then (#1006) the QB's POV view on the next
+## down, the state hurry_up_test (#152) caught: the down lines up on one sim tick while the menu is still
+## closed from the play before, and the menu opens on the display frames after it. Captures
+## `hot-route-prompt-default`, `hot-route-prompt-selected` and `hot-route-prompt-pov`.
 
 var game: Node3D
 
@@ -50,6 +52,23 @@ func _run() -> void:
 	await _frames()
 	_check_clear("Q reopens the menu and the same receiver prompt moves clear of it")
 	await capture("hot-route-prompt-selected")
+
+	game.pov_enabled = true
+	game.camera.make_current()   # the POV camera, not the fixed one
+	var w = game.world
+	_key(KEY_SPACE)
+	w._whistle("tackle", {"by": -1, "carrier": game.my_id, "team": 0})   # down behind the line
+	game._render()   # a dead-ball tick: the prompt hides and H's pick is dropped
+	await _frames()   # the menu closes
+	check(w.phase == w.Phase.DEAD and not game.pres.overlay.picker.visible, "a snap and a tackle close the menu")
+	game.next_play()
+	game._render()   # the one sim tick the next down lines up on
+	for frame in 30:   # display frames only: the menu opens and the POV camera settles
+		await process_frame
+	check(game.pov_active() and game.series.downs.down == 2 and game.hot_route.label.text.begins_with("HOT ROUTE:"),
+		"2nd down in the QB's POV view with the default prompt: '%s'" % game.hot_route.label.text)
+	_check_clear("the POV view's prompt clears the play-call menu")
+	await capture("hot-route-prompt-pov")
 	finish()
 
 ## Display frames only (no sim tick), enough for the menu's deferred container layout to land.

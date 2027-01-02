@@ -12,6 +12,7 @@
 .net-hostloss.log
 .net-capacity.log
 .net-late-join.log
+.net-delta.log
 .net-carrier-drop.log
 .net-text-chat.log
 .net-lobby-seats.log

@@ -124,6 +124,13 @@ grep -E "NET (FAIL|LATE)" .net-late-join.log
 if [ $status -ne 0 ]; then
   show_logs .net-late-join.log; echo "NET TEST FAIL (late join)"; exit 1
 fi
+# #793: delta snapshots over real ENet, the joiner's link dropping snapshots and delivering some late.
+listen .net-delta.log "NET host on" timeout $((30 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_delta.gd -- --port=@PORT@ --no-kickoff --profile-file="$host_profile" && wait "$LISTEN_PID"
+status=$?
+grep -E "NET (FAIL|DELTA)" .net-delta.log
+if [ $status -ne 0 ]; then
+  show_logs .net-delta.log; echo "NET TEST FAIL (delta snapshots)"; exit 1
+fi
 # #863: team / all text chat through the host: routing, a spoofed or oversize line, the rate cap, host and local mute.
 listen .net-text-chat.log "NET host on" timeout $((30 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_text_chat.gd -- --port=@PORT@ --no-kickoff --profile-file="$host_profile" && wait "$LISTEN_PID"
 status=$?
@@ -175,12 +182,12 @@ if [ $status -ne 0 ] || ! grep -q "NET HURRY HOST PASS" .net-host6.log; then
 fi
 # Any engine ERROR: fails, script errors included. Hosts end by kill_tree (no engine teardown, #622);
 # Clients quit normally; net_client.gd drains its sounds first, or one still playing leaks at exit (#659).
-for log in .net-client.log .net-watch.log .net-hostloss.log .net-lobbyloss.log .net-version.log .net-late-join.log .net-carrier-drop.log .net-text-chat.log .net-duel.log .net-hurry.log \
+for log in .net-client.log .net-watch.log .net-hostloss.log .net-lobbyloss.log .net-version.log .net-late-join.log .net-delta.log .net-carrier-drop.log .net-text-chat.log .net-duel.log .net-hurry.log \
     .net-host.log .net-host2.log .net-host3.log .net-host4.log .net-host5.log .net-host6.log .net-lobby-seats.log; do
   engine_errors "$log" && { echo "NET TEST FAIL: engine errors in $log"; exit 1; }
 done
 # #645: Godot warns when an unreliable packet (a snapshot) passes ENet's MTU and gets fragmented.
-if grep -n "above the MTU" .net-host.log .net-host2.log .net-host3.log .net-host4.log .net-host5.log .net-host6.log .net-carrier-drop.log; then
+if grep -n "above the MTU" .net-host.log .net-host2.log .net-host3.log .net-host4.log .net-host5.log .net-carrier-drop.log .net-delta.log .net-host6.log; then
   echo "NET TEST FAIL: a host sent an unreliable packet over ENet's MTU"; exit 1
 fi
 echo "NET TEST PASS"

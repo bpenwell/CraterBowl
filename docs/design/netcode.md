@@ -22,7 +22,8 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
 - Encoding: every message is a `Dictionary` → `var_to_bytes`; receivers use `bytes_to_var` (never
   decodes objects) and drop anything that isn't a Dictionary. Routing key is `msg.k`. The exception is
   the snapshot: since protocol 35 it travels in a binary format ([Snapshot wire format](#snapshot-wire-format-164)),
-  told apart by its first byte.
+  told apart by its first byte, and since protocol 64 mostly as a delta on the client's last acked one
+  ([Delta snapshots](#delta-snapshots-793)).
 - Channels (`NetSession._send`): reliable → `TRANSFER_MODE_RELIABLE` on channel 0; unreliable →
   `TRANSFER_MODE_UNRELIABLE_ORDERED` on channel 1.
 
@@ -86,12 +87,12 @@ receiver checks below. A new family adds its kinds to that table and doesn't nee
 | `k` | Direction | Delivery | Payload | Receiver checks |
 |---|---|---|---|---|
 | `hello` | C→S | reliable, ch 0, first message | `v` (protocol version, int), `build` (VERSION file, informational), optional boolean `watch` | from a peer in `_awaiting_hello`, once; `P.version_refusal(v)` must be `""`, else `refuse(id, why, true)`. See [Version handshake](#version-handshake-165) |
-| `in` | C→S | unreliable-ordered, ch 1, every tick | `dir`, `spr`, `seq`, `block` (Grab), `low` (Low, #517), `reach` (the held catch reach, #822; built by `P.input_packet`) | sender has an athlete; `P.sanitize_input`; `seq` must exceed the last queued or consumed sequence |
+| `in` | C→S | unreliable-ordered, ch 1, every tick | `dir`, `spr`, `seq`, `block` (Grab), `low` (Low, #517), `reach` (the held catch reach, #822; built by `P.input_packet`); `sa` (the newest snapshot tick the client applied, only when it changed; -1 asks for a keyframe; `SnapshotDelta.stamp`, protocol 64, #793) | sender has an athlete; `P.sanitize_input`; `seq` must exceed the last queued or consumed sequence; `sa` an int, kept as the peer's delta baseline if newer (`SnapshotDelta.ack`) |
 | `act` | C→S | reliable, ch 0 | `act` (action dict) | sender has an athlete; `P.is_action(act)` (Dictionary with a String `a`, else dropped); queued as `[peer, aid, act]`, fields validated when applied; ≤ 30/s per peer with `lact` (#55) |
 | `lact` | C→S | reliable, ch 0 | `act` = `{"a":"ready"}` / `{"a":"name","n":…}` / `{"a":"seat","s":…}` (queue matches, #59) / `{"a":"slot","s":…}` (private seat pick, int, #856) / `{"a":"id","i":…}` (install id, 16–32 hex chars, #102) | sender is in `lobby.players` and the lobby is open; `act` is a Dictionary; ≤ 30/s per peer with `act` (#55) |
 | `refused` | S→C | reliable, ch 0 | `why` (reason text), `v` (server protocol version, only on a version mismatch) | from peer 1; cut to 120 chars. Client stores `refused_reason` (and `version_refused` when `v` is present), emits `refused`, closes its peer and ignores later packets |
 | `welcome` | S→C | reliable, ch 0 | `aid`, `size`, `mode`, `v` (host's protocol version, #224), optional boolean `watch` | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host (see [Version handshake](#version-handshake-165)); `aid` is −1 for a matching spectator request, or must index an athlete (3 in a `duel`, `NetSession.DUEL_ATHLETES`; that count also sizes the snapshot check), `size` is 3, 5 or 7 (default 7), and `mode` is classic (default), chaosball or duel (1v1 Catching, #698). Invalid fields leave the current assignment intact |
-| `snap` | S→seated and live viewer peers (if connected, #280) | unreliable-ordered, ch 1, 30 Hz | see Snapshots | from peer 1; tick `t` > last seen |
+| `snap` | S→seated and live viewer peers (if connected, #280) | unreliable-ordered, ch 1, 30 Hz | see Snapshots; binary, a keyframe or a delta ([Delta snapshots](#delta-snapshots-793)) | from peer 1; a delta only on a baseline frame the client kept, else dropped; tick `t` > last seen |
 | `ev` | S→each admitted peer | reliable, ch 0 | `n` (event name), `d` | from peer 1; `d` forced to Dictionary |
 | `lobby` | S→each admitted peer | reliable, ch 0 | `s` = `lobby.to_dict()`, with host settings including booleans `pass_marker` (#108) and `opponent_names` (#505), and `watchers` (viewer places taken, −1 in a queue lobby, #898); `v` (host's protocol version, #317) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host as on `welcome`; `s` is a Dictionary; `watchers` clamped to −1–4 (not an int reads −1) |
 | `tc` | C→S | reliable, ch 0 | `t` (text), `all` (bool: everyone, else the sender's team) | sender has an athlete; `t` cleaned by `TextChatNet.clean` (control and direction-override characters out, trimmed, 1–120 chars, else dropped); `all` a bool; ≤ 2/s per peer (own cap). A `by` in the packet is never read. See [Text chat](#text-chat-863) |
@@ -103,7 +104,8 @@ receiver checks below. A new family adds its kinds to that table and doesn't nee
 `ev` and `lobby` go to each admitted peer, one send each (`NetSession._send_admitted`, #667, #675).
 A peer still in `_awaiting_hello` or being refused hears neither.
 `snap` goes to each seated peer with only its own `ack` entry (`NetSession.broadcast_snapshot`, #645),
-and to live viewers with an empty `ack`.
+as a delta on the snapshot its client last acked, and to live viewers with an empty `ack`, as keyframes
+(they send no input, so they never ack; #793).
 Live viewers receive the same match events through the admitted-peer path.
 The host re-broadcasts every world event from `main.gd:_on_world_event`, plus match-level `looks`,
 `ranked`, `awards`, `summary`, the rematch vote's `rematch_vote` / `rematch` (below) and the seat table `seats`
@@ -466,7 +468,8 @@ only that workflow. When unsure, bump.
 | `pl`, `dc`, `rf`, `hc`, `cs` | play name, defensive call, run flipped, handoff cooldown, Chaosball streak/hold (`hold_t`, which also times the throw clock for the HUD: 3v3 since protocol 50, #956; 5v5/7v7 since 63, #963). `pl`/`dc` are `"*"` while a custom playbook call is in effect: the client uses the call from its last `custom_call` event (protocol v17) |
 | `ack` | athlete id → last input `seq` the server consumed, only the receiving peer's own athlete (`NetSession.broadcast_snapshot`, #645; it held every client's until protocol 24) |
 
-Each message contains a full snapshot. Before advancing its last accepted tick, the client validates
+On the wire most snapshots are deltas ([Delta snapshots](#delta-snapshots-793)), but the client always
+rebuilds the full snapshot before anything reads it. Before advancing its last accepted tick, the client validates
 the payload types, array lengths for the advertised match size, finite numeric fields and input
 acknowledgments. A rejected snapshot leaves the previous game state and tick intact.
 `apply_snapshot` writes accepted state into the client's `World` and `Match`. Dive and ground
@@ -508,12 +511,17 @@ case is 457 bytes. The Dictionary stays the in-memory shape that `valid_snapshot
 
 ### Snapshot wire format (#164)
 
-`src/net/snapshot_codec.gd` packs the Dictionary from `Protocol.encode_snapshot` into a `StreamPeerBuffer`
-(little-endian) in a fixed order, and `decode` rebuilds the same Dictionary, which then goes through
-`valid_snapshot` as before. `NetSession._send` encodes every `k == "snap"` message this way;
-`_on_packet` decodes a packet whose first byte is `SnapshotCodec.FORMAT` (0xB1) and hands everything
-else to `bytes_to_var`. `var_to_bytes` output starts with a Variant type id (a Dictionary is 27), so the
-two can't be confused. A layout change takes a new `FORMAT` byte and a `Protocol.VERSION` bump.
+`src/net/snapshot_codec.gd` turns the Dictionary from `Protocol.encode_snapshot` into a frame
+(`quantize`: every field as a quantized int in wire order, floats as their float32 bits, plus the three
+call names), writes it into a `StreamPeerBuffer` (little-endian) in a fixed order, and `read` + `to_dict`
+rebuild the same Dictionary, which then goes through `valid_snapshot` as before. `NetSession._send` encodes
+every `k == "snap"` message through `SnapshotDelta.encode`; `_on_packet` hands a packet whose first byte is
+`SnapshotCodec.FORMAT` (0xB2, a keyframe) or `SnapshotCodec.DELTA` (0xB3) to `SnapshotDelta.decode` and
+everything else to `bytes_to_var`. `var_to_bytes` output starts with a Variant type id (a Dictionary is 27),
+so they can't be confused. A layout change takes a new format byte and a `Protocol.VERSION` bump. Protocol
+64 (#793) moved to 0xB2: the keyframe always carries the timeouts and the fair-catch byte (0 when absent;
+the bits byte still says which are present) and the names moved to the end, so every snapshot has the same
+fields in the same order and a delta can address them by index.
 
 | Field | Encoding | Error on the client |
 |---|---|---|
@@ -531,19 +539,19 @@ two can't be confused. A layout change takes a new `FORMAT` byte and a `Protocol
 | ball position, velocity | 6 × int16 cm, cm/s | ≤ 0.5 cm |
 | downs team, down, los, first-down y | u8, u8, float32, float32 | exact |
 | clock half, remaining, play clock, quarter, quarter length | u8, float32, float32, u8, float32 | exact |
-| timeouts | 2 × u8, when present | exact |
-| `pl` `dc` `kp` | u8 length + printable ASCII (decode rejects anything else) | exact |
+| timeouts | 2 × u8 (0 when absent) | exact |
 | score, score, Chaosball streak | 3 × varint | exact |
 | `hc`, hold time | float32 each | float32 |
-| `fc` | u8, when present | exact |
+| `fc` | u8 (0 when absent) | exact |
+| `pl` `dc` `kp` | u8 length + printable ASCII (decode rejects anything else) | exact |
 | acks | u8 count, then (u8 athlete id, varint seq) | exact |
 
-`decode` returns `{}` for a wrong first byte, a buffer that ends early (every read is length-checked
+`read` returns `[]` (and `decode` `{}`) for a wrong first byte, a buffer that ends early (every read is length-checked
 first, so a short buffer never reaches StreamPeer's own error path), trailing bytes, a varint longer than
 32 bits, more than 32 athletes, or a name byte outside printable ASCII. Ranges (phase, holder, down…)
 stay `valid_snapshot`'s job. Tests: `tests/test_snapshot_codec.gd` (round trip per field, applied
-positions within 1 cm, every truncation, fuzz, byte budgets `LIVE_7V7_BUDGET` = 420 and
-`WORST_7V7_BUDGET` = 480).
+positions within 1 cm, every truncation, fuzz, byte budgets `LIVE_7V7_BUDGET` = 420,
+`WORST_7V7_BUDGET` = 480 and `LIVE_DELTA_7V7_BUDGET` = 120).
 
 Sizes (`tools/snapshot_bench.gd`: AI vs AI, classic rules, seed 1234, 2 simulated minutes per size,
 one ack, + 1 raw byte; Windows 11, Godot 4.3 headless, 2026-12-10):
@@ -556,8 +564,56 @@ one ack, + 1 raw byte; Windows 11, Godot 4.3 headless, 2026-12-10):
 
 That bench's phase split is PRESNAP 31% / LIVE 46% / DEAD 21% for 7v7 (it runs without huddles; a real
 match with huddles spends longer pre-snap, so the 15 Hz rate saves more there). A 7v7 listen host with
-13 clients goes from about 3.8 Mbps up to under 1 Mbps. Not done yet (follow-up issue): delta snapshots
-against the client's last acked one, and built-in call names as small ints.
+13 clients goes from about 3.8 Mbps up to under 1 Mbps. Deltas (below) cut that to about a quarter again.
+
+### Delta snapshots (#793)
+
+`src/net/snapshot_delta.gd` (`NetSession.deltas`) sends each seated peer only what changed since the newest
+snapshot its client applied (#164 phase 2, protocol 64).
+
+- **Ack:** the client puts its last applied tick on its input packet as `sa` (`stamp`), only when it changed
+  (the input goes out every tick, the tick changes at the snapshot rate). The host keeps the newest per
+  peer (`ack`). Nothing else changes on the client: it still validates and applies a full Dictionary.
+- **Rings:** both sides keep the frames of their last `RING` (32) snapshots by tick, first in first out. The
+  host's ring is one for all peers: every peer gets the same frame for a tick (only the `ack` differs, and it
+  isn't part of the frame). A tick's frame is fixed at its first send, so a keyframe and a delta for the same
+  tick always agree. The client's ring holds the frames it applied. The client can always find the host's
+  baseline: it is one of the host's last `RING` sends, and the client applied at most `RING - 1` of those since.
+- **Delta (0xB3):** `u8 0xB3, u32 t, u8 athlete count, u8 back` (baseline tick = t − back), then one bit per
+  field and name, set when it differs from the baseline, then each changed one: a float's bits raw (u32),
+  the role/flags/team ints XORed with the baseline (varint), every other number as a zigzag varint of the
+  difference, a name in full. The acks follow as in a keyframe. The client decodes only against the frame of
+  exactly that tick from its own ring and rebuilds the host's frame bit for bit; a delta whose baseline it
+  doesn't have is dropped. `read` also rejects a baseline of another athlete count and a rebuilt value
+  outside its field's width (a junk delta can't put 300 in a byte).
+- **Keyframe (0xB2)** instead of a delta when the peer hasn't acked anything (a new peer; spectators, who send
+  no input), when its acked tick left the ring, when it lies more than 255 ticks back, every `KEYFRAME_EVERY`
+  (120) ticks whatever the acks say, when the client asks (`sa` = −1: it got a delta on a baseline it doesn't
+  have, e.g. a reused peer id's stale ack), and when the athlete count changed.
+- **Lost and reordered packets:** a lost delta costs only its own tick; the next one still names a baseline
+  the client acked. A late one meets the `t > last_snapshot_tick` rule as before. Neither can meet the wrong
+  baseline, because a delta names its baseline tick and a tick has one frame.
+- **Spectators (#891):** they get keyframes at the same rate as today. To give them deltas, a spectator needs
+  only an ack channel (e.g. a small unreliable `sa` packet at the snapshot rate calling `SnapshotDelta.ack`);
+  the host's ring, `encode` and the client's `decode`/`keep` already cover them.
+- Gone peers keep their ack entry (a few bytes each); a reused id self-heals through the keyframe request.
+
+Sizes (`tools/snapshot_bench.gd`, seed 1234, 2 simulated minutes per size, one seated client acking each
+snapshot `--rtt_ms` after it went out, + 1 raw byte; WSL2 on a Ryzen 9 5950X, Godot 4.3 headless,
+2027-01-01). Keyframes are phase 1's layout + 1 byte:
+
+| Size | LIVE snapshot: protocol 61 → 64 (RTT 50 / 100 / 200 ms) | all phases, 64 @ 100 ms | egress per client: 61 → 64 @ 100 ms |
+|---|---|---|---|
+| 7v7 | 407 B → 121 / 134 / 149 B | 108 B | 9.0 → 2.4 KB/s |
+| 5v5 | 312 B → 94 / 103 / 114 B | 84 B | 6.9 → 1.9 KB/s |
+| 3v3 | 212 B → 55 / 59 / 64 B | 49 B | 4.4 → 1.0 KB/s |
+
+A 7v7 listen host with 13 clients goes from about 0.9 Mbps to about 0.25 Mbps up. What stays in a 7v7 LIVE
+delta: the 21-byte change mask, positions (1-2 bytes a coordinate, more the older the baseline), velocity,
+facing and stamina (~1 byte each when they change), the running clock floats (8) and the ball. Call names
+cost nothing while they don't change, so call names as small ints (#164's other leftover) would now save
+only their bytes in the keyframe every 2 s (#1016). Not tried: predicting positions from the baseline's
+velocity (would shrink the position deltas at long RTTs).
 
 ## Client prediction (`client_predictor.gd`)
 
@@ -686,7 +742,8 @@ a mistyped `enq.mode` or lobby `code`/`size` is refused. Test: `tests/test_mm_wi
   `STALL_AFTER` 2 s, drop after `DROP_AFTER` 4 s) emits `host_lost`, and the client returns to the menu
   with "Host disconnected" (#56). A client that leaves
   is replaced by a bot. See [Peer / athlete assignment](#peer--athlete-assignment).
-- Prediction covers the local athlete's free movement only (#45). No snapshot deltas or compression.
+- Prediction covers the local athlete's free movement only (#45). Snapshots are deltas against the client's
+  last ack (#793); spectators still get keyframes (#891).
 - Message rates are capped per peer on both the game and matchmaker sockets (see [Rate limits](#rate-limits-55)).
 
 ## Open issues
